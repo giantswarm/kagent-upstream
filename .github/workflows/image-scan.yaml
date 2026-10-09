@@ -24,6 +24,10 @@ env:
   # Consistent builder configuration
   BUILDX_BUILDER_NAME: kagent-builder-v0.23.0
   BUILDX_VERSION: v0.23.0
+  # Fork: base images of the builds come from Docker Hub through its public cache.
+  BUILDKITD_CONFIG: |
+    [registry."docker.io"]
+      mirrors = ["mirror.gcr.io"]
 jobs:
   changes:
     runs-on: ubuntu-24.04
@@ -68,9 +72,11 @@ jobs:
             image_name: sandbox-guest
             tag_suffix: ""
     runs-on: ubuntu-24.04
+    # Fork: Docker Hub images come through mirror.gcr.io, Docker Hub's public
+    # cache, so the runner's shared IP never meets the unauthenticated pull limit.
     services:
       registry:
-        image: registry:2
+        image: mirror.gcr.io/library/registry:2
         ports:
           - 5001:5000
     steps:
@@ -78,12 +84,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           name: ${{ env.BUILDX_BUILDER_NAME }}
           version: ${{ env.BUILDX_VERSION }}
-          driver-opts: network=host
+          driver-opts: |
+            network=host
+            image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
+          use: "true"
       - name: Set version
         id: vars
         run: echo "version=v0.0.0-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
