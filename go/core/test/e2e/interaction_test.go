@@ -1328,6 +1328,11 @@ func createAndWaitInteractionTemplate(t *testing.T, harness testHarness, kube ct
 	createAndWaitInteractionTemplateForHarness(t, kube, template, harness.name)
 }
 
+// agentReadyTimeout bounds one golden boot in the gVisor lane, the retries a
+// skill or plugin fetch makes on a transient network failure included. A
+// crashed boot fails the Agent at once, so a crash ends the wait before it.
+const agentReadyTimeout = 4 * time.Minute
+
 func createAndWaitInteractionTemplateForHarness(t *testing.T, kube ctrlclient.Client, template *v1alpha3.AgentTemplate, harnessName string) {
 	t.Helper()
 	if err := kube.Create(t.Context(), template); err != nil {
@@ -1372,7 +1377,7 @@ func createAndWaitInteractionTemplateForHarness(t *testing.T, kube ctrlclient.Cl
 	// Independent informers can observe the Agent before its references. False
 	// conditions are intermediate observations; wait for the current generation
 	// to become ready and retain all conditions for timeout diagnostics.
-	err := wait.PollUntilContextTimeout(t.Context(), time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
+	err := wait.PollUntilContextTimeout(t.Context(), time.Second, agentReadyTimeout, true, func(ctx context.Context) (bool, error) {
 		if err := kube.Get(ctx, ctrlclient.ObjectKeyFromObject(agent), agent); err != nil {
 			return false, err
 		}
