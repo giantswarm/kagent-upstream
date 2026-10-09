@@ -34,7 +34,7 @@ registries: &registries |-
 # giantswarm main`; a re-pin moves it, FORK.md "Re-pin"), stamped on every
 # published index so a consumer reads which kagent it runs from the registry.
 annotations: &annotations |-
-  index:io.giantswarm.upstream.version=main@800015d
+  index:io.giantswarm.upstream.version=main@92dd6ca
 
 # Build arguments, one NAME=VALUE per line, what the Makefile's
 # TOOLS_IMAGE_BUILD_ARGS pass and the Dockerfiles use; ${DOCKER_IMAGE_TAG} (the
@@ -70,7 +70,53 @@ validate-filters: &validate-filters
   branches:
     ignore: /^(giantswarm|main|release\/.*)$/
 
+# A branch pipeline whose commit already carries a release tag of the line
+# (the Auto Release workflow tags a merge's head right after the push) builds
+# nothing: the tag's own pipeline publishes that version, and the orb's
+# image-prepare-tag refuses a release version on a branch pipeline with a
+# failure. Branch and tag pipelines post the same status contexts on the same
+# commit (`ci/circleci: <job>`), so that failure would turn the release
+# candidate's combined status red and `devctl release promote` would refuse it.
+# Run ahead of every job of both workflows, this step ends such a job green
+# before checkout instead; a tag pipeline and an untagged commit pass through.
+skip-tagged-commit: &skip-tagged-commit
+  - run:
+      name: Skip a branch build of a commit the tag pipeline publishes
+      command: |
+        set -euo pipefail
+        [ -z "${CIRCLE_TAG:-}" ] || exit 0
+        tags=$(GIT_CONFIG_GLOBAL=/dev/null git ls-remote --tags \
+            "https://github.com/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}.git" |
+          awk -v sha="${CIRCLE_SHA1}" '$1 == sha { sub(/^refs\/tags\//, "", $2); sub(/\^\{\}$/, "", $2); print $2 }' |
+          grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' || true)
+        if [ -n "${tags}" ]; then
+          echo "Commit ${CIRCLE_SHA1:0:7} carries the release tag(s) ${tags//$'\n'/ }: its tag pipeline publishes it, this branch job builds nothing."
+          circleci-agent step halt
+        fi
+
 jobs:
+  check-substrate-pin:
+    # A stable release runs on a stable Substrate (FORK.md, "Release scheme").
+    # The first job of the publish workflow, ahead of every image build: a
+    # stable tag whose chart pin (the Makefile's SUBSTRATE_VERSION) or module
+    # pin (the go.mod replace target) is a prerelease fails here, naming the
+    # version, and nothing of that release is published. A candidate or a dev
+    # build passes: a candidate exists to prove a prerelease Substrate. A stable
+    # tag is also refused while an earlier stable release has no row in FORK.md's
+    # Releases table.
+    executor: architect/architect
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Refuse a stable release built on a Substrate prerelease
+          command: make -s substrate-pin-check RELEASE_VERSION="${CIRCLE_TAG:-}"
+      - run:
+          name: Refuse a release whose predecessors have no ledger row
+          command: |
+            git fetch --tags --quiet origin
+            scripts/fork/ledger-check.sh releases "${CIRCLE_TAG:-}"
+
   push-charts:
     executor: architect/architect
     resource_class: small
@@ -83,7 +129,12 @@ jobs:
           command: |
             set -euo pipefail
             # envsubst renders the Chart-template.yaml files (make helm-version).
-            apk add --no-cache gettext >/dev/null
+            # apk retries a transient mirror error; a missing package still fails on the third attempt.
+            for attempt in 1 2 3; do
+              apk add --no-cache gettext >/dev/null && break
+              status=$?; [ "$attempt" -lt 3 ] || exit "$status"
+              echo "apk failed (attempt $attempt of 3), retrying in 5s" >&2; sleep 5
+            done
             # The version the image jobs published under (.build_version, persisted
             # by the controller's push job — the value is the same for every image).
             VERSION=$(cat .build_version)
@@ -232,6 +283,35 @@ jobs:
             LEDGER_GIT_NAME='circleci-architect[bot]' \
             LEDGER_GIT_EMAIL='240937895+circleci-architect[bot]@users.noreply.github.com' \
               scripts/fork/ledger-append.sh builds.md "$row"
+      - run:
+          name: Name the Substrate release the release's notes require
+          command: |
+            set -euo pipefail
+            # A release's notes name the Substrate release it requires
+            # (FORK.md, "Release scheme"). The Auto Release workflow writes
+            # the notes from the commits when it creates the GitHub release;
+            # the pin is read here, where the artifacts are published, and
+            # appended once the ledger row is written. A dev build has no
+            # release; a re-run of the job appends nothing twice.
+            [ -n "${CIRCLE_TAG:-}" ] || exit 0
+            eval "$(make -s substrate-pin)"
+            worker_registry="${SUBSTRATE_REPO#oci://}"
+            {
+              echo
+              echo "### Requires"
+              echo
+              echo "- Substrate \`${SUBSTRATE_VERSION}\` of the Giant Swarm line (giantswarm/substrate \`v${SUBSTRATE_VERSION}\`): the \`kagent\` chart depends on \`substrate\` \`${SUBSTRATE_VERSION}\` from \`${SUBSTRATE_REPO}\` and runs the worker image \`${worker_registry%/helm}/ateom-gvisor:${SUBSTRATE_VERSION}\`; the controller speaks the ate-api contract of \`github.com/giantswarm/substrate ${SUBSTRATE_MODULE_VERSION}\`."
+            } > /tmp/requires.md
+            cat /tmp/requires.md | tee -a /tmp/published.md
+            export GH_TOKEN="$GITHUB_TOKEN" GH_REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
+            gh release view "$CIRCLE_TAG" --json body --jq .body > /tmp/notes.md
+            if grep -q '^### Requires$' /tmp/notes.md; then
+              echo "the notes of ${CIRCLE_TAG} already name the Substrate release they require"
+              exit 0
+            fi
+            cat /tmp/requires.md >> /tmp/notes.md
+            gh release edit "$CIRCLE_TAG" --notes-file /tmp/notes.md
+            echo "the notes of ${CIRCLE_TAG} name Substrate ${SUBSTRATE_VERSION}"
       - store_artifacts:
           path: /tmp/published.md
           destination: published.md
@@ -245,6 +325,10 @@ workflows:
   # persist the same path — and the chart jobs read it from there.
   publish:
     jobs:
+      # The stable-release gate, ahead of every build (the job above).
+      - check-substrate-pin:
+          pre-steps: *skip-tagged-commit
+          filters: *publish-filters
       # controller
       - architect/build-image:
           name: build-controller-amd64
@@ -256,6 +340,8 @@ workflows:
           build-context: go
           build-args: *build-args-controller
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/build-image:
           name: build-controller-arm64
@@ -267,6 +353,8 @@ workflows:
           build-context: go
           build-args: *build-args-controller
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/push-to-registries:
           name: push-controller
@@ -278,6 +366,7 @@ workflows:
           annotations: *annotations
           persist-build-version: true
           requires: [build-controller-amd64, build-controller-arm64]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       # ui
       - architect/build-image:
@@ -290,6 +379,8 @@ workflows:
           build-context: ui
           build-args: *build-args-ui
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/build-image:
           name: build-ui-arm64
@@ -301,6 +392,8 @@ workflows:
           build-context: ui
           build-args: *build-args-ui
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/push-to-registries:
           name: push-ui
@@ -312,6 +405,7 @@ workflows:
           annotations: *annotations
           persist-build-version: false
           requires: [build-ui-amd64, build-ui-arm64]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       # golang-adk
       - architect/build-image:
@@ -324,6 +418,8 @@ workflows:
           build-context: go
           build-args: *build-args-golang-adk
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/build-image:
           name: build-golang-adk-arm64
@@ -335,6 +431,8 @@ workflows:
           build-context: go
           build-args: *build-args-golang-adk
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/push-to-registries:
           name: push-golang-adk
@@ -346,6 +444,7 @@ workflows:
           annotations: *annotations
           persist-build-version: false
           requires: [build-golang-adk-amd64, build-golang-adk-arm64]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       # claude-harness
       - architect/build-image:
@@ -358,6 +457,8 @@ workflows:
           build-context: go
           build-args: *build-args-claude-harness
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/build-image:
           name: build-claude-harness-arm64
@@ -369,6 +470,8 @@ workflows:
           build-context: go
           build-args: *build-args-claude-harness
           registries-data: *registries
+          requires: [check-substrate-pin]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - architect/push-to-registries:
           name: push-claude-harness
@@ -380,15 +483,18 @@ workflows:
           annotations: *annotations
           persist-build-version: false
           requires: [build-claude-harness-amd64, build-claude-harness-arm64]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       # charts and the ledger
       - push-charts:
           context: architect
           requires: [push-controller, push-ui, push-golang-adk, push-claude-harness]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
       - record:
           context: architect
           requires: [push-charts]
+          pre-steps: *skip-tagged-commit
           filters: *publish-filters
 
   # The same eight builds, nothing pushed: a Dockerfile regression surfaces on
@@ -405,6 +511,7 @@ workflows:
           build-context: go
           build-args: *build-args-controller
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-controller-arm64
@@ -415,6 +522,7 @@ workflows:
           build-context: go
           build-args: *build-args-controller
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-ui-amd64
@@ -425,6 +533,7 @@ workflows:
           build-context: ui
           build-args: *build-args-ui
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-ui-arm64
@@ -435,6 +544,7 @@ workflows:
           build-context: ui
           build-args: *build-args-ui
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-golang-adk-amd64
@@ -445,6 +555,7 @@ workflows:
           build-context: go
           build-args: *build-args-golang-adk
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-golang-adk-arm64
@@ -455,6 +566,7 @@ workflows:
           build-context: go
           build-args: *build-args-golang-adk
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-claude-harness-amd64
@@ -465,6 +577,7 @@ workflows:
           build-context: go
           build-args: *build-args-claude-harness
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
       - architect/build-image:
           name: validate-claude-harness-arm64
@@ -475,4 +588,5 @@ workflows:
           build-context: go
           build-args: *build-args-claude-harness
           push: false
+          pre-steps: *skip-tagged-commit
           filters: *validate-filters
