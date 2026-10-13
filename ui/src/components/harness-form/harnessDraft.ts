@@ -53,6 +53,7 @@ export function harnessSpecFromDraft(draft: HarnessDraft, existing?: HarnessSpec
   delete spec.workload;
   const image = draft.image.trim();
   const workload = {
+    ...(existing?.workload?.toolImages ? { toolImages: existing.workload.toolImages } : {}),
     ...(image ? { image } : {}),
     ...(draft.command.length > 0 ? { command: draft.command } : {}),
     ...(draft.args.length > 0 ? { args: draft.args } : {}),
