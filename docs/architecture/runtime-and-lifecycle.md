@@ -170,9 +170,13 @@ under one budget, inside the dispatched turn, so the fetch leaves through the
 egress gateway with whatever credential it sets for the turn; the sandbox holds
 none. A `CLAUDE.md` in the directory tells the agent how it is laid out, and
 `.kagent/workspace.json` records the setup, so a later turn neither clones nor
-fetches again, and a resumed turn continues its process without setup. A clone
-or fetch that fails, such as a fetch the origin refuses, is the turn's first
-status message, naming the repository and the reason, and the turn runs.
+fetches again, and a resumed turn continues its process without setup. A
+directory without the record, such as a fresh one after the volume's owner
+cleaned a session's directory up, is set up again; a turn that continues an
+earlier conversation is told so in its first status message, the one notice of
+`go/harness/workspace`. A clone or fetch that fails, such as a fetch the origin
+refuses, is the turn's first status message, naming the repository and the
+reason, and the turn runs.
 The harness runs the setup in its own process, as the image's unprivileged
 user (uid 65532) that also runs Claude Code, which then owns every clone and
 file in the directory. Claude Code is spawned in the turn's working directory.
