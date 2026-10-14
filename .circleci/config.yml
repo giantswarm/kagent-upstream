@@ -103,19 +103,18 @@ jobs:
     # version, and nothing of that release is published. A candidate or a dev
     # build passes: a candidate exists to prove a prerelease Substrate. A stable
     # tag is also refused while an earlier stable release has no row in FORK.md's
-    # Releases table.
+    # Releases table. The checks are the line's stable gate, which the Auto
+    # Release workflow's stable promotion runs before it tags; this job is the
+    # second guard.
     executor: architect/architect
     resource_class: small
     steps:
       - checkout
       - run:
-          name: Refuse a stable release built on a Substrate prerelease
-          command: make -s substrate-pin-check RELEASE_VERSION="${CIRCLE_TAG:-}"
-      - run:
-          name: Refuse a release whose predecessors have no ledger row
+          name: Refuse a stable release on a Substrate prerelease or behind its ledger
           command: |
             git fetch --tags --quiet origin
-            scripts/fork/ledger-check.sh releases "${CIRCLE_TAG:-}"
+            .github/release-gate.custom.sh "${CIRCLE_TAG:-}"
 
   push-charts:
     executor: architect/architect
@@ -312,6 +311,22 @@ jobs:
             cat /tmp/requires.md >> /tmp/notes.md
             gh release edit "$CIRCLE_TAG" --notes-file /tmp/notes.md
             echo "the notes of ${CIRCLE_TAG} name Substrate ${SUBSTRATE_VERSION}"
+      - run:
+          name: Propose the stable release's row of FORK.md's Releases table
+          command: |
+            set -euo pipefail
+            # The next stable's gate refuses while this release has no row
+            # in FORK.md's Releases table (FORK.md, "Releases"). The row is
+            # written here from the builds.md row appended above and opened
+            # as a pull request against the consumed branch; a candidate's
+            # tag has no row, and a re-run of the job opens nothing twice.
+            [[ "${CIRCLE_TAG:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GH_TOKEN="$GITHUB_TOKEN" \
+            GH_REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}" \
+            LEDGER_GIT_NAME='circleci-architect[bot]' \
+            LEDGER_GIT_EMAIL='240937895+circleci-architect[bot]@users.noreply.github.com' \
+              scripts/fork/releases-row-pr.sh "$CIRCLE_TAG"
       - store_artifacts:
           path: /tmp/published.md
           destination: published.md
