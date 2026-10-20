@@ -170,7 +170,12 @@ under one budget, inside the dispatched turn, so the fetch leaves through the
 egress gateway with whatever credential it sets for the turn; the sandbox holds
 none. A `CLAUDE.md` in the directory tells the agent how it is laid out, and
 `.kagent/workspace.json` records the setup, so a later turn neither clones nor
-fetches again, and a resumed turn continues its process without setup. A
+fetches again what succeeded: it retries only a clone or fetch the record names
+as a problem, under the same timeout and budget, until it succeeds, and says in
+its first status what a retry brought up to date. A problem no retry can fix, a
+changed repository without a mirror or a changed entry that is not
+`<owner>/<repository>`, is reported once. A resumed turn continues its process
+without setup. A
 directory without the record, such as a fresh one after the volume's owner
 cleaned a session's directory up, is set up again; a turn that continues an
 earlier conversation is told so in its first status message, the one notice of
