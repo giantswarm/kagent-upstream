@@ -98,6 +98,11 @@ func (r Revision) Equals(other Revision) bool {
 	return reflect.DeepEqual(r, other)
 }
 
+// EgressTrustBundles are the Substrate trust bundles unified into the egress
+// trust file. The gateway CA verifies intercepted HTTPS; the public roots
+// verify a TLS passthrough destination, which presents its own chain.
+var EgressTrustBundles = []string{"egress-mitm.ate.dev", "system-roots.ate.dev"}
+
 // Digest returns the immutable identity of every input that affects runtime
 // behavior. The full digest is the database key; Kubernetes names use a short
 // prefix only for readability.
@@ -136,6 +141,8 @@ func (r *Revision) Digest() (RevisionID, error) {
 		// Placement now matches the pool's namespace as well as its name.
 		// Hash it explicitly so existing immutable templates do not conflict after upgrades.
 		WorkerPoolNamespace string `json:"workerPoolNamespace"`
+		// The egress trust file's bundles are template contents too.
+		EgressTrustBundles []string `json:"egressTrustBundles,omitempty"`
 	}{
 		BootstrapVersion: bootstrap.FormatVersion, ControlPlaneURL: r.ControlPlaneURL,
 		AgentName: r.AgentName, AgentUID: r.AgentUID, Namespace: r.Namespace,
@@ -147,6 +154,7 @@ func (r *Revision) Digest() (RevisionID, error) {
 		WorkerPoolName:    r.WorkerPoolName, SnapshotLocation: r.SnapshotLocation,
 		TokenPassthroughTargets: r.TokenPassthroughTargets, Credentials: r.Credentials, EgressDestinations: r.EgressDestinations,
 		SandboxClass: sandboxClass, WorkerPoolNamespace: r.Namespace,
+		EgressTrustBundles: EgressTrustBundles,
 	})
 	if err != nil {
 		return RevisionID{}, fmt.Errorf("marshal runtime revision inputs: %w", err)

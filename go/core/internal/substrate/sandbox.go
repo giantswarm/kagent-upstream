@@ -14,6 +14,7 @@ import (
 
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/image"
+	"github.com/kagent-dev/kagent/go/core/internal/translator"
 )
 
 // SandboxPolicy is operator-owned. Its resolved values are pinned in each revision.
@@ -31,6 +32,9 @@ type sandboxInputs struct {
 	Spec      v1alpha3.SandboxTemplateSpec
 	Class     atev1.SandboxClass
 	Policy    SandboxPolicy
+	// TrustBundles are the bundles projected into the egress trust file; a
+	// change renders the template under a new name.
+	TrustBundles []string `json:",omitempty"`
 }
 
 // SandboxActorTemplate compiles standalone inputs without an Agent Card or Harness.
@@ -65,7 +69,7 @@ func SandboxActorTemplate(template *v1alpha3.SandboxTemplate, class atev1.Sandbo
 	if len(environment) > 32 {
 		return nil, "", nil, fmt.Errorf("sandbox exceeds Substrate's 32 environment variables")
 	}
-	inputs := sandboxInputs{Kind: "sandbox", Namespace: template.Namespace, Name: template.Name, UID: string(template.UID), Spec: template.Spec, Class: class, Policy: policy}
+	inputs := sandboxInputs{Kind: "sandbox", Namespace: template.Namespace, Name: template.Name, UID: string(template.UID), Spec: template.Spec, Class: class, Policy: policy, TrustBundles: translator.EgressTrustBundles}
 	snapshot, err := json.Marshal(inputs)
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("encode sandbox inputs: %w", err)
@@ -85,7 +89,7 @@ func SandboxActorTemplate(template *v1alpha3.SandboxTemplate, class atev1.Sandbo
 		Volumes: []*ateapipb.Volume{
 			{Name: durableDataVolume, DurableDir: &ateapipb.DurableDirVolumeSource{}},
 			{Name: "guest", Image: &ateapipb.ImageVolumeSource{Reference: policy.GuestImage}},
-			{Name: egressTrustVolume, SystemInfo: &ateapipb.SystemInfoVolumeSource{DataSources: []*ateapipb.SystemInfoDataSource{{TrustBundle: &ateapipb.TrustBundleDataSource{Names: []string{"egress-mitm.ate.dev"}, Path: "trust-bundle.pem"}}}}},
+			{Name: egressTrustVolume, SystemInfo: egressTrustVolumeSource()},
 		},
 		SnapshotConfig: &ateapipb.SnapshotConfig{
 			StorageLocation:   template.Spec.Substrate.SnapshotPolicy.Location,
