@@ -33,7 +33,7 @@ func TestSandboxPreparationPinsCompleteInputs(t *testing.T) {
 	require.Equal(t, ateapipb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, actor.GetSnapshotConfig().GetPreferredFidelity())
 	require.Equal(t, ateapipb.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_ENABLED, actor.GetSnapshotConfig().GetGoldenSnapshotConfig().GetMode())
 	trust := actor.Volumes[2].GetSystemInfo().GetDataSources()[0].GetTrustBundle()
-	require.Equal(t, []string{"egress-mitm.ate.dev"}, trust.GetNames())
+	require.Equal(t, []string{"egress-mitm.ate.dev", "system-roots.ate.dev"}, trust.GetNames())
 	require.Equal(t, "trust-bundle.pem", trust.GetPath())
 	_, same, _, err := SandboxActorTemplate(template, atev1.SandboxClassGvisor, policy)
 	require.NoError(t, err)

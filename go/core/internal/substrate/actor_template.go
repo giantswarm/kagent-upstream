@@ -40,6 +40,13 @@ const (
 const egressTrustVolume = "egress-trust"
 const egressTrustMount = "/run/kagent/egress"
 
+// egressTrustVolumeSource projects translator.EgressTrustBundles to trust-bundle.pem.
+func egressTrustVolumeSource() *ateapipb.SystemInfoVolumeSource {
+	return &ateapipb.SystemInfoVolumeSource{DataSources: []*ateapipb.SystemInfoDataSource{
+		{TrustBundle: &ateapipb.TrustBundleDataSource{Names: append([]string(nil), translator.EgressTrustBundles...), Path: "trust-bundle.pem"}},
+	}}
+}
+
 const actorIdentityVolume = "actor-identity"
 const actorIdentityMount = "/run/kagent/identity"
 
@@ -82,8 +89,8 @@ func ActorTemplateForRevision(spec *translator.Revision, revisionID translator.R
 	}
 
 	environment := withServiceVersion(append([]corev1.EnvVar(nil), spec.Environment...), revisionID.Short())
-	// The systemInfo trustBundle volume below projects the gateway CA. These
-	// variables tell each TLS client to trust it; mounting the file alone does
+	// The systemInfo trustBundle volume below projects the gateway CA and the
+	// public roots. These variables tell each TLS client to trust them; mounting the file alone does
 	// not configure trust. The gateway intercepts HTTPS even without credentials.
 	for _, variable := range environment {
 		if variable.Name == bootstrap.Environment || variable.Name == "KAGENT_CONFIG_JSON" || variable.Name == "KAGENT_AGENT_CARD_JSON" {
@@ -158,9 +165,7 @@ func ActorTemplateForRevision(spec *translator.Revision, revisionID translator.R
 					{Field: ateapipb.ActorMetadataField_ACTOR_METADATA_FIELD_NAME, Path: "name"},
 				}}},
 			}}},
-			{Name: egressTrustVolume, SystemInfo: &ateapipb.SystemInfoVolumeSource{DataSources: []*ateapipb.SystemInfoDataSource{
-				{TrustBundle: &ateapipb.TrustBundleDataSource{Names: []string{"egress-mitm.ate.dev"}, Path: "trust-bundle.pem"}},
-			}}},
+			{Name: egressTrustVolume, SystemInfo: egressTrustVolumeSource()},
 			// A Session with a volume source supplies these at create
 			// (SessionExistingVolumes); every other actor of the template,
 			// the golden one included, gets neither volume nor mount.
