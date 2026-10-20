@@ -10,18 +10,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	"github.com/kagent-dev/kagent/go/harness/internal/utils"
 )
@@ -52,6 +55,9 @@ type Dispatch struct {
 	// Changed lists the repositories, <owner>/<repository>, whose origin moved
 	// since the mirrors' last sync.
 	Changed []string `json:"changed,omitempty"`
+	// Ignored lists the changed entries that name no <owner>/<repository>,
+	// which no clone answers to: the setup reports each rather than drop it.
+	Ignored []string `json:"ignored,omitempty"`
 }
 
 // DispatchFrom reads the dispatch of the A2A call that owns ctx. A call
@@ -75,7 +81,13 @@ func DispatchFrom(ctx context.Context) Dispatch {
 	for _, value := range values {
 		for repository := range strings.SplitSeq(value, ",") {
 			// Only <owner>/<repository> names a clone under the directory.
-			if repository = strings.TrimSpace(repository); validRepository(repository) && !slices.Contains(dispatch.Changed, repository) {
+			switch repository = strings.TrimSpace(repository); {
+			case repository == "":
+			case !apia2a.ValidRepository(repository):
+				if !slices.Contains(dispatch.Ignored, repository) {
+					dispatch.Ignored = append(dispatch.Ignored, repository)
+				}
+			case !slices.Contains(dispatch.Changed, repository):
 				dispatch.Changed = append(dispatch.Changed, repository)
 			}
 		}
@@ -115,6 +127,9 @@ type Report struct {
 	Fetched []string `json:"fetched,omitempty"`
 	// Problems lists what could not be cloned or fetched.
 	Problems []Problem `json:"problems,omitempty"`
+	// Retried lists the repositories an earlier setup could not clone or
+	// fetch that this call tried again; those not among Problems succeeded.
+	Retried []string `json:"retried,omitempty"`
 }
 
 // FreshDirectoryNotice tells a returning session that its directory was set
@@ -140,13 +155,19 @@ func (r Report) TurnNotice(err error, returning bool) string {
 	return strings.Join(notice, "\n")
 }
 
-// Notice is the one status line a turn reports for the report's problems, or
-// empty without any.
+// Notice is the status a turn reports for the report's retries and problems,
+// or empty without any.
 func (r Report) Notice() string {
-	if len(r.Problems) == 0 {
-		return ""
+	var lines []string
+	recovered := slices.DeleteFunc(slices.Clone(r.Retried), func(repository string) bool {
+		return slices.ContainsFunc(r.Problems, func(p Problem) bool { return p.Repository == repository })
+	})
+	if len(recovered) != 0 {
+		lines = append(lines, "Workspace setup: an earlier turn could not clone or fetch these repositories; they are up to date now: "+strings.Join(recovered, ", ")+".")
 	}
-	lines := make([]string, 0, len(r.Problems)+1)
+	if len(r.Problems) == 0 {
+		return strings.Join(lines, "\n")
+	}
 	lines = append(lines, "Workspace setup: these repositories stay at the workspace's last sync.")
 	for _, problem := range r.Problems {
 		lines = append(lines, fmt.Sprintf("- %s: %s", problem.Repository, problem.Reason))
@@ -162,16 +183,17 @@ type state struct {
 	Problems []Problem `json:"problems,omitempty"`
 }
 
-// Prepare sets up the dispatch's directory once: a directory that holds
-// StateFile, or a dispatch without mirrors, is left as it is. Every mirror
-// gets a clone with alternates at <owner>/<repository> under the directory,
-// without a working tree, its origin the mirror's own origin; the changed
-// repositories are then fetched from their origin. A repository that fails
-// is a Problem, never an error: the error is for a directory that cannot be
-// set up at all. The setup runs as the process's own user, who owns the
-// directory and everything written into it: a harness that runs as root
-// hands the directory to the agent's user and runs the setup as that user
-// with PrepareAs.
+// Prepare sets up the dispatch's directory; a dispatch without mirrors is left
+// as it is. Every mirror gets a clone with alternates at <owner>/<repository>
+// under the directory, without a working tree, its origin the mirror's own
+// origin; the changed repositories are then fetched from their origin. A
+// repository that fails is a Problem, never an error: the error is for a
+// directory that cannot be set up at all. StateFile records the setup: a
+// directory whose state records problems has what failed retried on every later
+// call, each retry under the same timeout and budget, and a directory whose
+// state records none is left as it is. A problem whose repository has no mirror
+// is never retried, since nothing could clone it. The setup runs as the
+// process's own user, who owns the directory and everything written into it.
 func Prepare(ctx context.Context, dispatch Dispatch, options Options) (Report, error) {
 	if dispatch.Directory == "" || dispatch.Mirrors == "" {
 		return Report{}, nil
@@ -186,41 +208,152 @@ func Prepare(ctx context.Context, dispatch Dispatch, options Options) (Report, e
 		return Report{}, fmt.Errorf("open the working directory: %w", err)
 	}
 	defer root.Close()
-	if _, err := root.Lstat(StateFile); err == nil {
-		return Report{}, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Report{}, fmt.Errorf("read the workspace state: %w", err)
+	recorded, found, err := readState(root)
+	if err != nil {
+		return Report{}, err
+	}
+	git := gitRunner{root: root, environment: options.Environment}
+	if found {
+		return git.retry(ctx, dispatch, options, recorded)
 	}
 	repositories, err := Mirrors(dispatch.Mirrors)
 	if err != nil {
 		return Report{}, err
 	}
-	git := gitRunner{root: root, environment: options.Environment}
 	report := Report{SetUp: true}
+	for _, ignored := range dispatch.Ignored {
+		report.Problems = append(report.Problems, Problem{Repository: ignored, Reason: "not fetched: it names no <owner>/<repository>"})
+	}
+	origins := map[string]string{}
+	report.Cloned, report.Problems = git.cloneAll(ctx, dispatch, repositories, origins, report.Problems)
+	report.Fetched, report.Problems = git.fetchChanged(ctx, dispatch, dispatch.Changed, origins, options, report.Problems)
+	return report, git.record(state{SetUp: time.Now().UTC(), Cloned: report.Cloned, Fetched: report.Fetched, Problems: report.Problems}, options)
+}
+
+// cloneAll clones each of repositories, recording each clone's origin in
+// origins, and returns the clones and problems with what failed added. A clone
+// whose origin cannot be read stands, without an origin, and is a problem too.
+func (g gitRunner) cloneAll(ctx context.Context, dispatch Dispatch, repositories []string, origins map[string]string, problems []Problem) ([]string, []Problem) {
+	var cloned []string
 	for _, repository := range repositories {
-		if err := git.clone(ctx, dispatch, repository); err != nil {
-			report.Problems = append(report.Problems, Problem{Repository: repository, Reason: "not cloned: " + err.Error()})
+		origin, err := g.clone(ctx, dispatch, repository)
+		var unknown originUnknownError
+		switch {
+		case errors.As(err, &unknown):
+			// The clone stands, without an origin: the agent works with what
+			// the mirror holds.
+			problems = append(problems, Problem{Repository: repository, Reason: err.Error()})
+		case err != nil:
+			problems = append(problems, Problem{Repository: repository, Reason: "not cloned: " + err.Error()})
 			continue
 		}
-		report.Cloned = append(report.Cloned, repository)
+		cloned = append(cloned, repository)
+		origins[repository] = origin
 	}
-	report.Fetched, report.Problems = git.fetchChanged(ctx, dispatch, report.Cloned, options, report.Problems)
-	if options.Notes != "" {
-		if err := root.WriteFile(options.Notes, []byte(notes(report.Cloned)), 0o644); err != nil {
-			return report, fmt.Errorf("write the workspace notes: %w", err)
+	return cloned, problems
+}
+
+// retry tries again what the recorded setup could not clone or fetch: every
+// such repository is cloned again, which for a clone in place sets its origin
+// again, and fetched when the dispatch names it changed. The state then
+// records the outcome, and what failed again stays a problem for the next
+// call.
+func (g gitRunner) retry(ctx context.Context, dispatch Dispatch, options Options, recorded state) (Report, error) {
+	var retried []string
+	var unretryable []Problem
+	for _, problem := range recorded.Problems {
+		switch {
+		case !hasMirror(dispatch.Mirrors, problem.Repository):
+			unretryable = append(unretryable, problem)
+		case !slices.Contains(retried, problem.Repository):
+			retried = append(retried, problem.Repository)
 		}
 	}
-	recorded, err := json.Marshal(state{SetUp: time.Now().UTC(), Cloned: report.Cloned, Fetched: report.Fetched, Problems: report.Problems})
+	if len(retried) == 0 {
+		return Report{}, nil
+	}
+	report := Report{Retried: retried}
+	origins := map[string]string{}
+	var cloned []string
+	cloned, report.Problems = g.cloneAll(ctx, dispatch, retried, origins, nil)
+	for _, repository := range cloned {
+		if !slices.Contains(recorded.Cloned, repository) {
+			report.Cloned = append(report.Cloned, repository)
+		}
+	}
+	changed := slices.DeleteFunc(slices.Clone(dispatch.Changed), func(repository string) bool { return !slices.Contains(retried, repository) })
+	report.Fetched, report.Problems = g.fetchChanged(ctx, dispatch, changed, origins, options, report.Problems)
+	updated := state{
+		SetUp: recorded.SetUp, Cloned: union(recorded.Cloned, report.Cloned), Fetched: union(recorded.Fetched, report.Fetched),
+		Problems: append(unretryable, report.Problems...),
+	}
+	if len(report.Cloned) == 0 {
+		return report, g.writeState(updated)
+	}
+	return report, g.record(updated, options)
+}
+
+// union is a with every element of b it lacks appended, in order.
+func union(a, b []string) []string {
+	result := slices.Clone(a)
+	for _, element := range b {
+		if !slices.Contains(result, element) {
+			result = append(result, element)
+		}
+	}
+	return result
+}
+
+// record writes the workspace notes and setup state beside the clones.
+func (g gitRunner) record(recorded state, options Options) error {
+	if options.Notes != "" {
+		if err := g.root.WriteFile(options.Notes, []byte(notes(recorded.Cloned)), 0o644); err != nil {
+			return fmt.Errorf("write the workspace notes: %w", err)
+		}
+	}
+	return g.writeState(recorded)
+}
+
+// readState reads StateFile; found is false for a directory without one. A
+// state that does not parse, which the agent may have overwritten, records a
+// setup with nothing to retry.
+func readState(root *os.Root) (recorded state, found bool, err error) {
+	data, err := root.ReadFile(StateFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return state{}, false, nil
+	}
 	if err != nil {
-		return report, err
+		return state{}, false, fmt.Errorf("read the workspace state: %w", err)
 	}
-	if err := root.MkdirAll(path.Dir(StateFile), 0o755); err != nil {
-		return report, fmt.Errorf("record the workspace state: %w", err)
+	if json.Unmarshal(data, &recorded) != nil {
+		return state{}, true, nil
 	}
-	if err := root.WriteFile(StateFile, recorded, 0o644); err != nil {
-		return report, fmt.Errorf("record the workspace state: %w", err)
+	return recorded, true, nil
+}
+
+// writeState records the setup in StateFile.
+func (g gitRunner) writeState(recorded state) error {
+	data, err := json.Marshal(recorded)
+	if err != nil {
+		return err
 	}
-	return report, nil
+	if err := g.root.MkdirAll(path.Dir(StateFile), 0o755); err != nil {
+		return fmt.Errorf("record the workspace state: %w", err)
+	}
+	if err := g.root.WriteFile(StateFile, data, 0o644); err != nil {
+		return fmt.Errorf("record the workspace state: %w", err)
+	}
+	return nil
+}
+
+// hasMirror reports whether repository, <owner>/<repository>, has a bare
+// mirror under mirrors.
+func hasMirror(mirrors, repository string) bool {
+	if !apia2a.ValidRepository(repository) {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(mirrors, filepath.FromSlash(repository)+".git"))
+	return err == nil && info.IsDir()
 }
 
 // TrustMirrors returns environment with git told, through GIT_CONFIG_COUNT,
@@ -232,20 +365,26 @@ func TrustMirrors(dispatch Dispatch, environment []string) []string {
 	if !filepath.IsAbs(dispatch.Mirrors) {
 		return environment
 	}
+	// A trailing /* trusts every repository below the directory.
+	return withGitConfig(environment, "safe.directory", filepath.Join(dispatch.Mirrors, "*"))
+}
+
+// withGitConfig returns environment with key = value added to the git
+// configuration GIT_CONFIG_COUNT carries, after the entries it already has.
+func withGitConfig(environment []string, key, value string) []string {
 	count := 0
 	result := make([]string, 0, len(environment)+3)
 	for _, variable := range environment {
-		if value, ok := strings.CutPrefix(variable, "GIT_CONFIG_COUNT="); ok {
-			count, _ = strconv.Atoi(value)
+		if current, ok := strings.CutPrefix(variable, "GIT_CONFIG_COUNT="); ok {
+			count, _ = strconv.Atoi(current)
 			continue
 		}
 		result = append(result, variable)
 	}
-	// A trailing /* trusts every repository below the directory.
 	return append(result,
 		"GIT_CONFIG_COUNT="+strconv.Itoa(count+1),
-		fmt.Sprintf("GIT_CONFIG_KEY_%d=safe.directory", count),
-		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", count, filepath.Join(dispatch.Mirrors, "*")))
+		fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", count, key),
+		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", count, value))
 }
 
 // Mirrors lists the repositories, <owner>/<repository>, whose bare mirror
@@ -301,48 +440,241 @@ type gitRunner struct {
 	environment []string
 }
 
+// originReadAttempts and originReadBackoff bound the reads of a mirror's
+// origin: the workspace's sync rewrites the mirror's configuration by lock and
+// rename while a setup may read it, so a failed read is tried again.
+var (
+	originReadAttempts = 3
+	originReadBackoff  = 250 * time.Millisecond
+)
+
+// originUnknownError is a clone whose mirror's origin could not be read: the
+// clone stands, without an origin.
+type originUnknownError struct {
+	cause error
+}
+
+func (e originUnknownError) Error() string {
+	return "origin unknown: " + e.cause.Error()
+}
+
 // clone makes the clone with alternates of repository's mirror, with no
 // working tree and no local branch: the agent's first `git switch` of the
-// default branch creates it from origin, after any fetch.
-func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository string) error {
+// default branch creates it from origin, after any fetch. It returns the
+// clone's origin: the mirror's own origin, or the mirror itself when it has
+// none. An origin that cannot be read is an originUnknownError, and the clone
+// is left without an origin rather than with the mirror's path.
+func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository string) (string, error) {
 	mirror := filepath.Join(dispatch.Mirrors, filepath.FromSlash(repository)+".git")
 	clone := filepath.Join(dispatch.Directory, filepath.FromSlash(repository))
-	if _, err := g.root.Lstat(repository + "/.git"); err == nil {
-		// A setup that stopped before recording its state cloned it already.
-		return nil
+	// A setup that stopped before recording its state cloned it already, and
+	// only its origin is set again. Only a .git that is not there means no
+	// clone: any other failure to look, as a stale handle on the volume, may
+	// hide the agent's work.
+	_, err := g.root.Lstat(repository + "/.git")
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if err := g.root.MkdirAll(path.Dir(repository), 0o755); err != nil {
+			return "", err
+		}
+		if err := g.cloneInPlace(ctx, mirror, dispatch.Directory, repository); err != nil {
+			return "", err
+		}
+	case err != nil:
+		return "", err
 	}
-	if err := g.root.MkdirAll(path.Dir(repository), 0o755); err != nil {
+	origin, err := g.mirrorOrigin(ctx, mirror)
+	if err != nil {
+		// The clone's origin is the mirror's path until it is set: unset it.
+		// The clone has an origin, so only a failure to unset it remains.
+		if _, unsetErr := g.run(ctx, clone, "config", "--unset", "remote.origin.url"); unsetErr != nil && !isExitStatus(unsetErr, 5) {
+			return "", fmt.Errorf("unset the mirror's path as origin: %w", unsetErr)
+		}
+		return "", originUnknownError{cause: err}
+	}
+	if origin == "" {
+		// A mirror without an origin stays the clone's origin.
+		origin = mirror
+	}
+	_, err = g.run(ctx, clone, "config", "remote.origin.url", origin)
+	return origin, err
+}
+
+// cloneInPlace makes the clone of mirror as the directory repository of the
+// working directory, with no local branch. It clones into a staging directory
+// beside it and moves the clone into place only once it is finished, so a .git
+// at repository is always a finished clone: a setup that fails or is stopped
+// half way leaves at most the staging directory, which the next clone removes.
+// A repository that holds anything is the agent's and is not cloned over.
+func (g gitRunner) cloneInPlace(ctx context.Context, mirror, directory, repository string) error {
+	free, err := g.absentOrEmpty(repository)
+	if err != nil {
 		return err
 	}
-	// The mirror belongs to the volume's owner, not the agent's user: trust
-	// it for this clone only. The clone reads its objects through alternates,
-	// which never checks ownership.
-	if _, err := g.run(ctx, "", "-c", "safe.directory="+mirror, "clone", "--quiet", "--shared", "--no-checkout",
-		// A volume shared over the network: parallel checkout, the untracked
-		// cache and the index settings for many files.
-		"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
-		mirror, clone); err != nil {
-		return err
+	if !free {
+		return fmt.Errorf("%s already exists and is not an empty directory", repository)
 	}
+	staging := path.Join(path.Dir(repository), "."+path.Base(repository)+stagingSuffix)
+	if err := g.root.RemoveAll(staging); err != nil {
+		return fmt.Errorf("remove an earlier unfinished clone: %w", err)
+	}
+	clone := filepath.Join(directory, filepath.FromSlash(staging))
+	err = g.cloneMirror(ctx, mirror, staging, clone)
+	if err == nil {
+		err = g.dropHeadBranch(ctx, clone)
+		if err == nil {
+			err = g.root.Rename(staging, repository)
+		}
+		if err != nil {
+			if removeErr := g.root.RemoveAll(staging); removeErr != nil {
+				return fmt.Errorf("%w; remove the unfinished clone: %v", err, removeErr)
+			}
+		}
+	}
+	return err
+}
+
+// stagingSuffix names the directory a clone is made in before it is moved into
+// place: .<repository>.kagent-clone beside it.
+const stagingSuffix = ".kagent-clone"
+
+// dropHeadBranch deletes the local branch HEAD names in clone, leaving HEAD
+// on a branch that does not exist yet.
+func (g gitRunner) dropHeadBranch(ctx context.Context, clone string) error {
 	head, err := g.run(ctx, clone, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil {
 		return err
 	}
-	if _, err := g.run(ctx, clone, "update-ref", "-d", head); err != nil {
-		return err
-	}
-	origin, err := g.run(ctx, "", "-c", "safe.directory="+mirror, "-C", mirror, "config", "--get", "remote.origin.url")
-	if err != nil || origin == "" {
-		// A mirror without an origin stays the clone's origin.
-		return nil
-	}
-	_, err = g.run(ctx, clone, "remote", "set-url", "origin", withoutUserinfo(origin))
+	_, err = g.run(ctx, clone, "update-ref", "-d", head)
 	return err
 }
 
-// fetchChanged fetches every changed repository that was cloned from its
-// origin, each under its own timeout and all of them under one budget.
-func (g gitRunner) fetchChanged(ctx context.Context, dispatch Dispatch, cloned []string, options Options, problems []Problem) ([]string, []Problem) {
+// cloneMirror runs the clone with alternates of mirror into clone, the
+// directory staging of the working directory, which is not there. A clone
+// that fails is removed: git removes a clone it gives up on, but its cleanup
+// can fail on the same volume. Such a clone that fails because an object of
+// the mirror vanished or moved under it is tried again: the workspace's sync
+// fetches into the mirror and repacks it while a setup may clone it, and on a
+// network volume an object git found a moment earlier can be gone when git
+// opens it.
+func (g gitRunner) cloneMirror(ctx context.Context, mirror, staging, clone string) error {
+	var err error
+	for attempt := range cloneAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("%w; cancelled before attempt %d of %d: %w", err, attempt+1, cloneAttempts, ctx.Err())
+			case <-time.After(time.Duration(attempt) * cloneBackoff):
+			}
+		}
+		// The mirror belongs to the volume's owner, not the agent's user: trust
+		// it for this clone only. The clone reads its objects through alternates,
+		// which never checks ownership.
+		_, err = g.run(ctx, "", "-c", "safe.directory="+mirror, "clone", "--quiet", "--shared", "--no-checkout",
+			// A volume shared over the network: parallel checkout, the untracked
+			// cache and the index settings for many files.
+			"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
+			mirror, clone)
+		if err == nil {
+			return nil
+		}
+		if removeErr := g.root.RemoveAll(staging); removeErr != nil {
+			return fmt.Errorf("%w; remove the partial clone: %v", err, removeErr)
+		}
+		if !mirrorObjectMoved(err) {
+			return err
+		}
+	}
+	return err
+}
+
+// absentOrEmpty reports whether name in the working directory is not there or
+// is an empty directory.
+func (g gitRunner) absentOrEmpty(name string) (bool, error) {
+	info, err := g.root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	case err != nil:
+		return false, err
+	case !info.IsDir():
+		return false, nil
+	}
+	dir, err := g.root.Open(name)
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	if _, err := dir.ReadDir(1); !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	return true, nil
+}
+
+// cloneAttempts and cloneBackoff bound the clones of a mirror whose objects
+// move during the clone: the wait before each further attempt grows by
+// cloneBackoff, so the sync's repack can finish.
+var (
+	cloneAttempts = 3
+	cloneBackoff  = 2 * time.Second
+)
+
+// movedObject matches git's messages for an object or pack of the mirror that
+// vanished or was replaced while git read it: the network filesystem's stale
+// handle, a loose object or pack that can no longer be opened, and a ref
+// written for an object git could not find. A mirror that is missing,
+// unreadable or not a repository fails otherwise and is not tried again.
+var movedObject = regexp.MustCompile(`Stale (NFS )?file handle|unable to open loose object |with nonexistent object |packfile \S+ (cannot be accessed|index unavailable)`)
+
+// mirrorObjectMoved reports whether err is a git command that failed because
+// an object it read vanished or moved under it.
+func mirrorObjectMoved(err error) bool {
+	var failed *gitError
+	return errors.As(err, &failed) && movedObject.MatchString(failed.output)
+}
+
+// mirrorOrigin reads the origin of mirror, without user information: empty
+// for a mirror without one (git config's exit status 1). Any other failure is
+// tried again, and the last one returned.
+func (g gitRunner) mirrorOrigin(ctx context.Context, mirror string) (string, error) {
+	var err error
+	for attempt := range originReadAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return "", fmt.Errorf("%w; cancelled before attempt %d of %d: %w", err, attempt+1, originReadAttempts, ctx.Err())
+			case <-time.After(originReadBackoff):
+			}
+		}
+		var origin string
+		origin, err = g.run(ctx, "", "-c", "safe.directory="+mirror, "-C", mirror, "config", "--get", "remote.origin.url")
+		switch {
+		case err == nil:
+			return withoutUserinfo(origin), nil
+		case isExitStatus(err, 1):
+			return "", nil
+		}
+	}
+	return "", err
+}
+
+// providerOrigin reports whether origin is a repository on its provider, a
+// URL or scp-like address, rather than a path on the local filesystem such as
+// a mirror's.
+func providerOrigin(origin string) bool {
+	if parsed, err := url.Parse(origin); err == nil && parsed.Scheme != "" {
+		return true
+	}
+	// host:path, git's scp-like syntax, has its colon before any slash.
+	colon := strings.Index(origin, ":")
+	return colon > 0 && !strings.Contains(origin[:colon], "/")
+}
+
+// fetchChanged fetches every repository of changed that was cloned, origins
+// naming each clone's origin, from that origin, each under its own timeout and
+// all of them under one budget. A clone without a provider origin is never
+// fetched: a fetch from the mirror moves nothing.
+func (g gitRunner) fetchChanged(ctx context.Context, dispatch Dispatch, changed []string, origins map[string]string, options Options, problems []Problem) ([]string, []Problem) {
 	timeout, budget := options.FetchTimeout, options.FetchBudget
 	if timeout <= 0 {
 		timeout = DefaultFetchTimeout
@@ -353,10 +685,19 @@ func (g gitRunner) fetchChanged(ctx context.Context, dispatch Dispatch, cloned [
 	budgetCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var fetched []string
-	for _, repository := range dispatch.Changed {
-		if !slices.Contains(cloned, repository) {
-			if !slices.ContainsFunc(problems, func(p Problem) bool { return p.Repository == repository }) {
+	for _, repository := range changed {
+		hasProblem := slices.ContainsFunc(problems, func(p Problem) bool { return p.Repository == repository })
+		origin, cloned := origins[repository]
+		if !cloned {
+			if !hasProblem {
 				problems = append(problems, Problem{Repository: repository, Reason: "not fetched: the workspace has no mirror of it"})
+			}
+			continue
+		}
+		if !providerOrigin(origin) {
+			// A clone whose origin is unknown has its problem already.
+			if !hasProblem {
+				problems = append(problems, Problem{Repository: repository, Reason: "not fetched: no provider origin"})
 			}
 			continue
 		}
@@ -374,19 +715,39 @@ func (g gitRunner) fetchChanged(ctx context.Context, dispatch Dispatch, cloned [
 		case timedOut:
 			problems = append(problems, Problem{Repository: repository, Reason: fmt.Sprintf("the fetch from origin timed out after %s", timeout)})
 		default:
-			problems = append(problems, Problem{Repository: repository, Reason: "the origin refused the fetch: " + err.Error()})
+			problems = append(problems, Problem{Repository: repository, Reason: "the fetch from origin failed: " + err.Error()})
 		}
 	}
 	return fetched, problems
 }
 
-// run runs git in dir and returns its trimmed standard output; an error
-// carries the end of its standard error.
+// gitError is a git command that failed: its reason, its whole error output
+// and its exit status.
+type gitError struct {
+	reason string
+	output string
+	status int
+}
+
+func (e *gitError) Error() string { return e.reason }
+
+// isExitStatus reports whether err is a git command that exited with status.
+func isExitStatus(err error, status int) bool {
+	var failed *gitError
+	return errors.As(err, &failed) && failed.status == status
+}
+
+// run runs git in dir and returns its trimmed standard output; an error is a
+// *gitError carrying the cause from its standard error.
 func (g gitRunner) run(ctx context.Context, dir string, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, "git", args...)
 	command.Dir = dir
 	// No prompt can be answered: a missing credential fails the command.
-	command.Env = append(append([]string(nil), g.environment...), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=")
+	command.Env = append(append([]string(nil), g.environment...), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
+		// git's messages untranslated, which movedObject matches. LC_ALL
+		// overrides any locale the environment sets, LC_MESSAGES alone would
+		// not; git treats paths as bytes whatever the locale.
+		"LC_ALL=C", "LANGUAGE=")
 	// A timeout ends git and every helper it started, such as its remote
 	// transport, which would otherwise hold the output open.
 	utils.ConfigureProcessGroup(command)
@@ -396,23 +757,40 @@ func (g gitRunner) run(ctx context.Context, dir string, args ...string) (string,
 	command.Stderr = stderr
 	output, err := command.Output()
 	if err != nil {
-		return "", errors.New(reason(stderr.String(), err))
+		failed := &gitError{reason: reason(stderr.String(), err), output: stderr.String(), status: -1}
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			failed.status = exitErr.ExitCode()
+		}
+		return "", failed
 	}
 	return strings.TrimSpace(string(output)), nil
 }
 
-// reason is the last line of git's error output, bounded, or the exit error
-// without one.
+// reason is git's error output reduced to its cause, bounded: the first
+// fatal: or error: line, which names the cause, and the last line when it
+// differs, which names where git stopped; the last line alone without such a
+// line, or the exit error without any output.
 func reason(stderr string, err error) string {
 	lines := strings.Split(strings.TrimSpace(stderr), "\n")
 	last := strings.TrimSpace(lines[len(lines)-1])
 	if last == "" {
 		return err.Error()
 	}
-	if len(last) > maxReasonBytes {
-		last = last[:maxReasonBytes]
+	result := last
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "fatal:") || strings.HasPrefix(line, "error:") {
+			if line != last {
+				result = line + "; " + last
+			}
+			break
+		}
 	}
-	return last
+	if len(result) > maxReasonBytes {
+		result = result[:maxReasonBytes]
+	}
+	return result
 }
 
 // withoutUserinfo drops a credential a mirror's origin URL may carry, so the
@@ -424,11 +802,4 @@ func withoutUserinfo(origin string) string {
 	}
 	parsed.User = nil
 	return parsed.String()
-}
-
-// validRepository reports whether repository is <owner>/<repository>.
-func validRepository(repository string) bool {
-	owner, name, ok := strings.Cut(repository, "/")
-	return ok && owner != "" && name != "" && !strings.Contains(name, "/") && path.Clean(repository) == repository &&
-		owner != ".." && name != ".." && owner != "." && name != "."
 }
