@@ -18,6 +18,8 @@ import (
 
 	"github.com/kagent-dev/kagent/go/harness/internal/utils"
 	"github.com/kagent-dev/kagent/go/harness/runtime"
+	"github.com/kagent-dev/kagent/go/harness/workspace"
+	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
 // ProcessConfig contains validated, compiler-owned inputs for one Codex App
@@ -111,7 +113,11 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 	if strings.TrimSpace(turn.Prompt) == "" && tool == nil {
 		return runtime.Outcome{}, fmt.Errorf("codex prompt is required")
 	}
-	if err := rejectWorkspaceConfig(d.config.Workspace); err != nil {
+	directory, err := d.prepareWorkspace(ctx, sink, tool == nil, turn.ContinuationID != "")
+	if err != nil {
+		return runtime.Outcome{}, err
+	}
+	if err := rejectWorkspaceConfig(directory); err != nil {
 		return runtime.Outcome{}, err
 	}
 	executable, err := exec.LookPath(d.config.Executable)
@@ -119,7 +125,9 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 		return runtime.Outcome{}, fmt.Errorf("find Codex executable %q: %w", d.config.Executable, err)
 	}
 	command := exec.Command(executable, "app-server", "--strict-config", "--stdio")
-	command.Dir, command.Env = d.config.Workspace, append([]string(nil), d.config.Environment...)
+	// Codex's git clones and fetches from the mirrors, which belong to the
+	// volume's owner, not to Codex's user.
+	command.Dir, command.Env = directory, workspace.TrustMirrors(workspace.DispatchFrom(ctx), d.config.Environment)
 	utils.ConfigureProcessGroup(command)
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -161,7 +169,7 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 	threadID := turn.ContinuationID
 	if threadID == "" {
 		result, err := client.call(ctx, 2, "thread/start", map[string]any{
-			"cwd": d.config.Workspace, "model": d.config.Model, "modelProvider": d.config.Provider,
+			"cwd": directory, "model": d.config.Model, "modelProvider": d.config.Provider,
 			"approvalPolicy": mcpOnlyApprovalPolicy(), "sandbox": "danger-full-access", "developerInstructions": d.config.DeveloperInstruction,
 		}, nil)
 		if err != nil {
@@ -173,7 +181,7 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 		}
 	} else {
 		result, err := client.call(ctx, 2, "thread/resume", map[string]any{
-			"threadId": threadID, "cwd": d.config.Workspace, "model": d.config.Model, "modelProvider": d.config.Provider,
+			"threadId": threadID, "cwd": directory, "model": d.config.Model, "modelProvider": d.config.Provider,
 			"approvalPolicy": mcpOnlyApprovalPolicy(), "sandbox": "danger-full-access", "developerInstructions": d.config.DeveloperInstruction,
 		}, nil)
 		if err != nil {
@@ -223,6 +231,42 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 type textInput struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
+}
+
+// workspaceNotes is the file the workspace setup explains the session
+// directory in: Codex reads it from its working directory on start.
+const workspaceNotes = "AGENTS.md"
+
+// prepareWorkspace returns the directory the turn works in, the one its
+// dispatch names, read per turn because a runtime restored from a snapshot
+// predates the session's mounts. With setUp, a session directory on a
+// workspace volume is set up first, as Codex's own user, who owns it; what
+// could not be cloned or fetched, or a setup that failed, is the turn's first
+// status message and the turn runs. A returning session, one that continues
+// an earlier conversation, whose directory is set up again is told so. A turn
+// that continues a tool call works in the same directory without a setup.
+func (d *ProcessDriver) prepareWorkspace(ctx context.Context, sink runtime.EventSink, setUp, returning bool) (string, error) {
+	dispatch := workspace.DispatchFrom(ctx)
+	if !filepath.IsAbs(dispatch.Directory) {
+		return d.config.Workspace, nil
+	}
+	if !setUp {
+		return dispatch.Directory, nil
+	}
+	report, err := workspace.Prepare(ctx, dispatch, workspace.Options{Notes: workspaceNotes, Environment: d.config.Environment})
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if report.SetUp {
+		logging.FromContext(ctx).DebugContext(ctx, "session directory set up", "directory", dispatch.Directory,
+			"cloned", report.Cloned, "fetched", report.Fetched, "problems", len(report.Problems))
+	}
+	if notice := report.TurnNotice(err, returning); notice != "" {
+		if err := sink.Notice(runtime.Notice{Text: notice}); err != nil {
+			return "", err
+		}
+	}
+	return dispatch.Directory, nil
 }
 
 // mcpOnlyApprovalPolicy lets Codex surface MCP approval prompts while rejecting
