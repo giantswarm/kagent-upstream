@@ -20,6 +20,7 @@ import (
 
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	"github.com/kagent-dev/kagent/go/harness/runtime"
+	"github.com/kagent-dev/kagent/go/harness/workspace"
 	"github.com/kagent-dev/kagent/go/pkg/tracing"
 )
 
@@ -135,7 +136,7 @@ while read ignored; do :; done
 	for _, args := range [][]string{
 		{"init", "--quiet", "--initial-branch=main", origin},
 		{"-C", origin, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "--message", "initial"},
-		{"clone", "--quiet", "--mirror", origin, filepath.Join(mirrors, "o", "r.git")},
+		{"clone", "--quiet", "--mirror", "file://" + origin, filepath.Join(mirrors, "o", "r.git")},
 	} {
 		if output, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, output)
@@ -163,7 +164,7 @@ while read ignored; do :; done
 			params: map[string][]string{
 				apia2a.WorkingDirectoryHeader: {sessionDirectory}, apia2a.MirrorsDirectoryHeader: {mirrors}, apia2a.ChangedRepositoriesHeader: {"o/r"},
 			},
-			want: sessionDirectory, wantNotice: "o/r: the origin refused the fetch",
+			want: sessionDirectory, wantNotice: "o/r: the fetch from origin failed",
 			wantGit: "safe.directory=" + filepath.Join(mirrors, "*"),
 		},
 	} {
@@ -207,13 +208,14 @@ while read ignored; do :; done
 					t.Errorf("the session directory misses %s: %v", path, err)
 				}
 			}
-			// The next turn finds the directory set up and reports nothing.
+			// The next turn finds the directory set up, retries the refused
+			// fetch alone, and reports it again.
 			sink = &recordingSink{}
 			if _, err := d.Run(ctx, runtime.Turn{Prompt: "again"}, sink); err != nil {
 				t.Fatalf("second Run() error = %v", err)
 			}
-			if len(sink.notices) != 0 {
-				t.Errorf("second turn notices = %#v, want none", sink.notices)
+			if len(sink.notices) != 1 || !strings.Contains(sink.notices[0].Text, test.wantNotice) || strings.Contains(sink.notices[0].Text, workspace.FreshDirectoryNotice) {
+				t.Errorf("second turn notices = %#v, want one with %q", sink.notices, test.wantNotice)
 			}
 		})
 	}
