@@ -188,6 +188,13 @@ whose dispatch names no directory keeps the configured workspace. A resumed turn
 sets up nothing, and a returning session whose directory was set up again is
 told so in the turn's first status message.
 
+The `codex` runtime does the same, as its image's unprivileged user, with
+`AGENTS.md` as its notes: App Server and its thread start in the turn's working
+directory, where a `.codex/config.toml` is refused, and a turn that continues a
+tool call sets up nothing. The `claude` and `codex` runtimes give their agent's
+environment `safe.directory=<mirrors>/*` through `GIT_CONFIG_COUNT`, so the
+agent's own git reads the mirrors, which belong to the volume's owner.
+
 `config.sessions.admission.jwt` configures the admission: a short-lived
 grant signed by the installation's workspace issuer, verified against the
 issuer's JWKS (`jwksUrl`, https unless `allowHttp`; fetched on the first grant,

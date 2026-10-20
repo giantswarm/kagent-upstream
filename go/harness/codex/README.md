@@ -37,6 +37,15 @@ Credentials use [Substrate gateway injection](../../../docs/architecture/credent
 AWS IAM keys are rejected because they cannot be injected as outbound HTTP
 headers. Harness environment entries accept only literal values.
 
+A turn whose dispatch names a working directory (`x-kagent-working-directory`)
+runs Codex there, its configured workspace otherwise. A session directory on a
+workspace volume is set up before its first turn as Codex's own user: a clone
+with alternates of every mirror, the changed repositories fetched, and the
+layout in `AGENTS.md`; what could not be cloned or fetched is the turn's first
+status message. Codex's environment trusts the mirrors (`safe.directory`
+through `GIT_CONFIG_COUNT`). A `.codex/config.toml` in the turn's directory is
+refused.
+
 The adapter deliberately fixes the native sandbox to `danger-full-access`; the
 Substrate Actor remains the security boundary. Its granular native approval
 policy enables MCP elicitation and rejects command, sandbox, rule, skill, and
