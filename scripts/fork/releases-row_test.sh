@@ -97,6 +97,38 @@ if out=$(scripts/fork/ledger-check.sh releases v1.8.0 2>&1); then
 else
   fail "the gate refused 1.8.0 with 1.7.0's row in its pull request: $out"
 fi
+
+# 3c. A remote read that fails is retried, and one that keeps failing refuses
+#     as a read, never as a missing row: a shim git fails the first
+#     FAIL_FETCHES fetches.
+shim=$work/shim
+mkdir -p "$shim"
+cat > "$shim/git" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = fetch ]; then
+  n=\$(cat "$shim/count" 2>/dev/null || echo 0)
+  echo \$((n + 1)) > "$shim/count"
+  [ "\$n" -lt "\${FAIL_FETCHES:-0}" ] && { echo "fatal: the remote end hung up unexpectedly" >&2; exit 128; }
+fi
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$shim/git"
+rm -f "$shim/count"
+if out=$(PATH="$shim:$PATH" FAIL_FETCHES=2 READ_DELAY=0 scripts/fork/ledger-check.sh releases v1.8.0 2>&1); then
+  grep -qF 'it waits in the pull request of fork-ledger/releases-1.7.0' <<<"$out" &&
+    pass "a fetch that fails twice is retried and the waiting row counts" || fail "pass without the notice: $out"
+else
+  fail "the gate refused 1.8.0 on a fetch that failed twice: $out"
+fi
+rm -f "$shim/count"
+if out=$(PATH="$shim:$PATH" FAIL_FETCHES=99 READ_DELAY=0 scripts/fork/ledger-check.sh releases v1.8.0 2>&1); then
+  fail "the gate passed 1.8.0 without reading origin"
+elif grep -qF 'no row for' <<<"$out"; then
+  fail "a failed read was reported as a missing row: $out"
+else
+  grep -qF 'cannot fetch giantswarm and the row pull requests'"'"' branches from origin (git: fatal: the remote end hung up unexpectedly)' <<<"$out" &&
+    pass "a fetch that keeps failing refuses naming the read and git's error" || fail "refusal does not name the read: $out"
+fi
 (cd "$origin" && g branch -q -D fork-ledger/releases-1.7.0)
 cp "$work/FORK.row" FORK.md
 
@@ -132,5 +164,37 @@ scripts/fork/releases-row.sh v1.10.0 >/dev/null
 grep -F '| `1.10.0` |' FORK.md | grep -qF '| `sha256:c2`, `sha256:u2`, `sha256:a2`, `sha256:h2`, `sha256:x2` | `sha256:k2`, `sha256:r2` |' &&
   pass "a build with codex-harness lists it after claude-harness" || fail "row of 1.10.0: $(grep -F '| `1.10.0` |' FORK.md)"
 
+# 7. A build row with the omp-harness column lists that image after codex-harness.
+(
+  cd "$origin"
+  g tag v1.11.0 giantswarm
+  sha11=$(git rev-parse v1.11.0)
+  g checkout -q ledger
+  printf '| 2026-10-17 09:00 | `1.11.0` | `%s` | `92dd6ca` (2026-10-11) | `sha256:c3` | `sha256:u3` | `sha256:a3` | `sha256:h3` | `sha256:k3` | `sha256:r3` | [run](https://circleci.com/gh/o/r/3) | `sha256:x3` | `sha256:o3` |\n' "${sha11:0:7}" >> builds.md
+  g commit -q -am ledger
+  g checkout -q giantswarm
+)
+git fetch -q --tags origin && git fetch -q origin +ledger:refs/remotes/origin/ledger
+git checkout -q giantswarm && git pull -q --ff-only origin giantswarm
+scripts/fork/releases-row.sh v1.11.0 >/dev/null
+grep -F '| `1.11.0` |' FORK.md | grep -qF '| `sha256:c3`, `sha256:u3`, `sha256:a3`, `sha256:h3`, `sha256:x3`, `sha256:o3` | `sha256:k3`, `sha256:r3` |' &&
+  pass "a build with omp-harness lists it after codex-harness" || fail "row of 1.11.0: $(grep -F '| `1.11.0` |' FORK.md)"
+
+
+# 8. A build row with the controller-extensions column lists that image after omp-harness.
+(
+  cd "$origin"
+  g tag v1.12.0 giantswarm
+  sha12=$(git rev-parse v1.12.0)
+  g checkout -q ledger
+  printf '| 2026-10-18 09:00 | `1.12.0` | `%s` | `92dd6ca` (2026-10-11) | `sha256:c4` | `sha256:u4` | `sha256:a4` | `sha256:h4` | `sha256:k4` | `sha256:r4` | [run](https://circleci.com/gh/o/r/4) | `sha256:x4` | `sha256:o4` | `sha256:e4` |\n' "${sha12:0:7}" >> builds.md
+  g commit -q -am ledger
+  g checkout -q giantswarm
+)
+git fetch -q --tags origin && git fetch -q origin +ledger:refs/remotes/origin/ledger
+git checkout -q giantswarm && git pull -q --ff-only origin giantswarm
+scripts/fork/releases-row.sh v1.12.0 >/dev/null
+grep -F '| `1.12.0` |' FORK.md | grep -qF '| `sha256:c4`, `sha256:u4`, `sha256:a4`, `sha256:h4`, `sha256:x4`, `sha256:o4`, `sha256:e4` | `sha256:k4`, `sha256:r4` |' &&
+  pass "a build with controller-extensions lists it after omp-harness" || fail "row of 1.12.0: $(grep -F '| `1.12.0` |' FORK.md)"
 [ "$failures" -eq 0 ] || { echo "${failures} failed" >&2; exit 1; }
 echo "all passed"
