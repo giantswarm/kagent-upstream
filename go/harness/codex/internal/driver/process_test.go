@@ -200,8 +200,8 @@ while read ignored; do :; done
 				}
 				return
 			}
-			if len(sink.notices) != 1 || !strings.Contains(sink.notices[0].Text, test.wantNotice) {
-				t.Errorf("notices = %#v, want one with %q", sink.notices, test.wantNotice)
+			if len(sink.notices) != 1 || !strings.Contains(sink.notices[0].Text, test.wantNotice) || sink.notices[0].Kind != apia2a.WorkspaceSetupNotice {
+				t.Errorf("notices = %#v, want one workspace-setup notice with %q", sink.notices, test.wantNotice)
 			}
 			for _, path := range []string{"o/r/.git/objects/info/alternates", workspaceNotes} {
 				if _, err := os.Stat(filepath.Join(sessionDirectory, path)); err != nil {
