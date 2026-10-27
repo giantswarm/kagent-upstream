@@ -183,7 +183,13 @@ func TestKAgentExecutor_RefusedFetchIsTheFirstStatusMessage(t *testing.T) {
 		t.Fatalf("status updates = %v, want working then completed", updates)
 	}
 	if first := statusText(updates[0]); !strings.Contains(first, "e2e/beta: the fetch from origin failed") {
-		t.Errorf("first status message = %q, want the refused fetch", first)
+		t.Errorf("first status message = %q, want the failed fetch", first)
+	}
+	if got := updates[0].Status.Message.Metadata[apia2a.NoticeMetadataKey]; got != apia2a.WorkspaceSetupNotice {
+		t.Errorf("first status message's notice kind = %v, want %q", got, apia2a.WorkspaceSetupNotice)
+	}
+	if _, ok := updates[1].Status.Message.Metadata[apia2a.NoticeMetadataKey]; ok {
+		t.Error("the answer is marked as a notice")
 	}
 	if statusText(updates[1]) != "answered" {
 		t.Errorf("the turn answered %q", statusText(updates[1]))
