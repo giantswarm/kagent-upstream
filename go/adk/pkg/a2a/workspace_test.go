@@ -182,7 +182,7 @@ func TestKAgentExecutor_RefusedFetchIsTheFirstStatusMessage(t *testing.T) {
 	if len(updates) != 2 || updates[0].Status.State != a2atype.TaskStateWorking || updates[1].Status.State != a2atype.TaskStateCompleted {
 		t.Fatalf("status updates = %v, want working then completed", updates)
 	}
-	if first := statusText(updates[0]); !strings.Contains(first, "e2e/beta: the origin refused the fetch") {
+	if first := statusText(updates[0]); !strings.Contains(first, "e2e/beta: the fetch from origin failed") {
 		t.Errorf("first status message = %q, want the refused fetch", first)
 	}
 	if statusText(updates[1]) != "answered" {

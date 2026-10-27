@@ -237,7 +237,7 @@ func TestProcessDriverWorksInTheDispatchedDirectory(t *testing.T) {
 			params: map[string][]string{
 				apia2a.WorkingDirectoryHeader: {sessionDirectory}, apia2a.MirrorsDirectoryHeader: {mirrors}, apia2a.ChangedRepositoriesHeader: {"o/r"},
 			},
-			want: sessionDirectory, wantNotice: "o/r: the origin refused the fetch",
+			want: sessionDirectory, wantNotice: "o/r: the fetch from origin failed",
 			wantGit: "safe.directory=" + filepath.Join(mirrors, "*"),
 		},
 	} {
