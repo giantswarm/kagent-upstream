@@ -1,4 +1,5 @@
 ARG BASE_IMAGE_REGISTRY=cgr.dev
+ARG ALPINE_VERSION=3.24
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM $BASE_IMAGE_REGISTRY/chainguard/go:latest AS builder
 ARG TARGETARCH
@@ -15,7 +16,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw \
     CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH \
     go build -mod=readonly -trimpath -o /kagent-sandbox-guest ./sandbox/guest/cmd
 
-FROM alpine:3.22
+FROM alpine:${ALPINE_VERSION}
 
 # apk retries a transient mirror error; a missing package still fails on the third attempt.
 RUN for attempt in 1 2 3; do \
