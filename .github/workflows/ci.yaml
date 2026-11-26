@@ -72,16 +72,21 @@ jobs:
       fail-fast: false
       matrix:
         sandbox_class: [gvisor, microvm]
+        # Each shard runs its half of the tests on a cluster of its own
+        # (scripts/fork/e2e-shard.sh): the serial tests restart the controller,
+        # so two halves on one cluster would not run concurrently.
+        shard: [0, 1]
     env:
       VERSION: v0.0.1-test
       KIND_SANDBOX_CLASS: ${{ matrix.sandbox_class }}
+      E2E_SHARDS: 2
       # Bound runtime concurrency separately from the runner's build capacity.
       E2E_PARALLEL: ${{ inputs.e2e_parallel || '4' }}
     runs-on: ubuntu-24.04
-    # The setup before the tests takes up to 16 minutes on hosted runners, and
-    # go test's own -timeout (30m) must fire before this one, so a test that
-    # hangs still prints its goroutine dump and the logs upload.
-    timeout-minutes: 50
+    # The setup before the tests takes up to 16 minutes on hosted runners and
+    # a shard's tests up to 15: go test's own -timeout (30m) must fire before this one,
+    # so a test that hangs still prints its goroutine dump and the logs upload.
+    timeout-minutes: 55
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,6 +342,7 @@ jobs:
         working-directory: go
         shell: bash
         run: |
+          E2E_RUN=$(go test -list . github.com/kagent-dev/kagent/go/core/test/e2e | ../scripts/fork/e2e-shard.sh "${{ matrix.shard }}" "$E2E_SHARDS")
           # Read all output so Docker does not get a broken pipe under pipefail.
           RUNTIME_DIGEST=$(docker buildx imagetools inspect "localhost:5001/kagent-dev/kagent/golang-adk:${VERSION}" | awk '$1 == "Digest:" { print $2 }')
           test -n "$RUNTIME_DIGEST"
@@ -402,7 +408,7 @@ jobs:
           # TestMain replays what the receiver got to Weaver live-check.
           ../telemetry/live-check.sh start
           export KAGENT_E2E_LIVE_CHECK_ENDPOINT=127.0.0.1:4319
-          go test -v github.com/kagent-dev/kagent/go/core/test/e2e -shuffle=on -parallel "$E2E_PARALLEL" -count=1 -timeout=30m 2>&1 | tee "$RUNNER_TEMP/e2e-logs/tests.log"
+          go test -v github.com/kagent-dev/kagent/go/core/test/e2e -run "$E2E_RUN" -shuffle=on -parallel "$E2E_PARALLEL" -count=1 -timeout=30m 2>&1 | tee "$RUNNER_TEMP/e2e-logs/tests.log"
 
       - name: Check E2E telemetry with Weaver live-check
         if: always()
@@ -427,7 +433,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-logs-${{ matrix.sandbox_class }}
+          name: e2e-logs-${{ matrix.sandbox_class }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e-logs
           retention-days: 7
 
