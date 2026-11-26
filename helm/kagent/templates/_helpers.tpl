@@ -381,6 +381,16 @@ The controller container image. Builds the image root from controller.image and
 resolves it through kagent.images.image, so the deployment carries one short
 call. The top-level tag wins over the component tag, as it always has.
 */}}
+{{- define "kagent.migrationJobImage" -}}
+{{- if .Values.migrationJob.image.repository -}}
+{{- $root := dict "registry" (.Values.migrationJob.image.registry | default .Values.controller.image.registry | default .Values.registry) "repository" .Values.migrationJob.image.repository "tag" (coalesce .Values.tag .Values.migrationJob.image.tag .Chart.Version) -}}
+{{- $global := dict "imageRegistry" (include "kagent.globalImageRegistry" .) -}}
+{{- include "kagent.images.image" (dict "imageRoot" $root "global" $global) -}}
+{{- else -}}
+{{- include "kagent.controllerImage" . -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "kagent.controllerImage" -}}
 {{- $root := dict "registry" (.Values.controller.image.registry | default .Values.registry) "repository" .Values.controller.image.repository "tag" (coalesce .Values.tag .Values.controller.image.tag .Chart.Version) -}}
 {{- $global := dict "imageRegistry" (include "kagent.globalImageRegistry" .) -}}
