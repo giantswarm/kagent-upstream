@@ -1100,7 +1100,10 @@ describe("A2AGrpcChatClient.history", () => {
     ]);
   });
 
-  it("hides a rejected FunctionResponse when the structured decision records it", async () => {
+  it.each([
+    ['error tool "delete_pod" call is rejected'],
+    ['error tool "delete_pod" call is rejected: the person did not approve it, so it did not run; do not call it again unless the person asks'],
+  ])("hides a rejected FunctionResponse when the structured decision records it (%s)", async (rejection) => {
     serveTasks([
       {
         id: "task-1",
@@ -1144,7 +1147,7 @@ describe("A2AGrpcChatClient.history", () => {
             parts: [
               data({
                 name: "delete_pod",
-                response: { error: 'error tool "delete_pod" call is rejected' },
+                response: { error: rejection },
               }),
             ],
           },

@@ -176,6 +176,12 @@ func (t *signInTool) ProcessRequest(ctx adkagent.Context, req *model.LLMRequest)
 }
 
 func (t *signInTool) Run(ctx adkagent.Context, args any) (map[string]any, error) {
+	// A rejected confirmation would reach the model as the bare "call is
+	// rejected", which it reads as a failure to guess at or retry. Say that
+	// the person did not approve it, so the model reports that instead.
+	if confirmation := ctx.ToolConfirmation(); confirmation != nil && !confirmation.Confirmed {
+		return nil, declinedError(t.Name())
+	}
 	recorder := &signInRecorder{}
 	result, err := t.runnableTool.Run(recorderContext{Context: ctx, recorder: recorder}, args)
 	signIn := recorder.take()
@@ -199,4 +205,13 @@ func (t *signInTool) Run(ctx adkagent.Context, args any) (map[string]any, error)
 	}
 	ctx.Actions().SkipSummarization = true
 	return nil, fmt.Errorf("error tool %q %w", t.Name(), tool.ErrConfirmationRequired)
+}
+
+// declinedError is the result of a call the person did not approve, whether
+// it waited for a link to open or for their confirmation. It names no cause
+// (declined, cancelled, not signed in): the confirmation does not carry one.
+// It keeps tool.ErrConfirmationRejected's text as its prefix, which clients
+// match, and wraps it.
+func declinedError(name string) error {
+	return fmt.Errorf("error tool %q %w: the person did not approve it, so it did not run; do not call it again unless the person asks", name, tool.ErrConfirmationRejected)
 }

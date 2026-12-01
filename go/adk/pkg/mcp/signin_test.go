@@ -132,8 +132,11 @@ func TestSignInToolAsksThePersonAndRunsOnceConfirmed(t *testing.T) {
 			require.Equal(t, before+1, calls.Load(), "the confirmed call runs once")
 
 			rejected := &toolContext{ctx: hitlCaller(t, true), confirmation: &toolconfirmation.ToolConfirmation{Confirmed: false}}
+			before = calls.Load()
 			_, err = whoami.Run(rejected, map[string]any{})
 			require.True(t, errors.Is(err, tool.ErrConfirmationRejected), "err = %v", err)
+			require.ErrorContains(t, err, "the person did not approve it, so it did not run", "the model learns that the person did not approve it")
+			require.Equal(t, before, calls.Load(), "a declined call does not reach the server")
 		})
 	}
 }

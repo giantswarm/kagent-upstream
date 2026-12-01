@@ -329,7 +329,7 @@ function controlFlowResult(part: ChatDataPart): ControlFlowResult | undefined {
   const name = typeof part.data.name === "string" ? part.data.name : undefined;
   const confirmation = /^error tool "([^"]+)" requires confirmation, please approve or reject$/.exec(error);
   if (confirmation && (!name || confirmation[1] === name)) return "confirmation_required";
-  const rejected = /^error tool "([^"]+)" call is rejected$/.exec(error);
+  const rejected = /^error tool "([^"]+)" call is rejected(?::.*)?$/s.exec(error);
   if (rejected && (!name || rejected[1] === name)) return "rejected";
   return undefined;
 }

@@ -17,6 +17,7 @@ commits:
   - 'fix(api): warn of an internationalized host in a URL elicitation''s text'
   - 'fix(adk): cancel a sub-agent''s task when its input request cannot be relayed'
   - 'fix(api): name a relaying subagent in a URL elicitation''s status text'
+  - 'fix(adk): tell the model that the person did not approve a call'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3499, kagent-dev/kagent#3500, giantswarm/kagent-upstream#973]
