@@ -555,6 +555,114 @@ func TestPrepareRetriesAMirrorOriginRead(t *testing.T) {
 	require.Equal(t, moved, gitIn(t, clone, "rev-parse", "origin/main"))
 }
 
+// movedMirrorObject is what git prints when the workspace's sync repacks the
+// mirror on a network volume while a clone reads it.
+const movedMirrorObject = "error: unable to open loose object 053ecb22aa9a3a1b6c0b1e8c5e0f7d2c9f1b4a67: Stale file handle\nfatal: update_ref failed for ref 'HEAD': cannot update ref 'refs/heads/main': trying to write ref 'refs/heads/main' with nonexistent object 053ecb22aa9a3a1b6c0b1e8c5e0f7d2c9f1b4a67"
+
+// failClones puts a git on PATH that fails the next failures clones with
+// stderr, leaving the clone's .git behind as a clone whose cleanup failed
+// does, and logs every command it runs to the returned file. It shortens the
+// wait between clone attempts.
+func failClones(t *testing.T, failures int, stderr string) string {
+	t.Helper()
+	backoff := cloneBackoff
+	cloneBackoff = time.Millisecond
+	t.Cleanup(func() { cloneBackoff = backoff })
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	log, counter, output := filepath.Join(bin, "log"), filepath.Join(bin, "failures"), filepath.Join(bin, "stderr")
+	require.NoError(t, os.WriteFile(counter, []byte(strconv.Itoa(failures)), 0o644))
+	require.NoError(t, os.WriteFile(output, []byte(stderr+"\n"), 0o644))
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$*" >> %[1]q
+case "$*" in *" clone "*)
+	left=$(cat %[2]q)
+	if [ "$left" -gt 0 ]; then
+		echo $((left - 1)) > %[2]q
+		for clone; do :; done
+		mkdir -p "$clone/.git"
+		cat %[3]q >&2
+		exit 128
+	fi;;
+esac
+exec %[4]q "$@"
+`, log, counter, output, real)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// clones counts the clones the git of failClones ran.
+func clones(t *testing.T, log string) int {
+	t.Helper()
+	commands, err := os.ReadFile(log)
+	require.NoError(t, err)
+	return strings.Count(string(commands), " clone ")
+}
+
+// A clone whose mirror's objects move under it is removed and cloned again
+// within the same setup.
+func TestPrepareRetriesACloneWhoseMirrorObjectsMoved(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	moved := f.commit(t, "e2e/alpha", "CHANGED.md", "after the sync\n")
+	log := failClones(t, 1, movedMirrorObject)
+	report, err := Prepare(t.Context(), f.dispatch("e2e/alpha"), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Equal(t, Report{SetUp: true, Cloned: []string{"e2e/alpha"}, Fetched: []string{"e2e/alpha"}}, report)
+	require.Equal(t, 2, clones(t, log))
+	clone := filepath.Join(f.directory, "e2e/alpha")
+	require.Equal(t, f.originURL("e2e/alpha"), gitIn(t, clone, "remote", "get-url", "origin"))
+	require.Equal(t, moved, gitIn(t, clone, "rev-parse", "origin/main"))
+}
+
+// A clone whose mirror's objects keep moving is a problem after the bounded
+// attempts, leaves no partial clone, and is cloned on the next turn.
+func TestPrepareReportsACloneWhoseMirrorObjectsKeepMoving(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	log := failClones(t, cloneAttempts, movedMirrorObject)
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: error: unable to open loose object 053ecb22aa9a3a1b6c0b1e8c5e0f7d2c9f1b4a67: Stale file handle; fatal: update_ref failed for ref 'HEAD': cannot update ref 'refs/heads/main': trying to write ref 'refs/heads/main' with nonexistent object 053ecb22aa9a3a1b6c0b1e8c5e0f7d2c9f1b4a67"}}, report.Problems)
+	require.Equal(t, cloneAttempts, clones(t, log))
+	require.NoDirExists(t, filepath.Join(f.directory, "e2e/alpha"), "no partial clone passes for a finished one")
+
+	retried, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Equal(t, Report{Cloned: []string{"e2e/alpha"}, Retried: []string{"e2e/alpha"}}, retried)
+	require.Empty(t, readTestState(t, f.directory).Problems)
+}
+
+// A clone that fails for any other reason is a problem at once.
+func TestPrepareDoesNotRetryACloneThatFailsOtherwise(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	log := failClones(t, 1, "fatal: '/mirrors/e2e/alpha.git' does not appear to be a git repository")
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: fatal: '/mirrors/e2e/alpha.git' does not appear to be a git repository"}}, report.Problems)
+	require.Equal(t, 1, clones(t, log))
+}
+
+func TestMirrorObjectMoved(t *testing.T) {
+	for output, want := range map[string]bool{
+		movedMirrorObject: true,
+		"error: unable to open loose object 053ecb22: No such file or directory":                true,
+		"fatal: unable to read 053ecb22: Stale NFS file handle":                                 true,
+		"error: packfile /mirrors/e2e/alpha.git/objects/pack/pack-1a2b.pack cannot be accessed": true,
+		"error: packfile /mirrors/e2e/alpha.git/objects/pack/pack-1a2b.pack index unavailable":  true,
+		"fatal: '/mirrors/e2e/alpha.git' does not appear to be a git repository":                false,
+		"fatal: detected dubious ownership in repository at '/mirrors/e2e/alpha.git'":           false,
+		"fatal: could not create work tree dir 'e2e/alpha': Permission denied":                  false,
+		"warning: remote HEAD refers to nonexistent ref, unable to checkout":                    false,
+		"fatal: destination path 'e2e/alpha' already exists and is not an empty directory":      false,
+	} {
+		require.Equal(t, want, mirrorObjectMoved(&gitError{output: output}), output)
+	}
+	require.False(t, mirrorObjectMoved(errors.New("Stale file handle")), "not a git command's failure")
+}
+
 // A mirror without an origin stays the clone's origin, and a changed
 // repository behind it is not fetched: a fetch from the mirror moves nothing.
 func TestPrepareWithAMirrorWithoutOrigin(t *testing.T) {
