@@ -609,8 +609,8 @@ func TestPrepareReportsAPartialCloneItCannotRemove(t *testing.T) {
 	f := newForge(t, "e2e/alpha")
 	log := failClones(t, cloneAttempts, movedMirrorObject)
 	t.Setenv(lockCloneEnv, "1")
-	clone := filepath.Join(f.directory, "e2e/alpha")
-	t.Cleanup(func() { _ = os.Chmod(clone, 0o755) })
+	staging := filepath.Join(f.directory, "e2e/.alpha"+stagingSuffix)
+	t.Cleanup(func() { _ = os.Chmod(staging, 0o755) })
 	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
 	require.NoError(t, err)
 	require.Empty(t, report.Cloned)
@@ -618,6 +618,7 @@ func TestPrepareReportsAPartialCloneItCannotRemove(t *testing.T) {
 	require.True(t, strings.HasPrefix(report.Problems[0].Reason, "not cloned: error: unable to open loose object "), report.Problems[0].Reason)
 	require.Contains(t, report.Problems[0].Reason, "; remove the partial clone: ")
 	require.Equal(t, 1, clones(t, log))
+	require.NoDirExists(t, filepath.Join(f.directory, "e2e/alpha"), "the partial clone never takes the repository's place")
 }
 
 // The setup's git prints its messages untranslated, whatever locale the
@@ -682,9 +683,10 @@ func TestPrepareReportsACloneWhoseMirrorObjectsKeepMoving(t *testing.T) {
 	require.Empty(t, readTestState(t, f.directory).Problems)
 }
 
-// failBranchRemovals puts a git on PATH that fails the next failures removals
-// of a ref.
-func failBranchRemovals(t *testing.T, failures int) {
+// failInClone puts a git on PATH that fails the next failures commands run
+// in a clone whose arguments contain command. With lockCloneEnv set it also
+// makes the clone's directory read-only, so the clone cannot be removed.
+func failInClone(t *testing.T, command string, failures int) {
 	t.Helper()
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
@@ -692,16 +694,17 @@ func failBranchRemovals(t *testing.T, failures int) {
 	counter := filepath.Join(bin, "failures")
 	require.NoError(t, os.WriteFile(counter, []byte(strconv.Itoa(failures)), 0o644))
 	script := fmt.Sprintf(`#!/bin/sh
-case "$*" in *"update-ref -d "*)
-	left=$(cat %[1]q)
+case "$*" in *%[1]q*)
+	left=$(cat %[2]q)
 	if [ "$left" -gt 0 ]; then
-		echo $((left - 1)) > %[1]q
+		echo $((left - 1)) > %[2]q
+		if [ -n "$%[4]s" ]; then chmod a-w "$PWD"; fi
 		echo "fatal: cannot lock ref 'refs/heads/main'" >&2
 		exit 128
 	fi;;
 esac
-exec %[2]q "$@"
-`, counter, real)
+exec %[3]q "$@"
+`, command, counter, real, lockCloneEnv)
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -710,22 +713,88 @@ exec %[2]q "$@"
 // clone, so the next turn clones again and the default branch starts from
 // origin.
 func TestPrepareRemovesACloneThatKeepsItsLocalBranch(t *testing.T) {
-	f := newForge(t, "e2e/alpha")
-	failBranchRemovals(t, 1)
-	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
-	require.NoError(t, err)
-	require.Empty(t, report.Cloned)
-	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: fatal: cannot lock ref 'refs/heads/main'"}}, report.Problems)
-	clone := filepath.Join(f.directory, "e2e/alpha")
-	require.NoDirExists(t, clone, "no clone with its local branch passes for a finished one")
+	for _, command := range []string{"symbolic-ref --quiet HEAD", "update-ref -d "} {
+		t.Run(command, func(t *testing.T) {
+			f := newForge(t, "e2e/alpha")
+			failInClone(t, command, 1)
+			report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+			require.NoError(t, err)
+			require.Empty(t, report.Cloned)
+			require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: fatal: cannot lock ref 'refs/heads/main'"}}, report.Problems)
+			clone := filepath.Join(f.directory, "e2e/alpha")
+			require.NoDirExists(t, clone, "no clone with its local branch passes for a finished one")
+			require.NoDirExists(t, filepath.Join(f.directory, "e2e/.alpha"+stagingSuffix))
 
-	moved := f.commit(t, "e2e/alpha", "CHANGED.md", "after the first turn\n")
-	retried, err := Prepare(t.Context(), f.dispatch("e2e/alpha"), Options{Environment: os.Environ()})
-	require.NoError(t, err)
-	require.Equal(t, Report{Cloned: []string{"e2e/alpha"}, Fetched: []string{"e2e/alpha"}, Retried: []string{"e2e/alpha"}}, retried)
+			moved := f.commit(t, "e2e/alpha", "CHANGED.md", "after the first turn\n")
+			retried, err := Prepare(t.Context(), f.dispatch("e2e/alpha"), Options{Environment: os.Environ()})
+			require.NoError(t, err)
+			require.Equal(t, Report{Cloned: []string{"e2e/alpha"}, Fetched: []string{"e2e/alpha"}, Retried: []string{"e2e/alpha"}}, retried)
+			requireNoLocalBranch(t, clone)
+			gitIn(t, clone, "switch", "--quiet", "main")
+			require.Equal(t, moved, gitIn(t, clone, "rev-parse", "HEAD"))
+		})
+	}
+}
+
+// requireNoLocalBranch fails unless clone has no local default branch.
+func requireNoLocalBranch(t *testing.T, clone string) {
+	t.Helper()
 	command := exec.CommandContext(t.Context(), "git", "rev-parse", "--verify", "--quiet", "refs/heads/main")
 	command.Dir = clone
 	require.Error(t, command.Run(), "the clone has no local default branch")
+}
+
+// A clone that keeps its local branch and cannot be removed either is a
+// problem naming both causes, and is never taken for a finished clone: the
+// next turn clones again once the unfinished clone can be removed.
+func TestPrepareReportsACloneThatKeepsItsLocalBranchAndCannotBeRemoved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes a read-only directory's entries")
+	}
+	f := newForge(t, "e2e/alpha")
+	failInClone(t, "update-ref -d ", 1)
+	t.Setenv(lockCloneEnv, "1")
+	staging := filepath.Join(f.directory, "e2e/.alpha"+stagingSuffix)
+	t.Cleanup(func() { _ = os.Chmod(staging, 0o755) })
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Len(t, report.Problems, 1)
+	require.True(t, strings.HasPrefix(report.Problems[0].Reason, "not cloned: fatal: cannot lock ref 'refs/heads/main'; remove the unfinished clone: "), report.Problems[0].Reason)
+	clone := filepath.Join(f.directory, "e2e/alpha")
+	require.NoDirExists(t, clone, "the unfinished clone never takes the repository's place")
+
+	retried, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, retried.Cloned)
+	require.Len(t, retried.Problems, 1)
+	require.Contains(t, retried.Problems[0].Reason, "remove an earlier unfinished clone: ")
+	require.NoDirExists(t, clone)
+
+	require.NoError(t, os.Chmod(staging, 0o755))
+	recovered, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Equal(t, Report{Cloned: []string{"e2e/alpha"}, Retried: []string{"e2e/alpha"}}, recovered)
+	requireNoLocalBranch(t, clone)
+	require.NoDirExists(t, staging)
+}
+
+// A setup stopped between the clone and the removal of its local branch
+// records nothing and leaves only the unfinished clone, which the next setup
+// removes before it clones.
+func TestPrepareRemovesTheCloneOfAStoppedSetup(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	staging := filepath.Join(f.directory, "e2e/.alpha"+stagingSuffix)
+	require.NoError(t, os.MkdirAll(filepath.Dir(staging), 0o755))
+	gitIn(t, filepath.Dir(staging), "clone", "--quiet", "--shared", "--no-checkout", filepath.Join(f.mirrors, "e2e/alpha.git"), staging)
+
+	moved := f.commit(t, "e2e/alpha", "CHANGED.md", "after the stopped setup\n")
+	report, err := Prepare(t.Context(), f.dispatch("e2e/alpha"), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Equal(t, Report{SetUp: true, Cloned: []string{"e2e/alpha"}, Fetched: []string{"e2e/alpha"}}, report)
+	require.NoDirExists(t, staging)
+	clone := filepath.Join(f.directory, "e2e/alpha")
+	requireNoLocalBranch(t, clone)
 	gitIn(t, clone, "switch", "--quiet", "main")
 	require.Equal(t, moved, gitIn(t, clone, "rev-parse", "HEAD"))
 }
@@ -742,8 +811,8 @@ func TestPrepareDoesNotRetryACloneThatFailsOtherwise(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(f.directory, "e2e/alpha"), "no partial clone passes for a finished one")
 }
 
-// A directory that holds anything where a clone goes is the agent's: a clone
-// into it is not tried again, and it is never removed.
+// A directory that holds anything where a clone goes is the agent's: nothing
+// is cloned over it, and it is never removed.
 func TestPrepareNeverRemovesTheAgentsDirectory(t *testing.T) {
 	f := newForge(t, "e2e/alpha")
 	work := filepath.Join(f.directory, "e2e/alpha/WORK.md")
@@ -753,8 +822,8 @@ func TestPrepareNeverRemovesTheAgentsDirectory(t *testing.T) {
 	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
 	require.NoError(t, err)
 	require.Empty(t, report.Cloned)
-	require.Len(t, report.Problems, 1)
-	require.Equal(t, 1, clones(t, log))
+	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: e2e/alpha already exists and is not an empty directory"}}, report.Problems)
+	require.Equal(t, 0, clones(t, log))
 	require.FileExists(t, work)
 }
 
