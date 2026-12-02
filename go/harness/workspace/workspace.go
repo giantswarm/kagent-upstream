@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -705,7 +706,11 @@ func (g gitRunner) run(ctx context.Context, dir string, args ...string) (string,
 	command := exec.CommandContext(ctx, "git", args...)
 	command.Dir = dir
 	// No prompt can be answered: a missing credential fails the command.
-	command.Env = append(append([]string(nil), g.environment...), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=")
+	command.Env = append(append([]string(nil), g.environment...), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
+		// git's messages untranslated, which movedObject matches. LC_ALL
+		// overrides any locale the environment sets, LC_MESSAGES alone would
+		// not; git treats paths as bytes whatever the locale.
+		"LC_ALL=C", "LANGUAGE=")
 	// A timeout ends git and every helper it started, such as its remote
 	// transport, which would otherwise hold the output open.
 	utils.ConfigureProcessGroup(command)

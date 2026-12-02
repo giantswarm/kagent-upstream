@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -428,8 +429,10 @@ const movedMirrorObject = "error: unable to open loose object 053ecb22aa9a3a1b6c
 
 // failClones puts a git on PATH that fails the next failures clones with
 // stderr, leaving the clone's .git behind as a clone whose cleanup failed
-// does, and logs every command it runs to the returned file. It shortens the
-// wait between clone attempts.
+// does, and logs every command it runs, with the locale it runs in, to the
+// returned file. With lockCloneEnv set it also makes the clone's directory
+// read-only, so the partial clone cannot be removed. It shortens the wait
+// between clone attempts.
 func failClones(t *testing.T, failures int, stderr string) string {
 	t.Helper()
 	backoff := cloneBackoff
@@ -442,22 +445,65 @@ func failClones(t *testing.T, failures int, stderr string) string {
 	require.NoError(t, os.WriteFile(counter, []byte(strconv.Itoa(failures)), 0o644))
 	require.NoError(t, os.WriteFile(output, []byte(stderr+"\n"), 0o644))
 	script := fmt.Sprintf(`#!/bin/sh
-printf '%%s\n' "$*" >> %[1]q
+printf '%%s [LC_ALL=%%s LANGUAGE=%%s]\n' "$*" "$LC_ALL" "$LANGUAGE" >> %[1]q
 case "$*" in *" clone "*)
 	left=$(cat %[2]q)
 	if [ "$left" -gt 0 ]; then
 		echo $((left - 1)) > %[2]q
 		for clone; do :; done
 		mkdir -p "$clone/.git"
+		if [ -n "$%[5]s" ]; then chmod a-w "$clone"; fi
 		cat %[3]q >&2
 		exit 128
 	fi;;
 esac
 exec %[4]q "$@"
-`, log, counter, output, real)
+`, log, counter, output, real, lockCloneEnv)
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return log
+}
+
+// lockCloneEnv makes the git of failClones leave a partial clone that cannot
+// be removed.
+const lockCloneEnv = "WORKSPACE_TEST_LOCK_CLONE"
+
+// A partial clone that cannot be removed is a problem naming both causes, and
+// is not cloned into again.
+func TestPrepareReportsAPartialCloneItCannotRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes a read-only directory's entries")
+	}
+	f := newForge(t, "e2e/alpha")
+	log := failClones(t, cloneAttempts, movedMirrorObject)
+	t.Setenv(lockCloneEnv, "1")
+	clone := filepath.Join(f.directory, "e2e/alpha")
+	t.Cleanup(func() { _ = os.Chmod(clone, 0o755) })
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Len(t, report.Problems, 1)
+	require.True(t, strings.HasPrefix(report.Problems[0].Reason, "not cloned: error: unable to open loose object "), report.Problems[0].Reason)
+	require.Contains(t, report.Problems[0].Reason, "; remove the partial clone: ")
+	require.Equal(t, 1, clones(t, log))
+}
+
+// The setup's git prints its messages untranslated, whatever locale the
+// environment names, so a moved object is recognised in any locale.
+func TestPrepareRunsGitInTheCLocale(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	log := failClones(t, 1, movedMirrorObject)
+	environment := append(os.Environ(), "LC_ALL=de_DE.UTF-8", "LANGUAGE=de", "LC_MESSAGES=de_DE.UTF-8")
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: environment})
+	require.NoError(t, err)
+	require.Equal(t, []string{"e2e/alpha"}, report.Cloned)
+	commands, err := os.ReadFile(log)
+	require.NoError(t, err)
+	lines := strings.Split(strings.TrimSpace(string(commands)), "\n")
+	require.NotEmpty(t, lines)
+	for _, line := range lines {
+		require.True(t, strings.HasSuffix(line, " [LC_ALL=C LANGUAGE=]"), line)
+	}
 }
 
 // clones counts the clones the git of failClones ran.
