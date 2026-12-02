@@ -304,7 +304,9 @@ func TestServiceCreateReportsToolsetPreparation(t *testing.T) {
 		require.Nil(t, store.createInput)
 	})
 
-	t.Run("an Agent retired before the reservation", func(t *testing.T) {
+	// Without an Agent reader the service cannot tell a retired Agent from one
+	// still preparing (TestServiceCreateWithoutAReadyRevision has both).
+	t.Run("a revision retired before the reservation, without an Agent reader", func(t *testing.T) {
 		base, templates := toolsetTestBase()
 		store := &serviceTestStore{latest: base, reserveErr: database.ErrNotFound}
 		_, err := toolsetTestService(t, store, templates).Create(serviceTestContext("alice"), CreateRequest{Agent: agent, RequestID: "request-1", ToolImages: images})
