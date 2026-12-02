@@ -13,6 +13,7 @@ commits:
   - 'fix(harness/workspace): retry a clone whose mirror objects moved during it'
   - 'fix(harness/workspace): remove only a partial clone the setup made'
   - "fix(harness/workspace): read git's messages in the C locale"
+  - 'fix(harness/workspace): remove a clone whose local branch was not removed'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3157, kagent-dev/kagent#3158, giantswarm/kagent-upstream#769, giantswarm/kagent-upstream#770]
