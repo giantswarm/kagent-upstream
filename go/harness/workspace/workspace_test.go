@@ -550,6 +550,54 @@ func TestPrepareReportsACloneWhoseMirrorObjectsKeepMoving(t *testing.T) {
 	require.Empty(t, readTestState(t, f.directory).Problems)
 }
 
+// failBranchRemovals puts a git on PATH that fails the next failures removals
+// of a ref.
+func failBranchRemovals(t *testing.T, failures int) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	counter := filepath.Join(bin, "failures")
+	require.NoError(t, os.WriteFile(counter, []byte(strconv.Itoa(failures)), 0o644))
+	script := fmt.Sprintf(`#!/bin/sh
+case "$*" in *"update-ref -d "*)
+	left=$(cat %[1]q)
+	if [ "$left" -gt 0 ]; then
+		echo $((left - 1)) > %[1]q
+		echo "fatal: cannot lock ref 'refs/heads/main'" >&2
+		exit 128
+	fi;;
+esac
+exec %[2]q "$@"
+`, counter, real)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A clone whose local branch could not be removed is a problem and leaves no
+// clone, so the next turn clones again and the default branch starts from
+// origin.
+func TestPrepareRemovesACloneThatKeepsItsLocalBranch(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	failBranchRemovals(t, 1)
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: fatal: cannot lock ref 'refs/heads/main'"}}, report.Problems)
+	clone := filepath.Join(f.directory, "e2e/alpha")
+	require.NoDirExists(t, clone, "no clone with its local branch passes for a finished one")
+
+	moved := f.commit(t, "e2e/alpha", "CHANGED.md", "after the first turn\n")
+	retried, err := Prepare(t.Context(), f.dispatch("e2e/alpha"), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Equal(t, Report{Cloned: []string{"e2e/alpha"}, Fetched: []string{"e2e/alpha"}, Retried: []string{"e2e/alpha"}}, retried)
+	command := exec.CommandContext(t.Context(), "git", "rev-parse", "--verify", "--quiet", "refs/heads/main")
+	command.Dir = clone
+	require.Error(t, command.Run(), "the clone has no local default branch")
+	gitIn(t, clone, "switch", "--quiet", "main")
+	require.Equal(t, moved, gitIn(t, clone, "rev-parse", "HEAD"))
+}
+
 // A clone that fails for any other reason is a problem at once.
 func TestPrepareDoesNotRetryACloneThatFailsOtherwise(t *testing.T) {
 	f := newForge(t, "e2e/alpha")
