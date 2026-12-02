@@ -117,7 +117,7 @@ func toolsetOf(images []*apiv1alpha1.SessionToolImage) (substrate.SessionToolset
 func (s *Service) prepareToolset(ctx context.Context, agent *apiv1alpha1.ResourceReference, toolset substrate.SessionToolset) (*database.RuntimeRevision, error) {
 	base, err := s.store.GetLatestAgentRevision(ctx, agent.GetNamespace(), agent.GetName())
 	if errors.Is(err, database.ErrNotFound) {
-		return nil, serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return nil, s.noReadyRevisionError(ctx, agent, err)
 	}
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to read the Agent's prepared revision", err)
@@ -127,7 +127,7 @@ func (s *Service) prepareToolset(ctx context.Context, agent *apiv1alpha1.Resourc
 		return nil, err
 	}
 	if err := s.store.ReserveToolsetRevision(ctx, *revision); err != nil {
-		return nil, toolsetReservationError(err)
+		return nil, s.toolsetReservationError(ctx, agent, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, toolsetPreparationTimeout)
 	defer cancel()
@@ -180,12 +180,12 @@ func toolsetRevision(ctx context.Context, templates toolsetTemplates, base *data
 	return &revision, desired, nil
 }
 
-func toolsetReservationError(err error) error {
+func (s *Service) toolsetReservationError(ctx context.Context, agent *apiv1alpha1.ResourceReference, err error) error {
 	switch {
 	case errors.Is(err, database.ErrObjectDeleting):
 		return serviceerrors.NewUnavailable("The session's toolset is being cleaned up; retry", err)
 	case errors.Is(err, database.ErrNotFound):
-		return serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return s.noReadyRevisionError(ctx, agent, err)
 	default:
 		return serviceerrors.NewInternal("Failed to reserve the session's toolset", err)
 	}

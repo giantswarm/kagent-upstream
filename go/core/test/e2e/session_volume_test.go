@@ -19,7 +19,7 @@ import (
 // volume source is refused before anything is reserved unless it carries a
 // current grant of the admission's issuer for the caller and that volume,
 // while a valid grant, and the same request without the fields, go on to the
-// agent lookup as they always did.
+// agent lookup as they always did, which finds no such agent.
 func TestCreateSessionVolumeSourceNeedsAGrant(t *testing.T) {
 	target := interactionTarget(t)
 	conn := newControllerConn(t, target)
@@ -62,7 +62,7 @@ func TestCreateSessionVolumeSourceNeedsAGrant(t *testing.T) {
 		{name: "an expired grant", request: create(signed(workspaceGrantSubject, source.GetVolume(), -time.Hour)), code: codes.PermissionDenied, message: "admission grant expired"},
 		{name: "another person's grant", request: create(signed("someone-else", source.GetVolume(), workspaceGrantTTL)), code: codes.PermissionDenied, message: "admission grant names another person"},
 		{name: "a grant for another volume", request: create(signed(workspaceGrantSubject, otherVolume, workspaceGrantTTL)), code: codes.PermissionDenied, message: "admission grant names another volume"},
-		{name: "a valid grant", request: create(signed(workspaceGrantSubject, source.GetVolume(), workspaceGrantTTL)), code: codes.FailedPrecondition, message: "Agent does not have a ready prepared revision"},
+		{name: "a valid grant", request: create(signed(workspaceGrantSubject, source.GetVolume(), workspaceGrantTTL)), code: codes.NotFound, message: "Agent kagent/" + agent.GetName() + " not found"},
 		{name: "a grant without a volume source", request: &apiv1alpha1.CreateSessionRequest{Agent: agent, RequestId: uuid.NewString(), AdmissionToken: "grant"}, code: codes.InvalidArgument},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,8 +75,8 @@ func TestCreateSessionVolumeSourceNeedsAGrant(t *testing.T) {
 	}
 	t.Run("without the fields", func(t *testing.T) {
 		_, err := sessions.CreateSession(ctx, &apiv1alpha1.CreateSessionRequest{Agent: agent, RequestId: uuid.NewString()})
-		require.Equal(t, codes.FailedPrecondition, status.Code(err), "error = %v", err)
-		require.ErrorContains(t, err, "Agent does not have a ready prepared revision")
+		require.Equal(t, codes.NotFound, status.Code(err), "error = %v", err)
+		require.ErrorContains(t, err, "Agent kagent/"+agent.GetName()+" not found")
 	})
 	t.Run("malformed source", func(t *testing.T) {
 		malformed := &apiv1alpha1.SessionVolumeSource{
