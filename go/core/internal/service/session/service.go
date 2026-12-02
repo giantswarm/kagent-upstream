@@ -24,6 +24,7 @@ import (
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
+	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
 const (
@@ -159,14 +160,19 @@ func (s *Service) Create(ctx context.Context, agent *apiv1.ResourceReference, re
 // be gone and its definition retired. Only the first can change if the caller
 // waits, so a missing or deleting Agent is not found. The Agent object decides,
 // not the store, because the store has no definition yet for an Agent that the
-// controller has not reconciled. A failed read keeps the store's answer.
+// controller has not reconciled. A failed read keeps the store's answer and is
+// logged, because the answer alone does not show it.
 func (s *Service) noReadyRevisionError(ctx context.Context, agent *apiv1.ResourceReference, cause error) error {
 	if s.agents != nil {
 		metadata := &metav1.PartialObjectMetadata{}
 		metadata.SetGroupVersionKind(v1alpha3.GroupVersion.WithKind("Agent"))
 		err := s.agents.Get(ctx, types.NamespacedName{Namespace: agent.GetNamespace(), Name: agent.GetName()}, metadata)
-		if apierrors.IsNotFound(err) || (err == nil && !metadata.DeletionTimestamp.IsZero()) {
+		switch {
+		case apierrors.IsNotFound(err), err == nil && !metadata.DeletionTimestamp.IsZero():
 			return serviceerrors.NewNotFound(fmt.Sprintf("Agent %s/%s not found", agent.GetNamespace(), agent.GetName()), cause)
+		case err != nil:
+			logging.FromContext(ctx).WarnContext(ctx, "failed to read the agent of a session without a ready revision",
+				"agent_namespace", agent.GetNamespace(), "agent_name", agent.GetName(), "error", err)
 		}
 	}
 	return serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", cause)

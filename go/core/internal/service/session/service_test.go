@@ -13,10 +13,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
@@ -196,15 +199,20 @@ func TestServiceCreateWithoutAReadyRevision(t *testing.T) {
 	deleting.DeletionTimestamp = &deletionStarted
 	// The fake client keeps a deleting object only while a finalizer holds it.
 	deleting.Finalizers = []string{"example.com/hold"}
+	readFails := interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+		return apierrors.NewForbidden(schema.GroupResource{Group: v1alpha3.GroupVersion.Group, Resource: "agents"}, "assistant", nil)
+	}}
 	for _, test := range []struct {
-		name     string
-		agents   []client.Object
-		noReader bool
-		wantCode serviceerrors.Code
+		name      string
+		agents    []client.Object
+		readFails bool
+		noReader  bool
+		wantCode  serviceerrors.Code
 	}{
 		{name: "Given no Agent, when a caller creates a Session, assert that the answer is NotFound", wantCode: serviceerrors.CodeNotFound},
 		{name: "Given an Agent being deleted, when a caller creates a Session, assert that the answer is NotFound", agents: []client.Object{deleting}, wantCode: serviceerrors.CodeNotFound},
 		{name: "Given an Agent without a ready revision, when a caller creates a Session, assert that the answer is FailedPrecondition", agents: []client.Object{existing}, wantCode: serviceerrors.CodeFailedPrecondition},
+		{name: "Given an Agent that cannot be read, when a caller creates a Session, assert that the answer is FailedPrecondition", readFails: true, wantCode: serviceerrors.CodeFailedPrecondition},
 		{name: "Given no Agent reader, when a caller creates a Session, assert that the answer is FailedPrecondition", noReader: true, wantCode: serviceerrors.CodeFailedPrecondition},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -212,7 +220,11 @@ func TestServiceCreateWithoutAReadyRevision(t *testing.T) {
 			if !test.noReader {
 				scheme := runtime.NewScheme()
 				require.NoError(t, v1alpha3.AddToScheme(scheme))
-				options = append(options, WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).WithObjects(test.agents...).Build()))
+				builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(test.agents...)
+				if test.readFails {
+					builder = builder.WithInterceptorFuncs(readFails)
+				}
+				options = append(options, WithAgentReader(builder.Build()))
 			}
 			service := NewService(&serviceTestStore{createErr: database.ErrNotFound}, serviceTestAuthorizer{}, serviceTestWorkflow{}, options...)
 
