@@ -12,6 +12,7 @@ commits:
   - 'fix(harness/workspace): a failed fetch no longer blames the origin'
   - 'fix(harness/workspace): retry a clone whose mirror objects moved during it'
   - 'fix(harness/workspace): remove only a partial clone the setup made'
+  - "fix(harness/workspace): read git's messages in the C locale"
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3157, kagent-dev/kagent#3158, giantswarm/kagent-upstream#769, giantswarm/kagent-upstream#770]
