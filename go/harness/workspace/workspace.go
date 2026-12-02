@@ -660,8 +660,12 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 	mirror := filepath.Join(dispatch.Mirrors, filepath.FromSlash(repository)+".git")
 	clone := filepath.Join(dispatch.Directory, filepath.FromSlash(repository))
 	// A setup that stopped before recording its state cloned it already, and
-	// only its origin is set again.
-	if _, err := g.root.Lstat(repository + "/.git"); err != nil {
+	// only its origin is set again. Only a .git that is not there means no
+	// clone: any other failure to look, as a stale handle on the volume, may
+	// hide the agent's work.
+	_, err := g.root.Lstat(repository + "/.git")
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		if err := g.root.MkdirAll(path.Dir(repository), 0o755); err != nil {
 			return "", err
 		}
@@ -675,6 +679,8 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 		if _, err := g.run(ctx, clone, "update-ref", "-d", head); err != nil {
 			return "", err
 		}
+	case err != nil:
+		return "", err
 	}
 	origin, err := g.mirrorOrigin(ctx, mirror)
 	if err != nil {
@@ -694,18 +700,25 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 }
 
 // cloneMirror runs the clone with alternates of mirror into clone, the
-// directory repository of the working directory. A clone that fails because
-// an object of the mirror vanished or moved under it is removed and tried
-// again: the workspace's sync fetches into the mirror and repacks it while a
-// setup may clone it, and on a network volume an object git found a moment
-// earlier can be gone when git opens it.
+// directory repository of the working directory. A clone into a directory
+// that is not there or empty, which the clone makes its own, is removed when
+// it fails: git removes a clone it gives up on, but its cleanup can fail on
+// the same volume, and a leftover .git passes for a finished clone. Such a
+// clone that fails because an object of the mirror vanished or moved under it
+// is tried again: the workspace's sync fetches into the mirror and repacks it
+// while a setup may clone it, and on a network volume an object git found a
+// moment earlier can be gone when git opens it. A directory that holds
+// anything is the agent's, and is neither removed nor cloned into again.
 func (g gitRunner) cloneMirror(ctx context.Context, mirror, repository, clone string) error {
-	var err error
+	owned, err := g.absentOrEmpty(repository)
+	if err != nil {
+		return err
+	}
 	for attempt := range cloneAttempts {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return err
+				return fmt.Errorf("%w; cancelled before attempt %d of %d: %w", err, attempt+1, cloneAttempts, ctx.Err())
 			case <-time.After(time.Duration(attempt) * cloneBackoff):
 			}
 		}
@@ -717,17 +730,40 @@ func (g gitRunner) cloneMirror(ctx context.Context, mirror, repository, clone st
 			// cache and the index settings for many files.
 			"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
 			mirror, clone)
-		if err == nil || !mirrorObjectMoved(err) {
+		if err == nil || !owned {
 			return err
 		}
-		// git removes a clone it gives up on, but its cleanup can fail on the
-		// same volume, and a leftover .git passes for a finished clone. git
-		// accepted the directory, so it holds nothing of the agent's.
 		if removeErr := g.root.RemoveAll(repository); removeErr != nil {
 			return fmt.Errorf("%w; remove the partial clone: %v", err, removeErr)
 		}
+		if !mirrorObjectMoved(err) {
+			return err
+		}
 	}
 	return err
+}
+
+// absentOrEmpty reports whether name in the working directory is not there or
+// is an empty directory.
+func (g gitRunner) absentOrEmpty(name string) (bool, error) {
+	info, err := g.root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	case err != nil:
+		return false, err
+	case !info.IsDir():
+		return false, nil
+	}
+	dir, err := g.root.Open(name)
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	if _, err := dir.ReadDir(1); !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	return true, nil
 }
 
 // cloneAttempts and cloneBackoff bound the clones of a mirror whose objects
@@ -761,7 +797,7 @@ func (g gitRunner) mirrorOrigin(ctx context.Context, mirror string) (string, err
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return "", err
+				return "", fmt.Errorf("%w; cancelled before attempt %d of %d: %w", err, attempt+1, originReadAttempts, ctx.Err())
 			case <-time.After(originReadBackoff):
 			}
 		}
