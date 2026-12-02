@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	apiv1alpha1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1alpha1"
+	kagentv1alpha3 "github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/egress"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
@@ -23,6 +24,8 @@ import (
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
 	"github.com/kagent-dev/kagent/go/pkg/logging"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -175,7 +178,9 @@ func WithSessionActorJWTProviders(providers map[string]egress.ActorJWTProvider) 
 // WithAgentReader lets the service read a Session's Agent and its Harness, so
 // a share of a Session whose Harness runs code of the sender's turn is
 // refused, and so are new Sessions and turns of an Agent whose Harness does not
-// resolve. Without one, neither is checked against the Harness.
+// resolve. Without one, neither is checked against the Harness. It also lets
+// Create tell a missing or deleted Agent from one that exists but has no ready
+// revision yet; without one, both are refused as not ready.
 func WithAgentReader(agents ctrlclient.Reader) Option {
 	return func(service *Service) {
 		service.agents = agents
@@ -392,7 +397,7 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*apiv1alph
 		return nil, serviceerrors.NewFailedPrecondition("request_id belongs to a deleted Session", err)
 	}
 	if errors.Is(err, database.ErrNotFound) {
-		return nil, serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return nil, s.noReadyRevisionError(ctx, request.Agent, err)
 	}
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to reserve Session", err)
@@ -408,6 +413,31 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*apiv1alph
 		return nil, serviceerrors.NewUnavailable("Failed to create Session", err)
 	}
 	return session, nil
+}
+
+// noReadyRevisionError answers a Create that found no ready revision for the
+// Agent. The store cannot say why: the Agent may still be preparing, or it may
+// be gone and its definition retired. Only the first can change if the caller
+// waits, so a missing or deleting Agent is not found. The Agent object decides,
+// not the store, because the store has no definition yet for an Agent that the
+// controller has not reconciled. A failed read keeps the store's answer and is
+// logged, because the answer alone does not show it. The line reads the Agent
+// through the service's Agent reader, the manager's cache the Harness checks
+// read: an Agent created moments ago that the cache has not seen yet is not
+// found until it has.
+func (s *Service) noReadyRevisionError(ctx context.Context, agent *apiv1alpha1.ResourceReference, cause error) error {
+	if s.agents != nil {
+		current := &kagentv1alpha3.Agent{}
+		err := s.agents.Get(ctx, types.NamespacedName{Namespace: agent.GetNamespace(), Name: agent.GetName()}, current)
+		switch {
+		case apierrors.IsNotFound(err), err == nil && !current.DeletionTimestamp.IsZero():
+			return serviceerrors.NewNotFound(fmt.Sprintf("Agent %s/%s not found", agent.GetNamespace(), agent.GetName()), cause)
+		case err != nil:
+			logging.FromContext(ctx).WarnContext(ctx, "failed to read the agent of a session without a ready revision",
+				"agent_namespace", agent.GetNamespace(), "agent_name", agent.GetName(), "error", err)
+		}
+	}
+	return serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", cause)
 }
 
 // admitVolume refuses a volume source the installation's admission does not

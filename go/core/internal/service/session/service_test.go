@@ -15,10 +15,15 @@ import (
 	"github.com/google/uuid"
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	apiv1alpha1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1alpha1"
+	kagentv1alpha3 "github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 type serviceTestSession struct{ userID string }
@@ -264,7 +269,6 @@ func TestServiceCreateMapsStoreErrors(t *testing.T) {
 	}{
 		{name: "idempotency conflict", err: database.ErrIdempotencyConflict, code: serviceerrors.CodeAlreadyExists},
 		{name: "deleted request", err: database.ErrFailedPrecondition, code: serviceerrors.CodeFailedPrecondition},
-		{name: "missing revision", err: database.ErrNotFound, code: serviceerrors.CodeFailedPrecondition},
 		{name: "deleting revision", err: database.ErrObjectDeleting, code: serviceerrors.CodeFailedPrecondition},
 		{name: "database failure", err: errors.New("database unavailable"), code: serviceerrors.CodeInternal},
 	} {
@@ -275,6 +279,69 @@ func TestServiceCreateMapsStoreErrors(t *testing.T) {
 				t.Fatalf("Create() error = %v, want code %s", err, test.code)
 			}
 		})
+	}
+}
+
+// The store finds no ready revision both for an Agent that is still preparing
+// and for one that is gone. Only the first can change if the caller waits. A
+// Session with tool images meets the store twice before its reservation: at
+// the Agent's latest revision and at the toolset's reservation.
+func TestServiceCreateWithoutAReadyRevision(t *testing.T) {
+	agent := &apiv1alpha1.ResourceReference{Namespace: "team-a", Name: "assistant"}
+	existing := &kagentv1alpha3.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: agent.Namespace, Name: agent.Name}}
+	deleting := existing.DeepCopy()
+	deletionStarted := metav1.Now()
+	deleting.DeletionTimestamp = &deletionStarted
+	// The fake client keeps a deleting object only while a finalizer holds it.
+	deleting.Finalizers = []string{"example.com/hold"}
+	for _, state := range []struct {
+		given    string
+		agents   []ctrlclient.Object
+		noReader bool
+		answer   string
+		wantCode serviceerrors.Code
+	}{
+		{given: "no Agent", answer: "NotFound", wantCode: serviceerrors.CodeNotFound},
+		{given: "an Agent being deleted", agents: []ctrlclient.Object{deleting}, answer: "NotFound", wantCode: serviceerrors.CodeNotFound},
+		{given: "an Agent without a ready revision", agents: []ctrlclient.Object{existing}, answer: "FailedPrecondition", wantCode: serviceerrors.CodeFailedPrecondition},
+		{given: "no Agent reader", noReader: true, answer: "FailedPrecondition", wantCode: serviceerrors.CodeFailedPrecondition},
+	} {
+		for _, action := range []struct {
+			when  string
+			setup func() (*serviceTestStore, *toolsetTestTemplates)
+		}{
+			{when: "creates a Session", setup: func() (*serviceTestStore, *toolsetTestTemplates) {
+				return &serviceTestStore{createErr: database.ErrNotFound}, nil
+			}},
+			{when: "creates a Session with tool images", setup: func() (*serviceTestStore, *toolsetTestTemplates) {
+				_, templates := toolsetTestBase()
+				return &serviceTestStore{}, templates
+			}},
+			{when: "creates a Session with tool images whose reservation finds no revision", setup: func() (*serviceTestStore, *toolsetTestTemplates) {
+				base, templates := toolsetTestBase()
+				return &serviceTestStore{latest: base, reserveErr: database.ErrNotFound}, templates
+			}},
+		} {
+			t.Run(fmt.Sprintf("Given %s, when a caller %s, assert that the answer is %s", state.given, action.when, state.answer), func(t *testing.T) {
+				store, templates := action.setup()
+				request := CreateRequest{Agent: agent, RequestID: "request-1"}
+				var options []Option
+				if !state.noReader {
+					scheme := runtime.NewScheme()
+					require.NoError(t, kagentv1alpha3.AddToScheme(scheme))
+					options = append(options, WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).WithObjects(state.agents...).Build()))
+				}
+				if templates != nil {
+					request.ToolImages = []*apiv1alpha1.SessionToolImage{{Name: "go", Oci: toolsetGoImage}}
+					options = append(options, WithToolImages([]string{"registry.example.com/tools"}, toolsetTestOrigins, templates))
+				}
+				service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{}, options...)
+
+				_, err := service.Create(serviceTestContext("alice"), request)
+
+				require.Equal(t, state.wantCode, serviceerrors.CodeOf(err), "Create() error = %v", err)
+			})
+		}
 	}
 }
 

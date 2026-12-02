@@ -133,9 +133,10 @@ func TestRuntimeRevisionLifecycle(t *testing.T) {
 		require.NoError(t, kube.Delete(ctx, agent))
 		// Wait for the controller to retire the pair, using the same public create
 		// path as a client. Dispose of any session created before retirement wins.
+		// A deleted Agent is not found, not merely without a ready revision.
 		require.NoError(t, wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
 			response, err := sessions.CreateSession(ctx, request(templateName))
-			if status.Code(err) == codes.FailedPrecondition {
+			if status.Code(err) == codes.NotFound {
 				return true, nil
 			}
 			if err != nil {
