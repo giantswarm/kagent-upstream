@@ -669,15 +669,7 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 		if err := g.root.MkdirAll(path.Dir(repository), 0o755); err != nil {
 			return "", err
 		}
-		if err := g.cloneMirror(ctx, mirror, repository, clone); err != nil {
-			return "", err
-		}
-		if err := g.dropHeadBranch(ctx, clone); err != nil {
-			// The clone is this setup's: a later turn would take it, with its
-			// local branch, for a finished one.
-			if removeErr := g.root.RemoveAll(repository); removeErr != nil {
-				return "", fmt.Errorf("%w; remove the clone: %v", err, removeErr)
-			}
+		if err := g.cloneInPlace(ctx, mirror, dispatch.Directory, repository); err != nil {
 			return "", err
 		}
 	case err != nil:
@@ -700,6 +692,44 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 	return origin, err
 }
 
+// cloneInPlace makes the clone of mirror as the directory repository of the
+// working directory, with no local branch. It clones into a staging directory
+// beside it and moves the clone into place only once it is finished, so a .git
+// at repository is always a finished clone: a setup that fails or is stopped
+// half way leaves at most the staging directory, which the next clone removes.
+// A repository that holds anything is the agent's and is not cloned over.
+func (g gitRunner) cloneInPlace(ctx context.Context, mirror, directory, repository string) error {
+	free, err := g.absentOrEmpty(repository)
+	if err != nil {
+		return err
+	}
+	if !free {
+		return fmt.Errorf("%s already exists and is not an empty directory", repository)
+	}
+	staging := path.Join(path.Dir(repository), "."+path.Base(repository)+stagingSuffix)
+	if err := g.root.RemoveAll(staging); err != nil {
+		return fmt.Errorf("remove an earlier unfinished clone: %w", err)
+	}
+	clone := filepath.Join(directory, filepath.FromSlash(staging))
+	err = g.cloneMirror(ctx, mirror, staging, clone)
+	if err == nil {
+		err = g.dropHeadBranch(ctx, clone)
+		if err == nil {
+			err = g.root.Rename(staging, repository)
+		}
+		if err != nil {
+			if removeErr := g.root.RemoveAll(staging); removeErr != nil {
+				return fmt.Errorf("%w; remove the unfinished clone: %v", err, removeErr)
+			}
+		}
+	}
+	return err
+}
+
+// stagingSuffix names the directory a clone is made in before it is moved into
+// place: .<repository>.kagent-clone beside it.
+const stagingSuffix = ".kagent-clone"
+
 // dropHeadBranch deletes the local branch HEAD names in clone, leaving HEAD
 // on a branch that does not exist yet.
 func (g gitRunner) dropHeadBranch(ctx context.Context, clone string) error {
@@ -712,20 +742,15 @@ func (g gitRunner) dropHeadBranch(ctx context.Context, clone string) error {
 }
 
 // cloneMirror runs the clone with alternates of mirror into clone, the
-// directory repository of the working directory. A clone into a directory
-// that is not there or empty, which the clone makes its own, is removed when
-// it fails: git removes a clone it gives up on, but its cleanup can fail on
-// the same volume, and a leftover .git passes for a finished clone. Such a
-// clone that fails because an object of the mirror vanished or moved under it
-// is tried again: the workspace's sync fetches into the mirror and repacks it
-// while a setup may clone it, and on a network volume an object git found a
-// moment earlier can be gone when git opens it. A directory that holds
-// anything is the agent's, and is neither removed nor cloned into again.
-func (g gitRunner) cloneMirror(ctx context.Context, mirror, repository, clone string) error {
-	owned, err := g.absentOrEmpty(repository)
-	if err != nil {
-		return err
-	}
+// directory staging of the working directory, which is not there. A clone
+// that fails is removed: git removes a clone it gives up on, but its cleanup
+// can fail on the same volume. Such a clone that fails because an object of
+// the mirror vanished or moved under it is tried again: the workspace's sync
+// fetches into the mirror and repacks it while a setup may clone it, and on a
+// network volume an object git found a moment earlier can be gone when git
+// opens it.
+func (g gitRunner) cloneMirror(ctx context.Context, mirror, staging, clone string) error {
+	var err error
 	for attempt := range cloneAttempts {
 		if attempt > 0 {
 			select {
@@ -742,10 +767,10 @@ func (g gitRunner) cloneMirror(ctx context.Context, mirror, repository, clone st
 			// cache and the index settings for many files.
 			"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
 			mirror, clone)
-		if err == nil || !owned {
-			return err
+		if err == nil {
+			return nil
 		}
-		if removeErr := g.root.RemoveAll(repository); removeErr != nil {
+		if removeErr := g.root.RemoveAll(staging); removeErr != nil {
 			return fmt.Errorf("%w; remove the partial clone: %v", err, removeErr)
 		}
 		if !mirrorObjectMoved(err) {
