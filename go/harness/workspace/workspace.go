@@ -672,11 +672,12 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 		if err := g.cloneMirror(ctx, mirror, repository, clone); err != nil {
 			return "", err
 		}
-		head, err := g.run(ctx, clone, "symbolic-ref", "--quiet", "HEAD")
-		if err != nil {
-			return "", err
-		}
-		if _, err := g.run(ctx, clone, "update-ref", "-d", head); err != nil {
+		if err := g.dropHeadBranch(ctx, clone); err != nil {
+			// The clone is this setup's: a later turn would take it, with its
+			// local branch, for a finished one.
+			if removeErr := g.root.RemoveAll(repository); removeErr != nil {
+				return "", fmt.Errorf("%w; remove the clone: %v", err, removeErr)
+			}
 			return "", err
 		}
 	case err != nil:
@@ -697,6 +698,17 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 	}
 	_, err = g.run(ctx, clone, "config", "remote.origin.url", origin)
 	return origin, err
+}
+
+// dropHeadBranch deletes the local branch HEAD names in clone, leaving HEAD
+// on a branch that does not exist yet.
+func (g gitRunner) dropHeadBranch(ctx context.Context, clone string) error {
+	head, err := g.run(ctx, clone, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return err
+	}
+	_, err = g.run(ctx, clone, "update-ref", "-d", head)
+	return err
 }
 
 // cloneMirror runs the clone with alternates of mirror into clone, the
