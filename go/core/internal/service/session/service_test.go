@@ -13,8 +13,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
+	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	authimpl "github.com/kagent-dev/kagent/go/core/internal/httpserver/auth"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
@@ -169,7 +174,6 @@ func TestServiceCreateMapsStoreErrors(t *testing.T) {
 	}{
 		{name: "idempotency conflict", err: database.ErrIdempotencyConflict, code: serviceerrors.CodeAlreadyExists},
 		{name: "deleted request", err: database.ErrFailedPrecondition, code: serviceerrors.CodeFailedPrecondition},
-		{name: "missing revision", err: database.ErrNotFound, code: serviceerrors.CodeFailedPrecondition},
 		{name: "deleting revision", err: database.ErrObjectDeleting, code: serviceerrors.CodeFailedPrecondition},
 		{name: "database failure", err: errors.New("database unavailable"), code: serviceerrors.CodeInternal},
 	} {
@@ -179,6 +183,42 @@ func TestServiceCreateMapsStoreErrors(t *testing.T) {
 			if !serviceerrors.IsCode(err, test.code) {
 				t.Fatalf("Create() error = %v, want code %s", err, test.code)
 			}
+		})
+	}
+}
+
+// The store finds no ready revision both for an Agent that is still preparing
+// and for one that is gone. Only the first can change if the caller waits.
+func TestServiceCreateWithoutAReadyRevision(t *testing.T) {
+	existing := &v1alpha3.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "assistant"}}
+	deleting := existing.DeepCopy()
+	deletionStarted := metav1.Now()
+	deleting.DeletionTimestamp = &deletionStarted
+	// The fake client keeps a deleting object only while a finalizer holds it.
+	deleting.Finalizers = []string{"example.com/hold"}
+	for _, test := range []struct {
+		name     string
+		agents   []client.Object
+		noReader bool
+		wantCode serviceerrors.Code
+	}{
+		{name: "Given no Agent, when a caller creates a Session, assert that the answer is NotFound", wantCode: serviceerrors.CodeNotFound},
+		{name: "Given an Agent being deleted, when a caller creates a Session, assert that the answer is NotFound", agents: []client.Object{deleting}, wantCode: serviceerrors.CodeNotFound},
+		{name: "Given an Agent without a ready revision, when a caller creates a Session, assert that the answer is FailedPrecondition", agents: []client.Object{existing}, wantCode: serviceerrors.CodeFailedPrecondition},
+		{name: "Given no Agent reader, when a caller creates a Session, assert that the answer is FailedPrecondition", noReader: true, wantCode: serviceerrors.CodeFailedPrecondition},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var options []Option
+			if !test.noReader {
+				scheme := runtime.NewScheme()
+				require.NoError(t, v1alpha3.AddToScheme(scheme))
+				options = append(options, WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).WithObjects(test.agents...).Build()))
+			}
+			service := NewService(&serviceTestStore{createErr: database.ErrNotFound}, serviceTestAuthorizer{}, serviceTestWorkflow{}, options...)
+
+			_, err := service.Create(serviceTestContext("alice"), &apiv1.ResourceReference{Namespace: "team-a", Name: "assistant"}, "request-1", "")
+
+			require.Equal(t, test.wantCode, serviceerrors.CodeOf(err), "Create() error = %v", err)
 		})
 	}
 }

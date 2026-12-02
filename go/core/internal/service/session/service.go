@@ -13,9 +13,14 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
+	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
@@ -66,9 +71,19 @@ type Service struct {
 	authorizer  auth.Authorizer
 	workflow    sessionWorkflow
 	shareMaxTTL time.Duration
+	agents      client.Reader
 }
 
 type Option func(*Service)
+
+// WithAgentReader lets Create tell a missing or deleted Agent from one that
+// exists but has no ready revision yet. Without a reader, both are refused as
+// not ready.
+func WithAgentReader(agents client.Reader) Option {
+	return func(service *Service) {
+		service.agents = agents
+	}
+}
 
 // WithShareMaxTTL caps how long a share's token grants access. A share created
 // without a ttl receives the cap; zero leaves shares unbounded.
@@ -121,7 +136,7 @@ func (s *Service) Create(ctx context.Context, agent *apiv1.ResourceReference, re
 		return nil, serviceerrors.NewFailedPrecondition("request_id belongs to a deleted Session", err)
 	}
 	if errors.Is(err, database.ErrNotFound) {
-		return nil, serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return nil, s.noReadyRevisionError(ctx, agent, err)
 	}
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to reserve Session", err)
@@ -137,6 +152,24 @@ func (s *Service) Create(ctx context.Context, agent *apiv1.ResourceReference, re
 		return nil, serviceerrors.NewUnavailable("Failed to create Session", err)
 	}
 	return session, nil
+}
+
+// noReadyRevisionError answers a Create that found no ready revision for the
+// Agent. The store cannot say why: the Agent may still be preparing, or it may
+// be gone and its definition retired. Only the first can change if the caller
+// waits, so a missing or deleting Agent is not found. The Agent object decides,
+// not the store, because the store has no definition yet for an Agent that the
+// controller has not reconciled. A failed read keeps the store's answer.
+func (s *Service) noReadyRevisionError(ctx context.Context, agent *apiv1.ResourceReference, cause error) error {
+	if s.agents != nil {
+		metadata := &metav1.PartialObjectMetadata{}
+		metadata.SetGroupVersionKind(v1alpha3.GroupVersion.WithKind("Agent"))
+		err := s.agents.Get(ctx, types.NamespacedName{Namespace: agent.GetNamespace(), Name: agent.GetName()}, metadata)
+		if apierrors.IsNotFound(err) || (err == nil && !metadata.DeletionTimestamp.IsZero()) {
+			return serviceerrors.NewNotFound(fmt.Sprintf("Agent %s/%s not found", agent.GetNamespace(), agent.GetName()), cause)
+		}
+	}
+	return serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", cause)
 }
 
 func (s *Service) Get(ctx context.Context, id string) (*apiv1.Session, error) {

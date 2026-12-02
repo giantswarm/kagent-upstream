@@ -142,10 +142,11 @@ func TestRuntimeRevisionLifecycle(t *testing.T) {
 		require.NoError(t, kube.Delete(ctx, agent))
 		// Kubernetes deletion reaches the database through the controller. Wait for
 		// retirement, releasing any sessions created before that event is observed
-		// so they cannot keep the runtime alive during the GC assertion below.
+		// so they cannot keep the runtime alive during the GC assertion below. A
+		// deleted Agent is not found, not merely without a ready revision.
 		require.NoError(t, wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
 			created, err := sessions.CreateSession(ctx, request(templateName))
-			if status.Code(err) == codes.FailedPrecondition {
+			if status.Code(err) == codes.NotFound {
 				return true, nil
 			}
 			if err != nil {
