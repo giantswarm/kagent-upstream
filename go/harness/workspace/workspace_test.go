@@ -464,6 +464,9 @@ exec %[4]q "$@"
 func clones(t *testing.T, log string) int {
 	t.Helper()
 	commands, err := os.ReadFile(log)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0
+	}
 	require.NoError(t, err)
 	return strings.Count(string(commands), " clone ")
 }
@@ -510,6 +513,58 @@ func TestPrepareDoesNotRetryACloneThatFailsOtherwise(t *testing.T) {
 	require.Empty(t, report.Cloned)
 	require.Equal(t, []Problem{{Repository: "e2e/alpha", Reason: "not cloned: fatal: '/mirrors/e2e/alpha.git' does not appear to be a git repository"}}, report.Problems)
 	require.Equal(t, 1, clones(t, log))
+	require.NoDirExists(t, filepath.Join(f.directory, "e2e/alpha"), "no partial clone passes for a finished one")
+}
+
+// A directory that holds anything where a clone goes is the agent's: a clone
+// into it is not tried again, and it is never removed.
+func TestPrepareNeverRemovesTheAgentsDirectory(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	work := filepath.Join(f.directory, "e2e/alpha/WORK.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(work), 0o755))
+	require.NoError(t, os.WriteFile(work, []byte("the agent's\n"), 0o644))
+	log := failClones(t, cloneAttempts, movedMirrorObject)
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Len(t, report.Problems, 1)
+	require.Equal(t, 1, clones(t, log))
+	require.FileExists(t, work)
+}
+
+// A clone whose .git cannot be looked at for any reason but its absence is a
+// problem, and nothing is cloned over what is there.
+func TestPrepareDoesNotCloneOverWhatItCannotLookAt(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	file := filepath.Join(f.directory, "e2e/alpha")
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+	require.NoError(t, os.WriteFile(file, []byte("the agent's\n"), 0o644))
+	log := failClones(t, 0, "")
+	report, err := Prepare(t.Context(), f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Empty(t, report.Cloned)
+	require.Len(t, report.Problems, 1)
+	require.True(t, strings.HasPrefix(report.Problems[0].Reason, "not cloned: "), report.Problems[0].Reason)
+	require.Contains(t, report.Problems[0].Reason, "not a directory")
+	require.Equal(t, 0, clones(t, log))
+	require.FileExists(t, file)
+}
+
+// A setup cancelled while it waits to clone again reports the clone's cause
+// and the cancellation.
+func TestPrepareReportsACloneCancelledBetweenAttempts(t *testing.T) {
+	f := newForge(t, "e2e/alpha")
+	log := failClones(t, cloneAttempts, movedMirrorObject)
+	cloneBackoff = time.Minute
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	report, err := Prepare(ctx, f.dispatch(), Options{Environment: os.Environ()})
+	require.NoError(t, err)
+	require.Len(t, report.Problems, 1)
+	require.Contains(t, report.Problems[0].Reason, "Stale file handle")
+	require.True(t, strings.HasSuffix(report.Problems[0].Reason, "; cancelled before attempt 2 of 3: context deadline exceeded"), report.Problems[0].Reason)
+	require.Equal(t, 1, clones(t, log))
+	require.NoDirExists(t, filepath.Join(f.directory, "e2e/alpha"))
 }
 
 func TestMirrorObjectMoved(t *testing.T) {
