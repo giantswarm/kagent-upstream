@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -471,14 +472,7 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 		if err := g.root.MkdirAll(path.Dir(repository), 0o755); err != nil {
 			return "", err
 		}
-		// The mirror belongs to the volume's owner, not the agent's user: trust
-		// it for this clone only. The clone reads its objects through alternates,
-		// which never checks ownership.
-		if _, err := g.run(ctx, "", "-c", "safe.directory="+mirror, "clone", "--quiet", "--shared", "--no-checkout",
-			// A volume shared over the network: parallel checkout, the untracked
-			// cache and the index settings for many files.
-			"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
-			mirror, clone); err != nil {
+		if err := g.cloneMirror(ctx, mirror, repository, clone); err != nil {
 			return "", err
 		}
 		head, err := g.run(ctx, clone, "symbolic-ref", "--quiet", "HEAD")
@@ -504,6 +498,65 @@ func (g gitRunner) clone(ctx context.Context, dispatch Dispatch, repository stri
 	}
 	_, err = g.run(ctx, clone, "config", "remote.origin.url", origin)
 	return origin, err
+}
+
+// cloneMirror runs the clone with alternates of mirror into clone, the
+// directory repository of the working directory. A clone that fails because
+// an object of the mirror vanished or moved under it is removed and tried
+// again: the workspace's sync fetches into the mirror and repacks it while a
+// setup may clone it, and on a network volume an object git found a moment
+// earlier can be gone when git opens it.
+func (g gitRunner) cloneMirror(ctx context.Context, mirror, repository, clone string) error {
+	var err error
+	for attempt := range cloneAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return err
+			case <-time.After(time.Duration(attempt) * cloneBackoff):
+			}
+		}
+		// The mirror belongs to the volume's owner, not the agent's user: trust
+		// it for this clone only. The clone reads its objects through alternates,
+		// which never checks ownership.
+		_, err = g.run(ctx, "", "-c", "safe.directory="+mirror, "clone", "--quiet", "--shared", "--no-checkout",
+			// A volume shared over the network: parallel checkout, the untracked
+			// cache and the index settings for many files.
+			"--config", "checkout.workers=0", "--config", "core.untrackedCache=true", "--config", "feature.manyFiles=true",
+			mirror, clone)
+		if err == nil || !mirrorObjectMoved(err) {
+			return err
+		}
+		// git removes a clone it gives up on, but its cleanup can fail on the
+		// same volume, and a leftover .git passes for a finished clone. git
+		// accepted the directory, so it holds nothing of the agent's.
+		if removeErr := g.root.RemoveAll(repository); removeErr != nil {
+			return fmt.Errorf("%w; remove the partial clone: %v", err, removeErr)
+		}
+	}
+	return err
+}
+
+// cloneAttempts and cloneBackoff bound the clones of a mirror whose objects
+// move during the clone: the wait before each further attempt grows by
+// cloneBackoff, so the sync's repack can finish.
+var (
+	cloneAttempts = 3
+	cloneBackoff  = 2 * time.Second
+)
+
+// movedObject matches git's messages for an object or pack of the mirror that
+// vanished or was replaced while git read it: the network filesystem's stale
+// handle, a loose object or pack that can no longer be opened, and a ref
+// written for an object git could not find. A mirror that is missing,
+// unreadable or not a repository fails otherwise and is not tried again.
+var movedObject = regexp.MustCompile(`Stale (NFS )?file handle|unable to open loose object |with nonexistent object |packfile \S+ (cannot be accessed|index unavailable)`)
+
+// mirrorObjectMoved reports whether err is a git command that failed because
+// an object it read vanished or moved under it.
+func mirrorObjectMoved(err error) bool {
+	var failed *gitError
+	return errors.As(err, &failed) && movedObject.MatchString(failed.output)
 }
 
 // mirrorOrigin reads the origin of mirror, without user information: empty
@@ -594,9 +647,11 @@ func (g gitRunner) fetchChanged(ctx context.Context, dispatch Dispatch, changed 
 	return fetched, problems
 }
 
-// gitError is a git command that failed: its reason and exit status.
+// gitError is a git command that failed: its reason, its whole error output
+// and its exit status.
 type gitError struct {
 	reason string
+	output string
 	status int
 }
 
@@ -624,7 +679,7 @@ func (g gitRunner) run(ctx context.Context, dir string, args ...string) (string,
 	command.Stderr = stderr
 	output, err := command.Output()
 	if err != nil {
-		failed := &gitError{reason: reason(stderr.String(), err), status: -1}
+		failed := &gitError{reason: reason(stderr.String(), err), output: stderr.String(), status: -1}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			failed.status = exitErr.ExitCode()
