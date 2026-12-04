@@ -3,6 +3,7 @@ package a2a
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
@@ -27,6 +28,7 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/telemetry"
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
+	"github.com/kagent-dev/kagent/go/pkg/credential"
 	"github.com/kagent-dev/kagent/go/pkg/tracing"
 )
 
@@ -36,27 +38,29 @@ const (
 
 // KAgentExecutorConfig holds the configuration for KAgentExecutor.
 type KAgentExecutorConfig struct {
-	RunnerConfig   runner.Config
-	SessionService adksession.Service
-	Stream         bool
-	AppName        string
-	Logger         *slog.Logger
-	Output         *configv1.ADKOutputConfig
-	Flush          func(context.Context) error
-	AgentName      string
+	RunnerConfig             runner.Config
+	SessionService           adksession.Service
+	Stream                   bool
+	AppName                  string
+	Logger                   *slog.Logger
+	Output                   *configv1.ADKOutputConfig
+	Flush                    func(context.Context) error
+	AgentName                string
+	CallerCredentialRequired bool
 }
 
 // KAgentExecutor keeps kagent's request/session glue around the upstream ADK
 // A2A executor. Event conversion and artifact streaming are delegated to ADK.
 type KAgentExecutor struct {
-	builtin                 a2asrv.AgentExecutor
-	sessionService          adksession.Service
-	appName                 string
-	logger                  *slog.Logger
-	structuredOutputEnabled bool
-	flush                   func(context.Context) error
-	runningUsage            runningUsage
-	agentName               string
+	builtin                  a2asrv.AgentExecutor
+	sessionService           adksession.Service
+	appName                  string
+	logger                   *slog.Logger
+	structuredOutputEnabled  bool
+	flush                    func(context.Context) error
+	runningUsage             runningUsage
+	agentName                string
+	callerCredentialRequired bool
 }
 
 type structuredOutput struct {
@@ -121,13 +125,14 @@ func NewKAgentExecutor(cfg KAgentExecutorConfig) (*KAgentExecutor, error) {
 	})
 
 	return &KAgentExecutor{
-		builtin:                 builtin,
-		sessionService:          runnerConfig.SessionService,
-		appName:                 cfg.AppName,
-		logger:                  logger,
-		structuredOutputEnabled: output != nil,
-		flush:                   cfg.Flush,
-		agentName:               cfg.AgentName,
+		builtin:                  builtin,
+		sessionService:           runnerConfig.SessionService,
+		appName:                  cfg.AppName,
+		logger:                   logger,
+		structuredOutputEnabled:  output != nil,
+		flush:                    cfg.Flush,
+		agentName:                cfg.AgentName,
+		callerCredentialRequired: cfg.CallerCredentialRequired,
 	}, nil
 }
 
@@ -265,6 +270,13 @@ func (e *KAgentExecutor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorCon
 
 		ctx = context.WithValue(ctx, publicContextIDKey{}, reqCtx.ContextID)
 		ctx = withBearerToken(ctx)
+		if e.callerCredentialRequired {
+			if expiry, ok := credential.BearerExpiry("Bearer " + models.BearerFromCallContext(ctx)); ok {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithDeadlineCause(ctx, expiry, credential.ErrExpired)
+				defer cancel()
+			}
+		}
 		ctx = mcp.WithDiscoveryScope(ctx)
 		// The synthetic ADK user ID is only a native session lookup key. Memory
 		// and outgoing credentials must receive only the passed-through caller.
@@ -275,6 +287,21 @@ func (e *KAgentExecutor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorCon
 		usage.seedFromTask(reqCtx.StoredTask)
 		ctx = withTurnUsage(ctx, usage)
 		defer e.runningUsage.track(reqCtx.TaskID, usage)()
+		expired := func() bool {
+			if !errors.Is(context.Cause(ctx), credential.ErrExpired) {
+				return false
+			}
+			message := a2atype.NewMessageForTask(a2atype.MessageRoleAgent, reqCtx, a2atype.NewTextPart(credential.ErrExpired.Error()))
+			event := a2atype.NewStatusUpdateEvent(reqCtx, a2atype.TaskStateFailed, message)
+			usage.stampEvent(event)
+			stampStatusMessageTimeline(event)
+			e.flushTurnSpans(ctx)
+			yield(event, nil)
+			return true
+		}
+		if expired() {
+			return
+		}
 		// The invocation span started before this executor ran, so the request
 		// identity has to be recorded on it directly. ADK's own spans get it
 		// through the request attribute span processor.
@@ -301,6 +328,9 @@ func (e *KAgentExecutor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorCon
 		// This ensures that we create a session that contains metadata like x-kagent-source,
 		// and the upstream executor will find this session already exists and skip creation.
 		if err := e.ensureSession(ctx, reqCtx.Message, userID, sessionID); err != nil {
+			if expired() {
+				return
+			}
 			yield(nil, err)
 			return
 		}
@@ -324,7 +354,11 @@ func (e *KAgentExecutor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorCon
 		}
 
 		structuredResultEmitted := false
+		turnEnded := false
 		for event, err := range e.builtin.Execute(ctx, reqCtx) {
+			if errors.Is(context.Cause(ctx), credential.ErrExpired) {
+				break
+			}
 			// Mark that a structured result has been emitted
 			if update, ok := event.(*a2atype.TaskArtifactUpdateEvent); ok && update.Artifact != nil &&
 				slices.ContainsFunc(update.Artifact.Parts, apia2a.IsStructuredOutputPart) {
@@ -355,11 +389,15 @@ func (e *KAgentExecutor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorCon
 			stampStatusMessageTimeline(event)
 			canonicalizeADKEvent(event)
 			if endsTurn(event, err) {
+				turnEnded = true
 				e.flushTurnSpans(ctx)
 			}
 			if !yield(event, err) {
 				return
 			}
+		}
+		if !turnEnded {
+			expired()
 		}
 	}
 }
