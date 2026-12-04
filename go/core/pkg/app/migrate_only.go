@@ -26,7 +26,8 @@ import (
 // MigrateOnly migrates the database of input with the owner login and the
 // sources Run would apply, then returns without starting the controller. It
 // writes a lineconvert report of the database before and after to out, one
-// JSON object per line, and fails when the conversion lost or altered a row.
+// JSON object per line, and fails when the compared row counts or content
+// projections differ.
 // With dryRun it writes the report of the database as it is and changes
 // nothing.
 func MigrateOnly(ctx context.Context, input *configv1.ControllerConfig, opts Options, dryRun bool, out io.Writer) error {
