@@ -17,6 +17,7 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/auth"
 	"github.com/kagent-dev/kagent/go/adk/pkg/config"
 	"github.com/kagent-dev/kagent/go/adk/pkg/controllerclient"
+	"github.com/kagent-dev/kagent/go/adk/pkg/mcp"
 	kagentmemory "github.com/kagent-dev/kagent/go/adk/pkg/memory"
 	runnerpkg "github.com/kagent-dev/kagent/go/adk/pkg/runner"
 	"github.com/kagent-dev/kagent/go/adk/pkg/session"
@@ -188,6 +189,8 @@ func run(logLevel, host, port, configDir string) error {
 		Output:         agentConfig.Output,
 		Flush:          providers.ForceFlush,
 		AgentName:      runtimeTelemetry.AgentName,
+		CallerCredentialRequired: mcp.RequiresCallerCredential(agentConfig,
+			runtime.GetTokenPropagation().GetEnabled() || runtime.GetTokenPropagation().GetStsWellKnownUri() != ""),
 	})
 	if err != nil {
 		return fmt.Errorf("create A2A executor: %w", err)

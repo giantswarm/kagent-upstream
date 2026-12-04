@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -22,6 +23,7 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/constants"
 	"github.com/kagent-dev/kagent/go/adk/pkg/models"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
+	"github.com/kagent-dev/kagent/go/pkg/credential"
 	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
@@ -368,6 +370,13 @@ func (rt *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, erro
 		req.Header.Set(constants.AuthorizationHeader, "Bearer "+token)
 	}
 
+	caller := models.BearerFromCallContext(req.Context())
+	authorization := strings.Fields(req.Header.Get(constants.AuthorizationHeader))
+	if caller != "" && len(authorization) == 2 && strings.EqualFold(authorization[0], "Bearer") && authorization[1] == caller {
+		if expiry, ok := credential.BearerExpiry("Bearer " + caller); ok && !time.Now().Before(expiry) {
+			return nil, credential.ErrExpired
+		}
+	}
 	return rt.base.RoundTrip(req)
 }
 

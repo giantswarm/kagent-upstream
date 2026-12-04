@@ -90,6 +90,15 @@ an origin with static gateway credentials, which would override the caller's
 authentication. A passthrough RemoteMCPServer cannot set `Authorization` in
 `headersFrom`.
 
+When a Go ADK agent forwards the caller's bearer, or uses model API key
+passthrough, its turn is bounded by the JWT's `exp` claim. Expiry cancels the
+run and emits a failed A2A task with a message asking the person to send the
+message again with a fresh credential. The next message starts a new task in
+the same conversation and retains its history. MCP transports refuse to send
+an expired caller bearer, including during reconnect. Opaque tokens and JWTs
+without an expiry do not impose a deadline. Agents whose clients all use
+static credentials are not bounded by the caller's token.
+
 Compilation records each passthrough client as a target {origin, header,
 prefix} in the revision. It rejects a client with no credential target (SAP AI
 Core), a client that shares its origin with an MCP server or model that did not
