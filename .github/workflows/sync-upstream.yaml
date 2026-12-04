@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_ref:
-        description: 'Upstream ref to re-pin onto: a branch (main, release/v1.0.x), a tag (v1.0.1) or a commit; empty: the ref fork/upstream-ref names. The mirror follows every upstream branch and tag either way'
+        description: 'Upstream ref to re-pin onto: a branch (main, release/v1.0.x), a tag (v1.0.1) or a commit; empty: the ref fork/upstream-ref names. The mirror follows main, release branches and tags either way'
         default: ''
       dry_run:
         description: 'Rebase and report only; push nothing'
