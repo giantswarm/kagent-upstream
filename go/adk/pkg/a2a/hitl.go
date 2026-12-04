@@ -9,6 +9,7 @@ import (
 
 	a2atype "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	sdktaskstore "github.com/a2aproject/a2a-go/v2/a2asrv/taskstore"
 	"google.golang.org/adk/v2/server/adka2a/v2"
 	"google.golang.org/adk/v2/tool/toolconfirmation"
 
@@ -63,12 +64,6 @@ func extensionRequested(callCtx *a2asrv.CallContext, uri string) bool {
 	return false
 }
 
-// HitlActivated reports whether HITL was negotiated for this server call.
-func HitlActivated(ctx context.Context) bool {
-	extensions, ok := a2asrv.ExtensionsFrom(ctx)
-	return ok && extensions.Active(&hitlAgentExtension)
-}
-
 // rawHitlMap reads the HITL extension metadata as a map[string]any.
 func rawHitlMap(message *a2atype.Message) map[string]any {
 	if message == nil || !slices.Contains(message.Extensions, HITLExtensionURI) || message.Metadata == nil {
@@ -95,8 +90,8 @@ func decodeJSON[T any](raw map[string]any, wantType string) *T {
 }
 
 func GetToolApprovalRequest(message *a2atype.Message) *apia2a.ToolApprovalRequest {
-	v := decodeJSON[apia2a.ToolApprovalRequest](rawHitlMap(message), HITLTypeToolApprovalRequest)
-	if v == nil || len(v.Tools) == 0 {
+	v, _ := apia2a.ParseToolApprovalRequest(message)
+	if v == nil {
 		return nil
 	}
 	normalizeTools(v.Tools)
@@ -121,9 +116,57 @@ func GetAskUserResponse(message *a2atype.Message) *apia2a.AskUserResponse {
 	return v
 }
 
+// GetURLElicitationRequest returns the URL elicitation request a Message carries, or nil.
+func GetURLElicitationRequest(message *a2atype.Message) *apia2a.URLElicitationRequest {
+	v, _ := apia2a.ParseURLElicitationRequest(message)
+	return v
+}
+
+// GetURLElicitationResponse returns the URL elicitation response a Message carries, or nil.
+func GetURLElicitationResponse(message *a2atype.Message) *apia2a.URLElicitationResponse {
+	v, _ := apia2a.ParseURLElicitationResponse(message)
+	return v
+}
+
 // IsHITLResponse reports whether a Message carries a valid HITL response.
 func IsHITLResponse(message *a2atype.Message) bool {
-	return GetToolApprovalResponse(message) != nil || GetAskUserResponse(message) != nil
+	return GetToolApprovalResponse(message) != nil || GetAskUserResponse(message) != nil || GetURLElicitationResponse(message) != nil
+}
+
+// TaskGetter reads a stored task.
+type TaskGetter interface {
+	Get(ctx context.Context, taskID a2atype.TaskID) (*sdktaskstore.StoredTask, error)
+}
+
+// HITLResponseInterceptor rejects a HITL decision that does not answer the
+// pause of its task, by apia2a.ValidateHITLDecision, before the task changes,
+// so the pause stays answerable. It applies to a client that activated the
+// HITL extension, and so runs after HITLActivationInterceptor.
+func HITLResponseInterceptor(tasks TaskGetter) a2asrv.CallInterceptor {
+	return &hitlResponseInterceptor{tasks: tasks}
+}
+
+type hitlResponseInterceptor struct {
+	a2asrv.PassthroughCallInterceptor
+	tasks TaskGetter
+}
+
+func (i *hitlResponseInterceptor) Before(ctx context.Context, callCtx *a2asrv.CallContext, request *a2asrv.Request) (context.Context, any, error) {
+	send, ok := request.Payload.(*a2atype.SendMessageRequest)
+	if !ok || send.Message == nil || !apia2a.DeclaresHITLResponse(send.Message) || !callCtx.Extensions().Active(&hitlAgentExtension) {
+		return ctx, nil, nil
+	}
+	if send.Message.TaskID == "" {
+		return ctx, nil, a2atype.NewError(a2atype.ErrInvalidParams, "a HITL decision must name the task it answers")
+	}
+	stored, err := i.tasks.Get(ctx, send.Message.TaskID)
+	if err != nil {
+		return ctx, nil, err
+	}
+	if err := apia2a.ValidateHITLDecision(stored.Task, send.Message); err != nil {
+		return ctx, nil, a2atype.NewError(a2atype.ErrInvalidParams, err.Error())
+	}
+	return ctx, nil, nil
 }
 
 // AttachHitlExtension writes a typed payload (or map) into Message metadata + extensions.
@@ -181,6 +224,10 @@ type RemoteHitlState struct {
 	AskUserRequest       *apia2a.AskUserRequest       `json:"ask_user_request,omitempty"`
 	ToolApprovalResponse *apia2a.ToolApprovalResponse `json:"tool_approval_response,omitempty"`
 	AskUserResponse      *apia2a.AskUserResponse      `json:"ask_user_response,omitempty"`
+	// The child's URL elicitation, relayed to the person; the URL never
+	// reaches this agent's model.
+	URLElicitationRequest  *apia2a.URLElicitationRequest  `json:"url_elicitation_request,omitempty"`
+	URLElicitationResponse *apia2a.URLElicitationResponse `json:"url_elicitation_response,omitempty"`
 }
 
 // ToMap serializes for ToolConfirmation.Payload. Also emits hitl_request/hitl_response
@@ -210,6 +257,9 @@ func (s RemoteHitlState) requestMap() map[string]any {
 	case s.AskUserRequest != nil:
 		m, _ := toJSONMap(s.AskUserRequest)
 		return m
+	case s.URLElicitationRequest != nil:
+		m, _ := toJSONMap(s.URLElicitationRequest)
+		return m
 	default:
 		return nil
 	}
@@ -222,6 +272,9 @@ func (s RemoteHitlState) responseMap() map[string]any {
 		return m
 	case s.AskUserResponse != nil:
 		m, _ := toJSONMap(s.AskUserResponse)
+		return m
+	case s.URLElicitationResponse != nil:
+		m, _ := toJSONMap(s.URLElicitationResponse)
 		return m
 	default:
 		return nil
@@ -242,19 +295,31 @@ func ParseRemoteHitlState(raw map[string]any) *RemoteHitlState {
 		ContextID:    stringValue(raw["context_id"]),
 		SubagentName: stringValue(raw["subagent_name"]),
 	}
-	state.ToolApprovalRequest = decodeJSON[apia2a.ToolApprovalRequest](req, HITLTypeToolApprovalRequest)
-	if state.ToolApprovalRequest != nil {
-		normalizeTools(state.ToolApprovalRequest.Tools)
-	} else {
+	switch req["type"] {
+	case HITLTypeToolApprovalRequest:
+		state.ToolApprovalRequest = GetToolApprovalRequest(AttachHitlExtension(a2atype.NewMessage(a2atype.MessageRoleAgent), req))
+		if state.ToolApprovalRequest != nil {
+			normalizeTools(state.ToolApprovalRequest.Tools)
+		}
+	case HITLTypeAskUserRequest:
 		state.AskUserRequest = decodeJSON[apia2a.AskUserRequest](req, HITLTypeAskUserRequest)
+	case apia2a.HITLTypeURLElicitationRequest:
+		request := decodeJSON[apia2a.URLElicitationRequest](req, apia2a.HITLTypeURLElicitationRequest)
+		if request != nil && request.ID != "" && apia2a.ValidateElicitationURL(request.URL) == nil {
+			state.URLElicitationRequest = request
+		}
 	}
-	if state.ToolApprovalRequest == nil && state.AskUserRequest == nil {
+	if state.ToolApprovalRequest == nil && state.AskUserRequest == nil && state.URLElicitationRequest == nil {
 		return nil
 	}
 	if resp, ok := raw["hitl_response"].(map[string]any); ok {
-		state.ToolApprovalResponse = decodeJSON[apia2a.ToolApprovalResponse](resp, HITLTypeToolApprovalResponse)
-		if state.ToolApprovalResponse == nil {
+		switch {
+		case state.ToolApprovalRequest != nil:
+			state.ToolApprovalResponse = decodeJSON[apia2a.ToolApprovalResponse](resp, HITLTypeToolApprovalResponse)
+		case state.AskUserRequest != nil:
 			state.AskUserResponse = decodeJSON[apia2a.AskUserResponse](resp, HITLTypeAskUserResponse)
+		default:
+			state.URLElicitationResponse = decodeJSON[apia2a.URLElicitationResponse](resp, apia2a.HITLTypeURLElicitationResponse)
 		}
 	}
 	return state
@@ -277,18 +342,26 @@ func BuildRemoteHitlState(task *a2atype.Task, subagentName string) *RemoteHitlSt
 		state.AskUserRequest = req
 		return state
 	}
+	if req := GetURLElicitationRequest(task.Status.Message); req != nil {
+		state.URLElicitationRequest = req
+		return state
+	}
 	return nil
 }
 
 func (s *RemoteHitlState) HasResponse() bool {
-	return s != nil && (s.ToolApprovalResponse != nil || s.AskUserResponse != nil)
+	return s != nil && (s.ToolApprovalResponse != nil || s.AskUserResponse != nil || s.URLElicitationResponse != nil)
 }
 
 func (s *RemoteHitlState) ResponsePayload() any {
-	if s.ToolApprovalResponse != nil {
+	switch {
+	case s.ToolApprovalResponse != nil:
 		return s.ToolApprovalResponse
+	case s.AskUserResponse != nil:
+		return s.AskUserResponse
+	default:
+		return s.URLElicitationResponse
 	}
-	return s.AskUserResponse
 }
 
 func (s *RemoteHitlState) ResponseType() string {
@@ -297,6 +370,9 @@ func (s *RemoteHitlState) ResponseType() string {
 	}
 	if s.AskUserResponse != nil {
 		return HITLTypeAskUserResponse
+	}
+	if s.URLElicitationResponse != nil {
+		return apia2a.HITLTypeURLElicitationResponse
 	}
 	return ""
 }
@@ -333,6 +409,9 @@ func askUserQuestionText(questions []apia2a.HITLQuestion) string {
 }
 
 func RemoteHitlHint(state *RemoteHitlState) string {
+	if state != nil && state.URLElicitationRequest != nil {
+		return fmt.Sprintf("Remote agent '%s' needs the person to open a link.", state.SubagentName)
+	}
 	if state == nil {
 		return "Remote agent requires human input before continuing."
 	}
@@ -479,9 +558,18 @@ func BuildHITLStatusMessage(message *a2atype.Message, activated bool) *a2atype.M
 			continue
 		}
 		tool := parseConfirmationTool(data)
-		tools = append(tools, tool.asHitlTool())
-		if tool.hint != "" {
-			hints = append(hints, tool.hint)
+		hitlTool := tool.asHitlTool()
+		hint := tool.hint
+		if elicitation := parseURLElicitation(tool.payload); elicitation != nil {
+			elicitation.ID = hitlTool.ID
+			// When other calls share this pause, the URL elicitation is
+			// presented as an approval: the tool carries it typed.
+			hitlTool.URLElicitation = elicitation
+			hint = urlElicitationText(elicitation, activated)
+		}
+		tools = append(tools, hitlTool)
+		if hint != "" {
+			hints = append(hints, hint)
 		}
 		if candidate := ParseRemoteHitlState(tool.payload); candidate != nil {
 			remote = candidate
@@ -489,6 +577,21 @@ func BuildHITLStatusMessage(message *a2atype.Message, activated bool) *a2atype.M
 	}
 	if len(tools) == 0 {
 		return message
+	}
+	if remote != nil && remote.URLElicitationRequest != nil && len(tools) == 1 {
+		child := remote.URLElicitationRequest
+		return urlElicitationStatusMessage(message, &apia2a.URLElicitationRequest{
+			Type: apia2a.HITLTypeURLElicitationRequest, ID: tools[0].ID, Server: child.Server, Message: child.Message,
+			URL: child.URL, ElicitationID: child.ElicitationID,
+			Nested: &apia2a.NestedHITLRequest{
+				SubagentName: remote.SubagentName, TaskID: remote.TaskID, ContextID: remote.ContextID,
+				Tools: []apia2a.HITLTool{{ID: child.ID, CallID: child.ID, Name: urlElicitationToolName, Args: map[string]any{}}},
+			},
+		}, activated)
+	}
+
+	if len(tools) == 1 && tools[0].URLElicitation != nil {
+		return urlElicitationStatusMessage(message, tools[0].URLElicitation, activated)
 	}
 
 	// The text part carries the same information as the typed payload, so a client
@@ -529,6 +632,32 @@ func BuildHITLStatusMessage(message *a2atype.Message, activated bool) *a2atype.M
 	return AttachHitlExtension(public, &apia2a.ToolApprovalRequest{
 		Type: HITLTypeToolApprovalRequest, Hint: text, Tools: tools, Nested: nested,
 	})
+}
+
+// parseURLElicitation decodes the URL elicitation request a confirmation
+// payload carries, or returns nil.
+func parseURLElicitation(payload map[string]any) *apia2a.URLElicitationRequest {
+	request := decodeJSON[apia2a.URLElicitationRequest](payload, apia2a.HITLTypeURLElicitationRequest)
+	if request == nil || apia2a.ValidateElicitationURL(request.URL) != nil {
+		return nil
+	}
+	return request
+}
+
+func urlElicitationText(request *apia2a.URLElicitationRequest, activated bool) string {
+	return apia2a.URLElicitationText(*request, activated)
+}
+
+// urlElicitationStatusMessage is the public message of a pause on an MCP
+// server's URL elicitation: a url_elicitation_request, carried by
+// input-required. The URL goes to the person and never reaches the model.
+func urlElicitationStatusMessage(message *a2atype.Message, request *apia2a.URLElicitationRequest, activated bool) *a2atype.Message {
+	public := a2atype.NewMessage(a2atype.MessageRoleAgent, a2atype.NewTextPart(urlElicitationText(request, activated)))
+	public.TaskID, public.ContextID = message.TaskID, message.ContextID
+	if !activated {
+		return public
+	}
+	return AttachHitlExtension(public, request)
 }
 
 func publicAskUserQuestions(value any) []apia2a.HITLQuestion {
@@ -572,11 +701,14 @@ func stringSlice(value any) []string {
 
 // BuildResumeHITLMessage: client HITL response + stored request → ADK FunctionResponse parts.
 func BuildResumeHITLMessage(storedTask *a2atype.Task, incoming *a2atype.Message) (*a2atype.Message, error) {
-	if !IsHITLResponse(incoming) {
+	if !apia2a.DeclaresHITLResponse(incoming) {
 		return nil, fmt.Errorf("message does not contain a HITL response")
 	}
 	if storedTask == nil || storedTask.Status.State != a2atype.TaskStateInputRequired {
 		return nil, fmt.Errorf("HITL decision requires a stored input-required task")
+	}
+	if request := GetURLElicitationRequest(storedTask.Status.Message); request != nil {
+		return resumeURLElicitation(request, incoming)
 	}
 	approvalReq := GetToolApprovalRequest(storedTask.Status.Message)
 	askReq := GetAskUserRequest(storedTask.Status.Message)
@@ -603,6 +735,28 @@ func BuildResumeHITLMessage(storedTask *a2atype.Task, incoming *a2atype.Message)
 		return nil, fmt.Errorf("stored HITL request contains no approvals")
 	}
 	return a2atype.NewMessage(a2atype.MessageRoleUser, parts...), nil
+}
+
+// resumeURLElicitation answers the URL elicitation confirmation of an
+// input-required task, given the request it is paused on: accept confirms the tool call, which then runs again;
+// decline and cancel reject it.
+func resumeURLElicitation(request *apia2a.URLElicitationRequest, incoming *a2atype.Message) (*a2atype.Message, error) {
+	response, err := apia2a.ParseURLElicitationResponse(incoming)
+	if err != nil {
+		return nil, err
+	}
+	if err := apia2a.ValidateURLElicitationResponse(request, response); err != nil {
+		return nil, err
+	}
+	if request.Nested != nil {
+		return resumeNestedSignIn(request, response)
+	}
+	if response.Action == apia2a.URLElicitationAccept {
+		return a2atype.NewMessage(a2atype.MessageRoleUser, buildConfirmationResponsePart(request.ID, true, nil)), nil
+	}
+	return a2atype.NewMessage(a2atype.MessageRoleUser, buildConfirmationResponsePart(request.ID, false, map[string]any{
+		apia2a.ToolConfirmationRejectionReasonKey: fmt.Sprintf("The person did not complete the request from %s.", request.Server),
+	})), nil
 }
 
 func processDirectAskUser(req *apia2a.AskUserRequest, message *a2atype.Message) ([]*a2atype.Part, error) {
@@ -646,7 +800,8 @@ func processDirectApproval(req *apia2a.ToolApprovalRequest, message *a2atype.Mes
 	return parts, nil
 }
 
-// processNestedAskUser: client returns nested.tools[0].id; parent FunctionResponse uses request.id.
+// processNestedAskUser: client answers request.id, as for a direct ask_user;
+// the child gets its answer under nested.tools[0].id.
 func processNestedAskUser(req *apia2a.AskUserRequest, message *a2atype.Message) ([]*a2atype.Part, error) {
 	nested := req.Nested
 	if nested.TaskID == "" || nested.SubagentName == "" {
@@ -657,7 +812,7 @@ func processNestedAskUser(req *apia2a.AskUserRequest, message *a2atype.Message) 
 	}
 	resp := GetAskUserResponse(message)
 	childID := nested.Tools[0].ID
-	if resp == nil || resp.ID != childID || len(resp.Answers) == 0 {
+	if resp == nil || resp.ID != req.ID || len(resp.Answers) == 0 {
 		return nil, fmt.Errorf("nested ask_user response has invalid correlation")
 	}
 	if req.ID == "" {
@@ -725,3 +880,27 @@ func stringValue(value any) string {
 	s, _ := value.(string)
 	return s
 }
+
+func resumeNestedSignIn(request *apia2a.URLElicitationRequest, response *apia2a.URLElicitationResponse) (*a2atype.Message, error) {
+	nested := request.Nested
+	if nested.TaskID == "" || nested.SubagentName == "" {
+		return nil, fmt.Errorf("nested HITL request is missing subagent task correlation")
+	}
+	if len(nested.Tools) != 1 || nested.Tools[0].Name != urlElicitationToolName || nested.Tools[0].ID == "" {
+		return nil, fmt.Errorf("nested URL elicitation request must name the child's request")
+	}
+	childID := nested.Tools[0].ID
+	state := RemoteHitlState{
+		TaskID: nested.TaskID, ContextID: nested.ContextID, SubagentName: nested.SubagentName,
+		URLElicitationRequest: &apia2a.URLElicitationRequest{
+			Type: apia2a.HITLTypeURLElicitationRequest, ID: childID, Server: request.Server,
+			Message: request.Message, URL: request.URL, ElicitationID: request.ElicitationID,
+		},
+		URLElicitationResponse: &apia2a.URLElicitationResponse{
+			Type: apia2a.HITLTypeURLElicitationResponse, ID: childID, Action: response.Action,
+		},
+	}
+	return a2atype.NewMessage(a2atype.MessageRoleUser, buildConfirmationResponsePart(request.ID, true, state.ToMap())), nil
+}
+
+const urlElicitationToolName = "url_elicitation"
