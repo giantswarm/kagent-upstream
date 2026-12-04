@@ -7,6 +7,7 @@ status: carried
 commits:
   - "feat(crds): convert the line's 1.x api.kagent.dev objects around the CRD upgrade"
   - 'fix(crds): refuse conflicting conversion resource ownership'
+  - 'fix(crconvert): save an interrupted multi-part backup again'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3177]
@@ -22,8 +23,9 @@ verified: 2026-11-26
 
 ## Reason
 
-kagent v1.0.1 keeps `api.kagent.dev/v1alpha3` and changes its shape: `Agent.spec.template` is a union (`inline` or `ref`), `templateRef` is gone, `harnessRef` is required and an inline harness is gone, `spec.egress` gave way to `EgressPolicy` objects in `egressPolicyRefs` (kagent-dev/kagent#3177), and `ModelConfig.spec.apiKeyPassthrough` is `tokenPassthrough`. With one stored version no conversion webhook can move an object, and once the new CRDs are installed the API server prunes the old fields on every read. The kagent-crds chart's `conversion` hooks save every object into Secrets before the CRD upgrade and write each object's new shape from that backup after it, failing on any field the installed CRDs would drop. A generated Harness or EgressPolicy can be reused only when its spec matches and its sole owner is the same Agent, identified by API version, kind, name and UID. Conflicting or absent ownership is refused without adoption.
+kagent v1.0.1 keeps `api.kagent.dev/v1alpha3` and changes its shape: `Agent.spec.template` is a union (`inline` or `ref`), `templateRef` is gone, `harnessRef` is required and an inline harness is gone, `spec.egress` gave way to `EgressPolicy` objects in `egressPolicyRefs` (kagent-dev/kagent#3177), and `ModelConfig.spec.apiKeyPassthrough` is `tokenPassthrough`. With one stored version no conversion webhook can move an object, and once the new CRDs are installed the API server prunes the old fields on every read. The kagent-crds chart's `conversion` hooks save every object into Secrets before the CRD upgrade and write each object's new shape from that backup after it, failing on any field the installed CRDs would drop. A generated Harness or EgressPolicy can be reused only when its spec matches and its sole owner is the same Agent, identified by API version, kind, name and UID. Conflicting or absent ownership is refused without adoption. A backup counts only with all its parts: one a stopped backup run left behind is deleted and saved again before the CRD upgrade, and the apply step refuses it.
 
 ## History
 
 2026-11-26: written for the re-pin onto kagent v1.0.1.
+2026-12-04: an interrupted multi-part backup is saved again, never taken as complete.
