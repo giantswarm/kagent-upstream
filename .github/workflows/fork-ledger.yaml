@@ -63,6 +63,8 @@ jobs:
         run: scripts/fork/e2e-shard_test.sh
       - name: Test the sync's report of a stopped re-pin
         run: scripts/fork/sync-stopped_test.sh
+      - name: Test the followed upstream ref, the mirror and the re-pin's resolution of the ref
+        run: scripts/fork/upstream-ref_test.sh
       - name: Show the table
         run: scripts/fork/carried.sh >> "$GITHUB_STEP_SUMMARY"
 
