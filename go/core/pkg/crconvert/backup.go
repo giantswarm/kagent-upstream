@@ -131,7 +131,8 @@ func Load(ctx context.Context, c client.Client, namespace, name string) ([]*unst
 // Apply writes the v1.0.1 shape of every backed-up object that the live
 // cluster still holds, and the objects its conversion creates. It fails on an
 // object the API server stored without a field it was sent, so a field the
-// installed CRDs do not carry is never dropped silently.
+// installed CRDs do not carry is never dropped silently. An existing generated
+// object must have the expected Agent owner and a matching spec.
 func Apply(ctx context.Context, c client.Client, namespace, name string) (Report, error) {
 	report := Report{Converted: map[string]int{}, Created: map[string]int{}, Gone: map[string]int{}}
 	objects, err := Load(ctx, c, namespace, name)
@@ -178,25 +179,44 @@ func Apply(ctx context.Context, c client.Client, namespace, name string) (Report
 
 func createOrMatch(ctx context.Context, c client.Client, obj *unstructured.Unstructured) error {
 	want := obj.Object["spec"]
+	owners := obj.GetOwnerReferences()
 	err := c.Create(ctx, obj)
-	if apierrors.IsAlreadyExists(err) {
+	alreadyExists := apierrors.IsAlreadyExists(err)
+	if alreadyExists {
 		existing := &unstructured.Unstructured{}
 		existing.SetGroupVersionKind(obj.GroupVersionKind())
 		if err := c.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
 			return fmt.Errorf("read %s %s/%s: %w", obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
 		}
-		if !Contains(existing.Object["spec"], want) {
-			return fmt.Errorf("%s %s/%s exists with another spec", obj.GetKind(), obj.GetNamespace(), obj.GetName())
-		}
-		return nil
-	}
-	if err != nil {
+		obj = existing
+	} else if err != nil {
 		return fmt.Errorf("create %s %s/%s: %w", obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
 	}
+	if len(owners) > 0 && !sameOwnerIdentities(obj.GetOwnerReferences(), owners) {
+		return fmt.Errorf("%s %s/%s has unexpected ownership", obj.GetKind(), obj.GetNamespace(), obj.GetName())
+	}
 	if !Contains(obj.Object["spec"], want) {
+		if alreadyExists {
+			return fmt.Errorf("%s %s/%s exists with another spec", obj.GetKind(), obj.GetNamespace(), obj.GetName())
+		}
 		return fmt.Errorf("%s %s/%s was stored without fields it was sent: the installed CRD lacks them", obj.GetKind(), obj.GetNamespace(), obj.GetName())
 	}
 	return nil
+}
+
+func sameOwnerIdentities(actual, expected []metav1.OwnerReference) bool {
+	if len(actual) != len(expected) {
+		return false
+	}
+	for _, owner := range expected {
+		if !slices.ContainsFunc(actual, func(reference metav1.OwnerReference) bool {
+			return reference.APIVersion == owner.APIVersion && reference.Kind == owner.Kind &&
+				reference.Name == owner.Name && reference.UID == owner.UID
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func backupSecrets(ctx context.Context, c client.Client, namespace, name string) ([]corev1.Secret, error) {
