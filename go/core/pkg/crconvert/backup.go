@@ -33,8 +33,10 @@ type Report struct {
 
 // Backup saves every object of Kinds in every namespace, without its status
 // and server-managed metadata, into Secrets named <name>-<n> in namespace. A
-// backup that exists is kept as it is: it holds the objects as the 1.x CRDs
-// served them, which a second run after the CRD upgrade could not read again.
+// complete backup that exists is kept as it is: it holds the objects as the
+// 1.x CRDs served them, which a second run after the CRD upgrade could not
+// read again. An incomplete one is left by a run that stopped between its
+// parts and so never let the CRD upgrade start: it is deleted and saved again.
 func Backup(ctx context.Context, c client.Client, namespace, name string) (Report, error) {
 	report := Report{Saved: map[string]int{}}
 	existing, err := backupSecrets(ctx, c, namespace, name)
@@ -42,7 +44,14 @@ func Backup(ctx context.Context, c client.Client, namespace, name string) (Repor
 		return report, err
 	}
 	if len(existing) > 0 {
-		return report, nil
+		if complete(existing, name) == nil {
+			return report, nil
+		}
+		for i := range existing {
+			if err := c.Delete(ctx, &existing[i]); err != nil && !apierrors.IsNotFound(err) {
+				return report, fmt.Errorf("delete incomplete backup part %s: %w", existing[i].Name, err)
+			}
+		}
 	}
 	var entries [][2]string
 	for _, kind := range Kinds {
@@ -102,9 +111,8 @@ func Load(ctx context.Context, c client.Client, namespace, name string) ([]*unst
 	if len(secrets) == 0 {
 		return nil, fmt.Errorf("no backup %s in %s", name, namespace)
 	}
-	want, err := strconv.Atoi(secrets[0].Annotations[backupLabel+"-parts"])
-	if err != nil || want != len(secrets) {
-		return nil, fmt.Errorf("backup %s in %s has %d parts, its first names %q", name, namespace, len(secrets), secrets[0].Annotations[backupLabel+"-parts"])
+	if err := complete(secrets, name); err != nil {
+		return nil, fmt.Errorf("backup %s in %s: %w", name, namespace, err)
 	}
 	var objects []*unstructured.Unstructured
 	for _, secret := range secrets {
@@ -219,12 +227,33 @@ func sameOwnerIdentities(actual, expected []metav1.OwnerReference) bool {
 	return true
 }
 
+// complete reports whether secrets, sorted by backupSecrets, are the parts
+// <name>-0 to <name>-<n-1> of one backup, each naming n parts.
+func complete(secrets []corev1.Secret, name string) error {
+	for i, secret := range secrets {
+		want, err := strconv.Atoi(secret.Annotations[backupLabel+"-parts"])
+		if err != nil || want != len(secrets) {
+			return fmt.Errorf("has %d parts, %s names %q", len(secrets), secret.Name, secret.Annotations[backupLabel+"-parts"])
+		}
+		if secret.Name != name+"-"+strconv.Itoa(i) {
+			return fmt.Errorf("part %d is %s, not %s-%d", i, secret.Name, name, i)
+		}
+	}
+	return nil
+}
+
 func backupSecrets(ctx context.Context, c client.Client, namespace, name string) ([]corev1.Secret, error) {
 	list := &corev1.SecretList{}
 	if err := c.List(ctx, list, client.InNamespace(namespace), client.MatchingLabels{backupLabel: name}); err != nil {
 		return nil, fmt.Errorf("list backup %s in %s: %w", name, namespace, err)
 	}
-	slices.SortFunc(list.Items, func(a, b corev1.Secret) int { return strings.Compare(a.Name, b.Name) })
+	// The parts share the prefix <name>-, so a shorter name has a lower index.
+	slices.SortFunc(list.Items, func(a, b corev1.Secret) int {
+		if d := len(a.Name) - len(b.Name); d != 0 {
+			return d
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 	return list.Items, nil
 }
 
