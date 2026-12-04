@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -12,8 +13,34 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
+const (
+	testImageField             = "image"
+	testTemplateField          = "template"
+	testHarnessField           = "harness"
+	testEgressField            = "egress"
+	testHarnessRefField        = "harnessRef"
+	testAPIKeyPassthroughField = "apiKeyPassthrough" // #nosec G101 -- ModelConfig field name, not a credential.
+	testReplicasField          = "replicas"
+	testAgentKind              = "Agent"
+	testEgressPolicyKind       = "EgressPolicy"
+	testHarnessKind            = "Harness"
+	testModelField             = "model"
+	testRuntimeImage           = "img"
+	testHTTPOrigin             = "https://proxy.golang.org"
+	testModelConfigKind        = "ModelConfig"
+	testHarnessName            = "a-harness"
+	testAgentUID               = "agent-a-uid"
+	testBackupName             = "crs"
+	testBackupNamespace        = "kagent"
+	testNameField              = "name"
+	testSpecField              = "spec"
+	testNamespace              = "team-a"
+	testToolImagesField        = "toolImages"
+	testWorkloadField          = "workload"
+)
+
 func object(kind, namespace, name string, spec map[string]any) *unstructured.Unstructured {
-	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+	obj := &unstructured.Unstructured{Object: map[string]any{testSpecField: spec}}
 	obj.SetAPIVersion(Group + "/" + Version)
 	obj.SetKind(kind)
 	obj.SetNamespace(namespace)
@@ -23,51 +50,51 @@ func object(kind, namespace, name string, spec map[string]any) *unstructured.Uns
 
 func TestConvertAgent(t *testing.T) {
 	inline := map[string]any{"systemMessage": "hi", "modelConfig": "default"}
-	harness := map[string]any{"workload": map[string]any{"image": "img", "toolImages": []any{map[string]any{"name": "go", "oci": "oci://go"}}}}
-	converted, err := Convert(object("Agent", "team-a", "a", map[string]any{
-		"template":         inline,
-		"harness":          harness,
-		"egress":           []any{"https://proxy.golang.org", "tls://db.example.com:5432"},
-		"egressPolicyRefs": []any{map[string]any{"name": "shared"}},
+	harness := map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage, testToolImagesField: []any{map[string]any{testNameField: "go", "oci": "oci://go"}}}}
+	converted, err := Convert(object(testAgentKind, testNamespace, "a", map[string]any{
+		testTemplateField:  inline,
+		testHarnessField:   harness,
+		testEgressField:    []any{testHTTPOrigin, "tls://db.example.com:5432"},
+		"egressPolicyRefs": []any{map[string]any{testNameField: "shared"}},
 	}))
 	require.NoError(t, err)
 	require.True(t, converted.Changed)
 	require.Equal(t, map[string]any{
-		"template":         map[string]any{"inline": inline},
-		"harnessRef":       map[string]any{"name": "a-harness"},
-		"egressPolicyRefs": []any{map[string]any{"name": "shared"}, map[string]any{"name": "a-egress"}},
-	}, converted.Object.Object["spec"])
+		testTemplateField:   map[string]any{"inline": inline},
+		testHarnessRefField: map[string]any{testNameField: testHarnessName},
+		"egressPolicyRefs":  []any{map[string]any{testNameField: "shared"}, map[string]any{testNameField: "a-egress"}},
+	}, converted.Object.Object[testSpecField])
 	require.Len(t, converted.Created, 2)
-	require.Equal(t, "Harness", converted.Created[0].GetKind())
-	require.Equal(t, harness, converted.Created[0].Object["spec"])
-	require.Equal(t, "EgressPolicy", converted.Created[1].GetKind())
+	require.Equal(t, testHarnessKind, converted.Created[0].GetKind())
+	require.Equal(t, harness, converted.Created[0].Object[testSpecField])
+	require.Equal(t, testEgressPolicyKind, converted.Created[1].GetKind())
 	require.Equal(t, map[string]any{"destinations": []any{
-		map[string]any{"origin": "https://proxy.golang.org"}, map[string]any{"origin": "tls://db.example.com:5432"},
-	}}, converted.Created[1].Object["spec"])
+		map[string]any{"origin": testHTTPOrigin}, map[string]any{"origin": "tls://db.example.com:5432"},
+	}}, converted.Created[1].Object[testSpecField])
 
-	byRef, err := Convert(object("Agent", "team-a", "b", map[string]any{
-		"templateRef": map[string]any{"name": "t"}, "harnessRef": map[string]any{"name": "h"},
+	byRef, err := Convert(object(testAgentKind, testNamespace, "b", map[string]any{
+		"templateRef": map[string]any{testNameField: "t"}, testHarnessRefField: map[string]any{testNameField: "h"},
 	}))
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"template": map[string]any{"ref": map[string]any{"name": "t"}}, "harnessRef": map[string]any{"name": "h"}},
-		byRef.Object.Object["spec"])
+	require.Equal(t, map[string]any{testTemplateField: map[string]any{"ref": map[string]any{testNameField: "t"}}, testHarnessRefField: map[string]any{testNameField: "h"}},
+		byRef.Object.Object[testSpecField])
 	require.Empty(t, byRef.Created)
 
 	again, err := Convert(converted.Object)
 	require.NoError(t, err)
 	require.False(t, again.Changed, "an Agent in the v1.0.1 shape is left alone")
 
-	_, err = Convert(object("Agent", "team-a", "c", map[string]any{"template": inline, "templateRef": map[string]any{"name": "t"}}))
+	_, err = Convert(object(testAgentKind, testNamespace, "c", map[string]any{testTemplateField: inline, "templateRef": map[string]any{testNameField: "t"}}))
 	require.Error(t, err)
 }
 
 func TestConvertModelConfig(t *testing.T) {
-	converted, err := Convert(object("ModelConfig", "team-a", "m", map[string]any{"model": "x", "apiKeyPassthrough": true}))
+	converted, err := Convert(object(testModelConfigKind, testNamespace, "m", map[string]any{testModelField: "x", testAPIKeyPassthroughField: true}))
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"model": "x", "tokenPassthrough": true}, converted.Object.Object["spec"])
-	off, err := Convert(object("ModelConfig", "team-a", "n", map[string]any{"model": "x", "apiKeyPassthrough": false}))
+	require.Equal(t, map[string]any{testModelField: "x", "tokenPassthrough": true}, converted.Object.Object[testSpecField])
+	off, err := Convert(object(testModelConfigKind, testNamespace, "n", map[string]any{testModelField: "x", testAPIKeyPassthroughField: false}))
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"model": "x"}, off.Object.Object["spec"])
+	require.Equal(t, map[string]any{testModelField: "x"}, off.Object.Object[testSpecField])
 }
 
 func testClient(t *testing.T, objects ...client.Object) client.WithWatch {
@@ -84,41 +111,122 @@ func testClient(t *testing.T, objects ...client.Object) client.WithWatch {
 
 func TestBackupThenApply(t *testing.T) {
 	ctx := t.Context()
-	agent := object("Agent", "team-a", "a", map[string]any{
-		"template": map[string]any{"systemMessage": "hi"},
-		"harness":  map[string]any{"workload": map[string]any{"image": "img"}},
-		"egress":   []any{"https://proxy.golang.org"},
+	agent := object(testAgentKind, testNamespace, "a", map[string]any{
+		testTemplateField: map[string]any{"systemMessage": "hi"},
+		testHarnessField:  map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage}},
+		testEgressField:   []any{testHTTPOrigin},
 	})
-	model := object("ModelConfig", "team-a", "m", map[string]any{"model": "x", "apiKeyPassthrough": true})
-	untouched := object("RemoteMCPServer", "team-a", "r", map[string]any{"url": "https://mcp.example"})
+	agent.SetUID(testAgentUID)
+	model := object(testModelConfigKind, testNamespace, "m", map[string]any{testModelField: "x", testAPIKeyPassthroughField: true})
+	untouched := object("RemoteMCPServer", testNamespace, "r", map[string]any{"url": "https://mcp.example"})
 	c := testClient(t, agent, model, untouched)
 
-	saved, err := Backup(ctx, c, "kagent", "crs")
+	saved, err := Backup(ctx, c, testBackupNamespace, testBackupName)
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"Agent": 1, "ModelConfig": 1, "RemoteMCPServer": 1}, saved.Saved)
-	again, err := Backup(ctx, c, "kagent", "crs")
+	require.Equal(t, map[string]int{testAgentKind: 1, testModelConfigKind: 1, "RemoteMCPServer": 1}, saved.Saved)
+	again, err := Backup(ctx, c, testBackupNamespace, testBackupName)
 	require.NoError(t, err)
 	require.Empty(t, again.Saved, "a backup that exists is kept")
 
-	applied, err := Apply(ctx, c, "kagent", "crs")
+	applied, err := Apply(ctx, c, testBackupNamespace, testBackupName)
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"Agent": 1, "ModelConfig": 1}, applied.Converted)
-	require.Equal(t, map[string]int{"Harness": 1, "EgressPolicy": 1}, applied.Created)
+	require.Equal(t, map[string]int{testAgentKind: 1, testModelConfigKind: 1}, applied.Converted)
+	require.Equal(t, map[string]int{testHarnessKind: 1, testEgressPolicyKind: 1}, applied.Created)
 
-	live := object("Agent", "team-a", "a", nil)
+	live := object(testAgentKind, testNamespace, "a", nil)
 	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(live), live))
-	require.Equal(t, map[string]any{"name": "a-harness"}, live.Object["spec"].(map[string]any)["harnessRef"])
-	harness := object("Harness", "team-a", "a-harness", nil)
+	require.Equal(t, map[string]any{testNameField: testHarnessName}, live.Object[testSpecField].(map[string]any)[testHarnessRefField])
+	harness := object(testHarnessKind, testNamespace, testHarnessName, nil)
 	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(harness), harness))
 	require.Equal(t, "a", harness.GetOwnerReferences()[0].Name)
+	require.Equal(t, agent.GetUID(), harness.GetOwnerReferences()[0].UID)
+	liveModel := object(testModelConfigKind, testNamespace, "m", nil)
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(liveModel), liveModel))
+	require.Empty(t, liveModel.GetOwnerReferences())
+	require.Equal(t, map[string]any{testModelField: "x", "tokenPassthrough": true}, liveModel.Object[testSpecField])
 
-	second, err := Apply(ctx, c, "kagent", "crs")
+	second, err := Apply(ctx, c, testBackupNamespace, testBackupName)
 	require.NoError(t, err, "a second apply finds the objects it created and writes the same specs")
 	require.Equal(t, applied.Converted, second.Converted)
 }
 
+func TestApplyReusesResourcesOwnedByTheAgent(t *testing.T) {
+	for _, kind := range []string{testHarnessKind, testEgressPolicyKind} {
+		t.Run(kind, func(t *testing.T) {
+			owner := metav1.OwnerReference{APIVersion: Group + "/" + Version, Kind: testAgentKind, Name: "a", UID: testAgentUID}
+			kubernetesClient, _, existing := backupWithExistingResource(t, kind, []metav1.OwnerReference{owner})
+			for range 2 {
+				_, err := Apply(t.Context(), kubernetesClient, testBackupNamespace, testBackupName)
+				require.NoError(t, err)
+			}
+			after := existing.DeepCopy()
+			require.NoError(t, kubernetesClient.Get(t.Context(), client.ObjectKeyFromObject(existing), after))
+			require.Equal(t, existing.Object, after.Object)
+		})
+	}
+}
+
+func TestApplyRefusesUnexpectedResourceOwners(t *testing.T) {
+	owner := metav1.OwnerReference{APIVersion: Group + "/" + Version, Kind: testAgentKind, Name: "a", UID: testAgentUID}
+	ownerWithDifferentUID := owner
+	ownerWithDifferentUID.UID = "another-agent-uid"
+	ownerWithDifferentName, ownerWithDifferentKind, ownerWithDifferentAPIVersion := owner, owner, owner
+	ownerWithDifferentName.Name = "another-agent"
+	ownerWithDifferentKind.Kind = "AgentTemplate"
+	ownerWithDifferentAPIVersion.APIVersion = "another.example/v1"
+	for _, kind := range []string{testHarnessKind, testEgressPolicyKind} {
+		for _, scenario := range []struct {
+			name   string
+			owners []metav1.OwnerReference
+		}{
+			{name: "a different owner UID", owners: []metav1.OwnerReference{ownerWithDifferentUID}},
+			{name: "a different owner name", owners: []metav1.OwnerReference{ownerWithDifferentName}},
+			{name: "a different owner kind", owners: []metav1.OwnerReference{ownerWithDifferentKind}},
+			{name: "a different owner API version", owners: []metav1.OwnerReference{ownerWithDifferentAPIVersion}},
+			{name: "no owner"},
+			{name: "an additional owner", owners: []metav1.OwnerReference{owner, ownerWithDifferentUID}},
+		} {
+			t.Run(kind+"/"+scenario.name, func(t *testing.T) {
+				kubernetesClient, agent, existing := backupWithExistingResource(t, kind, scenario.owners)
+				_, err := Apply(t.Context(), kubernetesClient, testBackupNamespace, testBackupName)
+				require.ErrorContains(t, err, kind+" team-a/"+existing.GetName()+" has unexpected ownership")
+				after := existing.DeepCopy()
+				require.NoError(t, kubernetesClient.Get(t.Context(), client.ObjectKeyFromObject(existing), after))
+				require.Equal(t, existing.Object, after.Object)
+				liveAgent := agent.DeepCopy()
+				require.NoError(t, kubernetesClient.Get(t.Context(), client.ObjectKeyFromObject(agent), liveAgent))
+				require.Equal(t, agent.Object[testSpecField], liveAgent.Object[testSpecField])
+			})
+		}
+	}
+}
+
+func backupWithExistingResource(t *testing.T, kind string, owners []metav1.OwnerReference) (client.WithWatch, *unstructured.Unstructured, *unstructured.Unstructured) {
+	t.Helper()
+	agent := object(testAgentKind, testNamespace, "a", map[string]any{
+		testHarnessField: map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage}},
+		testEgressField:  []any{testHTTPOrigin},
+	})
+	agent.SetUID(testAgentUID)
+	converted, err := Convert(agent)
+	require.NoError(t, err)
+	var existing *unstructured.Unstructured
+	for _, resource := range converted.Created {
+		if resource.GetKind() == kind {
+			existing = resource
+		}
+	}
+	require.NotNil(t, existing)
+	existing.SetOwnerReferences(owners)
+	kubernetesClient := testClient(t, agent, existing)
+	require.NoError(t, kubernetesClient.Get(t.Context(), client.ObjectKeyFromObject(existing), existing))
+	_, err = Backup(t.Context(), kubernetesClient, testBackupNamespace, testBackupName)
+	require.NoError(t, err)
+	return kubernetesClient, agent, existing
+}
+
 func TestContainsSeesPrunedFields(t *testing.T) {
-	sent := map[string]any{"workload": map[string]any{"image": "img", "toolImages": []any{"x"}}, "replicas": int64(2)}
-	require.True(t, Contains(map[string]any{"workload": map[string]any{"image": "img", "toolImages": []any{"x"}}, "replicas": float64(2), "extra": 1}, sent))
-	require.False(t, Contains(map[string]any{"workload": map[string]any{"image": "img"}, "replicas": int64(2)}, sent))
+	sent := map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage, testToolImagesField: []any{"x"}}, testReplicasField: int64(2)}
+	require.True(t, Contains(map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage, testToolImagesField: []any{"x"}}, testReplicasField: float64(2), "extra": 1}, sent))
+	require.False(t, Contains(map[string]any{testWorkloadField: map[string]any{testImageField: testRuntimeImage}, testReplicasField: int64(2)}, sent))
 }
