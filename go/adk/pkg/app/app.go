@@ -151,6 +151,7 @@ func handlerOptions(tasks *runtimetaskstore.Store, runtime a2asrv.CallIntercepto
 			a2a.UsageActivationInterceptor(),
 			a2a.MCPRequestMetadataInterceptor(),
 			a2a.UserIDCallInterceptor(),
+			a2a.HITLResponseInterceptor(tasks),
 			runtime,
 		),
 	}
