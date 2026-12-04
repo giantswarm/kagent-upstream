@@ -27,6 +27,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
+const httpScheme = "http"
+
 type Compiler struct {
 	ctx         krt.HandlerContext
 	collections translator.Collections
@@ -254,12 +256,15 @@ func (c *Compiler) provider(ctx context.Context, model *v1alpha3.ModelConfig) ([
 		environment := []corev1.EnvVar{secretEnvironment(credentialEnvName, model.Spec.APIKeySecret, model.Spec.APIKeySecretKey)}
 		egress := []string{"https://api.anthropic.com:443"}
 		if baseURL != "" {
-			hostname, err := anthropicBaseURLOrigin(baseURL)
+			origin, err := anthropicBaseURLOrigin(baseURL)
 			if err != nil {
 				return nil, nil, err
 			}
+			if model.Spec.AnthropicOAuthToken() && !strings.HasPrefix(origin, "https://") {
+				return nil, nil, translator.NewValidationError("Claude Code OAuth tokens require an HTTPS Anthropic baseUrl")
+			}
 			environment = append(environment, corev1.EnvVar{Name: claudeconfig.AnthropicBaseURLEnvName, Value: baseURL})
-			egress = []string{hostname}
+			egress = []string{origin}
 		}
 		return append(environment, maxOutputTokens(maxTokens)...), egress, nil
 
@@ -331,7 +336,7 @@ func (c *Compiler) provider(ctx context.Context, model *v1alpha3.ModelConfig) ([
 
 func anthropicBaseURLOrigin(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+	if err != nil || (parsed.Scheme != httpScheme && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", translator.NewValidationError("Claude Anthropic baseUrl must be an absolute HTTP(S) URL without credentials, query, or fragment")
 	}
 	return egress.Origin(parsed), nil

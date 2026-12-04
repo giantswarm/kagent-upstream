@@ -125,7 +125,6 @@ type MistralConfig struct {
 	Timeout *int `json:"timeout,omitempty"`
 }
 
-// AnthropicConfig contains Anthropic-specific configuration options
 // AnthropicCredentialType is what the Secret named by apiKeySecret holds.
 type AnthropicCredentialType string
 
@@ -144,6 +143,7 @@ func (s *ModelConfigSpec) AnthropicOAuthToken() bool {
 	return s.Provider == ModelProviderAnthropic && s.Anthropic != nil && s.Anthropic.CredentialType == AnthropicCredentialTypeOAuthToken
 }
 
+// AnthropicConfig contains Anthropic-specific configuration options.
 type AnthropicConfig struct {
 	// Base URL for the Anthropic API (overrides default)
 	// +optional
@@ -328,7 +328,7 @@ const (
 	// tokens `codex login` stores): a short-lived access token, a rotating
 	// refresh token and the ChatGPT account id, used against the ChatGPT Codex
 	// backend rather than the OpenAI API.
-	OpenAICredentialTypeChatGPTOAuth OpenAICredentialType = "chatgptOAuth"
+	OpenAICredentialTypeChatGPTOAuth OpenAICredentialType = "chatgptOAuth" // #nosec G101 -- Credential format discriminator, not a credential.
 )
 
 // The Secret keys of a ChatGPT login (credentialType chatgptOAuth).

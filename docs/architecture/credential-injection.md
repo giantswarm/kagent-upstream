@@ -198,7 +198,8 @@ Claude Code sends it as `authorization: Bearer` with the beta header the OAuth
 flow needs, and the gateway replaces the token. Claude Code prefers an API key
 over its OAuth token, so an OAuth-backed ModelConfig sets
 `CLAUDE_CODE_OAUTH_TOKEN` and leaves `ANTHROPIC_API_KEY` unset. Other runtimes
-reject the token: Anthropic accepts it from Claude Code alone.
+reject the token: Anthropic accepts it from Claude Code alone. An OAuth-backed
+Anthropic `baseUrl` must use HTTPS.
 Caller-token passthrough retains its existing behavior. A passthrough model
 cannot share a hostname with static gateway credentials, which would override
 the caller's authentication.

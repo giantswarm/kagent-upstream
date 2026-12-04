@@ -6,6 +6,7 @@ category: feature
 status: carried
 commits:
   - 'feat(claude): accept a Claude Code OAuth token as the Anthropic credential'
+  - 'fix(claude): require HTTPS for OAuth token overrides'
 upstream:
   outcome: to-file
   refs: []
