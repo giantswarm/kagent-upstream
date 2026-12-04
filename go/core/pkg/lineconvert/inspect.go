@@ -1,8 +1,7 @@
 // Package lineconvert reports what the Giant Swarm line's database conversion
 // (the giantswarm migration track's 000003) reads and writes: row counts and
-// content digests that do not depend on the stored encoding, so a report taken
-// before the conversion and one taken after it are equal when no row was lost
-// or altered. A report holds counts and digests only, never stored values.
+// digests of selected content projections that account for the two stored
+// shapes. A report holds counts and digests only, never stored values.
 package lineconvert
 
 import (
@@ -41,13 +40,23 @@ type Report struct {
 	Digests map[string]string `json:"digests"`
 }
 
+const (
+	sessionCheckpointTable       = "session_checkpoint"
+	sessionTaskEventTable        = "session_task_event"
+	sessionTaskTable             = "session_task"
+	sessionTable                 = "session"
+	sessionPushRegistrationTable = "session_push_registration"
+	sessionShareTable            = "session_share"
+	memoryTable                  = "memory"
+)
+
 // Tables whose rows the conversion keeps one for one. session_push_outbox
 // leaves with the conversion and is reported through Counts.
 var keptTables = []string{
 	"a2a_context", "agent_definition", "agent_revision", "runtime_instance", "runtime_revision",
 	"sandbox", "sandbox_revision", "sandbox_template_definition", "scheduled_run", "scheduled_run_execution",
-	"session", "session_checkpoint", "session_push_registration", "session_share", "session_task",
-	"session_task_event", "tool", "toolserver",
+	sessionTable, sessionCheckpointTable, sessionPushRegistrationTable, sessionShareTable, sessionTaskTable,
+	sessionTaskEventTable, "tool", "toolserver",
 }
 
 type querier interface {
@@ -63,7 +72,7 @@ func Inspect(ctx context.Context, pool *pgxpool.Pool, schema string) (Report, er
 func inspect(ctx context.Context, db querier, schema string) (Report, error) {
 	r := Report{Tables: map[string]int64{}, Counts: map[string]int64{}, Digests: map[string]string{}}
 	in := inspector{ctx: ctx, db: db, schema: schema}
-	hasSession, err := in.tableExists("session")
+	hasSession, err := in.tableExists(sessionTable)
 	if err != nil {
 		return r, err
 	}
@@ -71,7 +80,7 @@ func inspect(ctx context.Context, db querier, schema string) (Report, error) {
 		r.Shape = ShapeEmpty
 		return r, nil
 	}
-	line, err := in.columnExists("session_share", "permission")
+	line, err := in.columnExists(sessionShareTable, "permission")
 	if err != nil {
 		return r, err
 	}
@@ -157,7 +166,7 @@ func (in inspector) count(table string) (int64, error) {
 	return n, nil
 }
 
-// digest feeds each part length-prefixed, so no two part lists collide.
+// digest prefixes each part with its length to preserve part boundaries.
 type digest struct{ h hash.Hash }
 
 func newDigest() digest { return digest{h: sha256.New()} }
@@ -221,7 +230,7 @@ func stringField(b []byte, num protowire.Number) ([]byte, error) {
 func (in inspector) sessions(r *Report) error {
 	d := newDigest()
 	var undecodable int64
-	rows, err := in.db.Query(in.ctx, "SELECT id::text, data FROM "+in.table("session")+" ORDER BY id")
+	rows, err := in.db.Query(in.ctx, "SELECT id::text, data FROM "+in.table(sessionTable)+" ORDER BY id")
 	if err != nil {
 		return fmt.Errorf("read sessions: %w", err)
 	}
@@ -274,9 +283,9 @@ func (in inspector) sessions(r *Report) error {
 func (in inspector) shares(r *Report) error {
 	query := `SELECT s.id::text, s.session_id::text, s.token_hash, COALESCE(s.expires_at::text, ''), s.data, `
 	if r.Shape == ShapeLine {
-		query += `s.permission = 'SESSION_SHARE_PERMISSION_READ_WRITE' FROM ` + in.table("session_share") + ` s ORDER BY s.id`
+		query += `s.permission = 'SESSION_SHARE_PERMISSION_READ_WRITE' FROM ` + in.table(sessionShareTable) + ` s ORDER BY s.id`
 	} else {
-		query += `COALESCE(c.writable, false) FROM ` + in.table("session_share") + ` s LEFT JOIN ` +
+		query += `COALESCE(c.writable, false) FROM ` + in.table(sessionShareTable) + ` s LEFT JOIN ` +
 			in.table("session_share_scope") + ` c ON c.share_id = s.id ORDER BY s.id`
 	}
 	rows, err := in.db.Query(in.ctx, query)
@@ -336,12 +345,12 @@ func (in inspector) snapshots(r *Report) error {
 		column = "snapshot_content_scope"
 	}
 	queries := map[string]string{
-		"session_checkpoint": "SELECT id::text, snapshot_uri, " + column + " FROM " + in.table("session_checkpoint") + " ORDER BY id",
-		"session_task":       "SELECT history_id::text || '/' || id, snapshot_uri, " + column + " FROM " + in.table("session_task") + " WHERE snapshot_uri IS NOT NULL ORDER BY history_id, id",
-		"session_task_event": "SELECT sequence::text, snapshot_uri, " + column + " FROM " + in.table("session_task_event") + " WHERE snapshot_uri IS NOT NULL ORDER BY sequence",
+		sessionCheckpointTable: "SELECT id::text, snapshot_uri, " + column + " FROM " + in.table(sessionCheckpointTable) + " ORDER BY id",
+		sessionTaskTable:       "SELECT history_id::text || '/' || id, snapshot_uri, " + column + " FROM " + in.table(sessionTaskTable) + " WHERE snapshot_uri IS NOT NULL ORDER BY history_id, id",
+		sessionTaskEventTable:  "SELECT sequence::text, snapshot_uri, " + column + " FROM " + in.table(sessionTaskEventTable) + " WHERE snapshot_uri IS NOT NULL ORDER BY sequence",
 	}
 	var total int64
-	for _, table := range []string{"session_checkpoint", "session_task", "session_task_event"} {
+	for _, table := range []string{sessionCheckpointTable, sessionTaskTable, sessionTaskEventTable} {
 		rows, err := in.db.Query(in.ctx, queries[table])
 		if err != nil {
 			return fmt.Errorf("read %s snapshots: %w", table, err)
@@ -373,21 +382,21 @@ func (in inspector) snapshots(r *Report) error {
 func (in inspector) push(r *Report) error {
 	var query string
 	if r.Shape == ShapeLine {
-		query = `SELECT p.id::text, max(o.source_event_sequence) FROM ` + in.table("session_push_registration") + ` p
+		query = `SELECT p.id::text, max(o.source_event_sequence) FROM ` + in.table(sessionPushRegistrationTable) + ` p
 			JOIN ` + in.table("session_push_outbox") + ` o ON o.registration_id = p.id
 			WHERE o.state IN ('pending', 'sending') AND p.closed_at IS NULL AND p.task_id IS NOT NULL
 			GROUP BY p.id ORDER BY p.id`
 		var undeliverable, outbox int64
 		if err := in.db.QueryRow(in.ctx, `SELECT count(*) FILTER (WHERE o.state IN ('pending', 'sending')
 				AND (p.closed_at IS NOT NULL OR p.task_id IS NULL)), count(*)
-			FROM `+in.table("session_push_outbox")+` o JOIN `+in.table("session_push_registration")+` p ON p.id = o.registration_id`).
+			FROM `+in.table("session_push_outbox")+` o JOIN `+in.table(sessionPushRegistrationTable)+` p ON p.id = o.registration_id`).
 			Scan(&undeliverable, &outbox); err != nil {
 			return fmt.Errorf("count push outbox: %w", err)
 		}
 		r.Counts["push_outbox_rows"] = outbox
 		r.Counts["push_undelivered_closed"] = undeliverable
 	} else {
-		query = `SELECT id::text, pending_event_sequence FROM ` + in.table("session_push_registration") + `
+		query = `SELECT id::text, pending_event_sequence FROM ` + in.table(sessionPushRegistrationTable) + `
 			WHERE pending_event_sequence IS NOT NULL ORDER BY id`
 	}
 	rows, err := in.db.Query(in.ctx, query)
@@ -418,7 +427,7 @@ func (in inspector) push(r *Report) error {
 // <namespace>__NS__<name> spelling, and a card name the Agent's namespace
 // resolves, are read as <namespace>/<name>.
 func (in inspector) memory(r *Report) error {
-	exists, err := in.tableExists("memory")
+	exists, err := in.tableExists(memoryTable)
 	if err != nil || !exists {
 		return err
 	}
@@ -440,7 +449,7 @@ func (in inspector) memory(r *Report) error {
 		return fmt.Errorf("read agent definitions: %w", err)
 	}
 	rows, err = in.db.Query(in.ctx, `SELECT id, COALESCE(agent_name, ''), COALESCE(user_id, ''),
-		md5(COALESCE(content, '')), md5(COALESCE(metadata, '')) FROM `+in.table("memory")+` ORDER BY id`)
+		md5(COALESCE(content, '')), md5(COALESCE(metadata, '')) FROM `+in.table(memoryTable)+` ORDER BY id`)
 	if err != nil {
 		return fmt.Errorf("read memory: %w", err)
 	}
@@ -504,7 +513,7 @@ func MemoryKey(key string, namespaces map[string][]string) (string, int) {
 
 func (in inspector) deletionReasons(r *Report) error {
 	var n int64
-	if err := in.db.QueryRow(in.ctx, "SELECT count(*) FROM "+in.table("session")+" WHERE deletion_reason = 'agent_deleted'").Scan(&n); err != nil {
+	if err := in.db.QueryRow(in.ctx, "SELECT count(*) FROM "+in.table(sessionTable)+" WHERE deletion_reason = 'agent_deleted'").Scan(&n); err != nil {
 		return fmt.Errorf("count deletion reasons: %w", err)
 	}
 	r.Counts["deletion_agent_deleted"] = n
