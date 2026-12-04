@@ -495,7 +495,7 @@ func (s *remoteA2AState) handleInputRequired(ctx adkagent.Context, task *a2atype
 	}
 
 	if state.URLElicitationRequest != nil && !kagenta2a.HITLActive(ctx) {
-		return s.refuseSignIn(ctx, task, state.URLElicitationRequest.Server, contextID)
+		return s.refuseSignIn(ctx, task, contextID)
 	}
 
 	hint := a2a.RemoteHitlHint(state)
@@ -517,15 +517,14 @@ func (s *remoteA2AState) handleInputRequired(ctx adkagent.Context, task *a2atype
 
 // refuseSignIn ends a child's pause on a URL elicitation that this agent's
 // caller cannot be shown, since it did not activate the HITL extension: the
-// child's task is canceled, and the model learns which server needs a
-// sign-in, never the URL.
-func (s *remoteA2AState) refuseSignIn(ctx adkagent.Context, task *a2atype.Task, server, contextID string) remoteA2AResponse {
+// child's task is canceled, and the model learns only the configured
+// subagent's name, never the URL or child-authored prose.
+func (s *remoteA2AState) refuseSignIn(ctx adkagent.Context, task *a2atype.Task, contextID string) remoteA2AResponse {
 	logging.FromContext(ctx).InfoContext(ctx, "subagent needs a sign-in the caller cannot be shown, canceling its task",
-		"tool", s.name, "task_id", task.ID, "server", server)
+		"tool", s.name, "task_id", task.ID)
 	s.cancelChildTask(ctx, task)
 	return remoteA2AResponse{
-		Error: fmt.Sprintf("Remote agent '%s' needs the person to open a link for %s, and this conversation's client cannot show one: the person has to use a client that supports the HITL extension.",
-			s.name, server),
+		Error:             fmt.Sprintf("Remote agent '%s' needs the person to open a link, and this conversation's client cannot show one: the person has to use a client that supports the HITL extension.", s.name),
 		Status:            "failed",
 		SubagentSessionID: contextID,
 	}

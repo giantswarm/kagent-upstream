@@ -18,17 +18,21 @@ import (
 
 func TestNestedURLElicitationPreservesChildCorrelation(t *testing.T) {
 	for _, action := range []string{apia2a.URLElicitationAccept, apia2a.URLElicitationDecline, apia2a.URLElicitationCancel} {
-		t.Run(action, func(t *testing.T) {
+		t.Run("Given a child URL pause, when the parent answers "+action+", assert that the child receives its own request ID", func(t *testing.T) {
 			child := &apia2a.URLElicitationRequest{Type: apia2a.HITLTypeURLElicitationRequest, ID: "child-request", Server: "connector", URL: "https://example.com/approve"}
 			state := RemoteHitlState{TaskID: "child-task", SubagentName: "child-agent", URLElicitationRequest: child}
 			roundTrip := ParseRemoteHitlState(state.ToMap())
 			require.NotNil(t, roundTrip)
 			require.Equal(t, child, roundTrip.URLElicitationRequest)
 			require.NotContains(t, RemoteHitlHint(roundTrip), child.URL)
-			request := *child
-			request.ID = "parent-call"
-			request.Nested = &apia2a.NestedHITLRequest{TaskID: state.TaskID, SubagentName: state.SubagentName, Tools: []apia2a.HITLTool{{ID: child.ID, Name: urlElicitationToolName}}}
-			stored := &a2atype.Task{Status: a2atype.TaskStatus{State: a2atype.TaskStateInputRequired, Message: AttachHitlExtension(a2atype.NewMessage(a2atype.MessageRoleAgent), &request)}}
+			pause := BuildHITLStatusMessage(a2atype.NewMessage(a2atype.MessageRoleAgent,
+				confirmationPart("parent-call", "remote", "call", nil, state.ToMap())), true)
+			request := GetURLElicitationRequest(pause)
+			require.NotNil(t, request)
+			require.NotNil(t, request.Nested)
+			require.Equal(t, state.TaskID, request.Nested.TaskID)
+			require.Equal(t, child.ID, request.Nested.Tools[0].ID)
+			stored := &a2atype.Task{Status: a2atype.TaskStatus{State: a2atype.TaskStateInputRequired, Message: pause}}
 			answer := hitlDecisionMessage(&apia2a.URLElicitationResponse{Type: apia2a.HITLTypeURLElicitationResponse, ID: request.ID, Action: action})
 			resume, err := BuildResumeHITLMessage(stored, answer)
 			require.NoError(t, err)

@@ -5,6 +5,7 @@ theme: harness-variety
 category: feature
 status: carried
 commits:
+  - 'fix(adk): preserve nested URL request correlation'
   - 'feat(harness): refresh URL elicitation on the GA candidate'
   - 'feat(harness): park an MCP URL elicitation as auth-required'
   - 'feat(harness): relay Claude Code''s MCP URL elicitations to the person'
@@ -20,8 +21,8 @@ commits:
   - 'fix(api): name a relaying subagent in a URL elicitation''s status text'
 upstream:
   outcome: open
-  refs: [kagent-dev/kagent#3499, kagent-dev/kagent#3500, giantswarm/kagent-upstream#973, kagent-dev/kagent#3501, kagent-dev/kagent#3877]
-  exit: "kagent-dev/kagent#3500 (contract and Go ADK, still open) and the Claude and Codex PRs of #3499 merged; the fork-only pieces beyond #3500 (URLElicitationRequest.Nested, the exported URLElicitationText, the remote A2A tool relay and the harness cancel loop) follow kagent-dev/kagent#3499's subagents follow-up (forward a child's URL elicitation through RemoteHitlState, comment of 2026-11-03); the status text without the server's message and the internationalized-host warning go to kagent-dev/kagent#3500; drops at the re-pin that contains them. Upstream's drivers suspend by snapshot since kagent-dev/kagent 0a57368ac, so the Claude and Codex relays here are rewritten upstream, not ported"
+  refs: [kagent-dev/kagent#3499, kagent-dev/kagent#3500, giantswarm/kagent-upstream#973, kagent-dev/kagent#3501, kagent-dev/kagent#3886]
+  exit: 'The contract and Go ADK merged in kagent-dev/kagent#3500; native support in kagent-dev/kagent#3501 and nested relay and prompt protections in kagent-dev/kagent#3886 must merge. Drop the relay carry at the first re-pin containing all three.'
   recheck: '2026-12-09, then each re-pin'
   owner: QuentinBisson
 depends_on: []
@@ -61,4 +62,6 @@ The GA candidate restores the public contract and Go ADK from kagent-dev/kagent#
 
 The nested URL request and response correlation, child-task cancellation, configured identity, status text without server-authored prose, IDNA warning, and cancellation for native clients without the HITL extension remain fork additions. Nested accept, decline, and cancel retain the child's request ID and never send the URL to the parent's model.
 
-Automatic completion is a separate follow-up tracked upstream by kagent-dev/kagent#3877. This restoration does not implement a control-plane MCP relay or automatic resume: a caller still sends the typed completion response. The follow-up must keep the original eliciting MCP session observable while the runtime is suspended and arbitrate notifications and client answers through one durable task transition. It must not infer an approval decision from a completion notification.
+Automatic completion is a separate follow-up tracked upstream by kagent-dev/kagent#3499. This restoration does not implement a control-plane MCP relay or automatic resume: a caller still sends the typed completion response. The follow-up must keep the original eliciting MCP session observable while the runtime is suspended and arbitrate notifications and client answers through one durable task transition. It must not infer an approval decision from a completion notification.
+
+Nested status messages include the URL request type discriminator. The regression exercises the emitted parent request and its resume for accept, decline, and cancel. A parent without HITL support receives only the configured subagent's name in its error, without a child-reported server identity or URL; HTTP A2A checks verify child cancellation when relay fails.

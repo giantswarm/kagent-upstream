@@ -581,7 +581,7 @@ func BuildHITLStatusMessage(message *a2atype.Message, activated bool) *a2atype.M
 	if remote != nil && remote.URLElicitationRequest != nil && len(tools) == 1 {
 		child := remote.URLElicitationRequest
 		return urlElicitationStatusMessage(message, &apia2a.URLElicitationRequest{
-			ID: tools[0].ID, Server: child.Server, Message: child.Message,
+			Type: apia2a.HITLTypeURLElicitationRequest, ID: tools[0].ID, Server: child.Server, Message: child.Message,
 			URL: child.URL, ElicitationID: child.ElicitationID,
 			Nested: &apia2a.NestedHITLRequest{
 				SubagentName: remote.SubagentName, TaskID: remote.TaskID, ContextID: remote.ContextID,
