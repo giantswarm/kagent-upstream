@@ -1,6 +1,9 @@
 package crconvert
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 const (
@@ -148,6 +152,47 @@ func TestBackupThenApply(t *testing.T) {
 	second, err := Apply(ctx, c, testBackupNamespace, testBackupName)
 	require.NoError(t, err, "a second apply finds the objects it created and writes the same specs")
 	require.Equal(t, applied.Converted, second.Converted)
+}
+
+func TestBackupRebuildsAnInterruptedMultiPartBackup(t *testing.T) {
+	ctx := t.Context()
+	large := strings.Repeat("x", partBytes/2+1)
+	var objects []client.Object
+	for _, name := range []string{"a", "b", "c"} {
+		objects = append(objects, object("RemoteMCPServer", testNamespace, name, map[string]any{"url": "https://mcp.example", "description": large}))
+	}
+	c := testClient(t, objects...)
+	creates := 0
+	interrupted := interceptor.NewClient(c, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*corev1.Secret); ok {
+				creates++
+				if creates == 2 {
+					return errors.New("the Job was stopped")
+				}
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	})
+
+	_, err := Backup(ctx, interrupted, testBackupNamespace, testBackupName)
+	require.ErrorContains(t, err, "the Job was stopped")
+	_, err = Load(ctx, c, testBackupNamespace, testBackupName)
+	require.ErrorContains(t, err, "has 1 parts", "the part saved before the interruption is not a backup")
+
+	again, err := Backup(ctx, c, testBackupNamespace, testBackupName)
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{"RemoteMCPServer": 3}, again.Saved, "the incomplete backup is saved again")
+	loaded, err := Load(ctx, c, testBackupNamespace, testBackupName)
+	require.NoError(t, err)
+	require.Len(t, loaded, 3)
+	for i, obj := range loaded {
+		require.Equal(t, objects[i].GetName(), obj.GetName())
+		require.Equal(t, large, obj.Object[testSpecField].(map[string]any)["description"])
+	}
+	secrets := &corev1.SecretList{}
+	require.NoError(t, c.List(ctx, secrets, client.InNamespace(testBackupNamespace)))
+	require.Len(t, secrets.Items, 3)
 }
 
 func TestApplyReusesResourcesOwnedByTheAgent(t *testing.T) {
