@@ -141,6 +141,7 @@ export type {
   PendingRequest,
   ToolApprovalDecision,
   ToolApprovalRecord,
+  URLElicitationAction,
 } from "./chat/hitl";
 export { HITL_EXTENSION_URI } from "./chat/hitl";
 

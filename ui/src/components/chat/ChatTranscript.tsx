@@ -451,6 +451,7 @@ export function ChatTranscript({
           isBusy={chat.phase === "streaming"}
           onAnswer={(answers) => void chat.answerQuestion(answers)}
           onToolApproval={(decisions) => void chat.answerToolApproval(decisions)}
+          onUrlElicitation={(action) => void chat.answerUrlElicitation(action)}
           onDismiss={() => void chat.dismissQuestion()}
           onAnswered={onAnswered}
         />
