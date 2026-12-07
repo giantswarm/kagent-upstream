@@ -112,7 +112,12 @@ func TestInvocationOwnershipWhenNativeNeverStarts(t *testing.T) {
 				return nil
 			})
 			wrapper := (&Store{}).WrapExecutor(native, test.runtime, nil)
-			wrapper.Execute(ctx, input)(func(_ a2a.Event, err error) bool {
+			var canceledBoundary bool
+			wrapper.Execute(ctx, input)(func(event a2a.Event, err error) bool {
+				if update, ok := event.(*a2a.TaskStatusUpdateEvent); ok && update.Status.State == a2a.TaskStateCanceled {
+					canceledBoundary = true
+					return true
+				}
 				if err != nil {
 					require.ErrorIs(t, err, sdktaskstore.ErrConcurrentModification)
 					return false
@@ -128,6 +133,7 @@ func TestInvocationOwnershipWhenNativeNeverStarts(t *testing.T) {
 				}
 				return !test.stopYield
 			})
+			require.Equal(t, test.canceled, canceledBoundary)
 			if test.runtime == tracing.RuntimeADKGo {
 				require.Empty(t, exporter.GetSpans(), "the wrapper must not finish ADK's transport span")
 				ended, err := invocation.EndTransport(ctx, tracing.Result{})
@@ -445,9 +451,9 @@ func (p *cancelProbe) Cancel(_ context.Context, input *a2asrv.ExecutorContext) i
 }
 
 // A cancel that reaches the runtime before native execution starts stops that
-// start and goes to the native executor, whose cancel yields the one CANCELED
-// boundary for the task saved as SUBMITTED; the execution itself ends silently.
-func TestCancelBeforeNativeStartLeavesTheBoundaryToTheNativeCancel(t *testing.T) {
+// start and goes to the native executor. The execution of the new task and the
+// native cancel both end on a CANCELED boundary for the task saved as SUBMITTED.
+func TestCancelBeforeNativeStartEndsCanceled(t *testing.T) {
 	native := &cancelProbe{}
 	wrapper := (&Store{}).WrapExecutor(native, tracing.RuntimeClaude, nil)
 	input := &a2asrv.ExecutorContext{TaskID: "task", ContextID: "conversation"}
@@ -459,14 +465,18 @@ func TestCancelBeforeNativeStartLeavesTheBoundaryToTheNativeCancel(t *testing.T)
 	for event, err := range wrapper.Execute(ctx, input) {
 		require.NoError(t, err)
 		events = append(events, event)
+		if len(events) > 1 {
+			continue
+		}
 		for cancelEvent, cancelErr := range wrapper.Cancel(cancelCtx, input) {
 			require.NoError(t, cancelErr)
 			cancelEvents = append(cancelEvents, cancelEvent)
 		}
 		recordSave(ctx, &a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateSubmitted}}, 1)
 	}
-	require.Len(t, events, 1)
+	require.Len(t, events, 2)
 	require.Equal(t, a2a.TaskStateSubmitted, events[0].(*a2a.Task).Status.State)
+	require.Equal(t, a2a.TaskStateCanceled, events[1].(*a2a.TaskStatusUpdateEvent).Status.State)
 	require.Len(t, cancelEvents, 1)
 	require.Equal(t, a2a.TaskStateCanceled, cancelEvents[0].(*a2a.TaskStatusUpdateEvent).Status.State)
 	require.Zero(t, native.executes.Load(), "native execution must not start after the cancel")
