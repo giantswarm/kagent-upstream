@@ -7,6 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
@@ -101,7 +104,8 @@ func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.S
 			log.InfoContext(ctx, "runtime boundary superseded by a newer fencing token", "error", err)
 			return
 		}
-		log.ErrorContext(ctx, "runtime boundary outcome unknown", "error", err)
+		log.ErrorContext(ctx, "runtime boundary outcome unknown", "task_id", work.TaskID, "reason", suspendFailedReason, "error", err)
+		countSuspendFailure(ctx)
 		return
 	}
 	// Keep a known snapshot until its reference is stored. Retry database failures
@@ -123,4 +127,21 @@ func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.S
 		case <-time.After(delay):
 		}
 	}
+}
+
+const suspendFailedReason = "SuspendFailed"
+
+// countSuspendFailure counts a quiescence Suspend that failed while its holder
+// still owned the claim. The instrument is looked up per failure so it follows
+// the meter provider installed when the failure happens.
+func countSuspendFailure(ctx context.Context) {
+	failed, err := otel.Meter("github.com/kagent-dev/kagent/go/core/internal/service/session").Int64Counter(
+		"kagent.session.suspend_failed",
+		metric.WithDescription("Suspends of a settled turn's runtime that failed; the boundary is suspended again once its claim's lease runs out."),
+		metric.WithUnit("{suspend}"))
+	if err != nil {
+		logging.FromContext(ctx).ErrorContext(ctx, "create suspend failure counter", "error", err)
+		return
+	}
+	failed.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", suspendFailedReason)))
 }
