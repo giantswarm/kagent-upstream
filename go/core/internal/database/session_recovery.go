@@ -120,6 +120,15 @@ func (c *Client) BeginCrashedSessionRecovery(ctx context.Context, generation *Se
 		if busy {
 			return ErrConflict
 		}
+		// A runtime restored to a snapshot that crashes again before a newer one
+		// is saved would be reverted to it forever: the second crash is the loss.
+		restored, err := queryOne(ctx, tx, `SELECT crash_recovery_snapshot_uri FROM session WHERE id = $1`, pgx.RowTo[*string], row.ID)
+		if err != nil {
+			return err
+		}
+		if restored != nil && *restored == snapshot.URI {
+			return ErrRuntimeRecrashed
+		}
 		row.State = apiv1.RuntimeState_RUNTIME_STATE_FAILED.String()
 		row.runtimeInstanceRow, err = beginRuntimeOperation(ctx, tx, row.runtimeInstanceRow, runtimeKindAgent, apiv1.RuntimeOperation_RUNTIME_OPERATION_REVERT)
 		if err != nil {
@@ -132,7 +141,7 @@ func (c *Client) BeginCrashedSessionRecovery(ctx context.Context, generation *Se
 		if err != nil {
 			return err
 		}
-		if err := execSQL(ctx, tx, `UPDATE session SET data = $2, dispatch_id = NULL, dispatch_expires_at = NULL WHERE id = $1`, row.ID, row.Data); err != nil {
+		if err := execSQL(ctx, tx, `UPDATE session SET data = $2, dispatch_id = NULL, dispatch_expires_at = NULL, crash_recovery_snapshot_uri = $3 WHERE id = $1`, row.ID, row.Data, snapshot.URI); err != nil {
 			return err
 		}
 		if err := settleCrashedSessionTasks(ctx, tx, row, snapshot, "The runtime crashed before this turn completed. Send a new message to continue."); err != nil {
