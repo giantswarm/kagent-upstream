@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
+	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
@@ -69,6 +70,17 @@ type Service struct {
 	shareMaxTTL time.Duration
 	// volumeAdmission admits a session's workspace volume (WithVolumeAdmission).
 	volumeAdmission VolumeAdmission
+	// agents reads a Session's Agent and Harness (WithAgentReader).
+	agents ctrlclient.Reader
+}
+
+// WithAgentReader lets the service read a Session's Agent and its Harness, so a
+// share of a Session whose Harness runs code of the sender's turn is refused.
+// Without one, shares are not checked against the Harness.
+func WithAgentReader(agents ctrlclient.Reader) Option {
+	return func(service *Service) {
+		service.agents = agents
+	}
 }
 
 type Option func(*Service)
@@ -364,6 +376,9 @@ func (s *Service) CreateShare(ctx context.Context, sessionID string, permission 
 	}
 	userID, err := s.authorize(ctx, auth.VerbCreate, sessionID+"/shares")
 	if err != nil {
+		return nil, "", err
+	}
+	if err := s.refuseShareOfSenderCode(ctx, sessionID, userID); err != nil {
 		return nil, "", err
 	}
 	token, tokenHash, err := generateShareToken()

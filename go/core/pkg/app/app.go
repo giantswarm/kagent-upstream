@@ -368,7 +368,7 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 		return fmt.Errorf("register session expiration worker: %w", err)
 	}
 	shareMaxTTL := cfg.GetSessions().GetShareMaxTtl().AsDuration()
-	sessionOptions := []sessionsvc.Option{sessionsvc.WithShareMaxTTL(shareMaxTTL)}
+	sessionOptions := []sessionsvc.Option{sessionsvc.WithShareMaxTTL(shareMaxTTL), sessionsvc.WithAgentReader(manager.GetClient())}
 	if admission := sessionVolumeAdmission(ctx, logger, cfg.GetSessions().GetAdmission()); admission != nil {
 		sessionOptions = append(sessionOptions, sessionsvc.WithVolumeAdmission(admission))
 	}
