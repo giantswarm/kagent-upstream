@@ -504,6 +504,7 @@ func (p *deferredTurn) abandon(cause error) error {
 type discardSink struct{ runtime.ModelCallSink }
 
 func (discardSink) SessionStarted(runtime.SessionStarted) error { return nil }
+func (discardSink) Notice(runtime.Notice) error                 { return nil }
 func (discardSink) TextDelta(runtime.TextDelta) error           { return nil }
 func (discardSink) ToolCall(runtime.ToolCall) error             { return nil }
 func (discardSink) ToolResult(runtime.ToolResult) error         { return nil }
