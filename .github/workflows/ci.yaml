@@ -210,9 +210,18 @@ jobs:
               repository: "${RUNNER_TEMP}/release-charts/"
               version: "${VERSION}"
               valuesFiles: ["${RUNNER_TEMP}/kagent-values.yaml"]
+            # The Substrate of the line's pin (the "Resolve the Substrate pin"
+            # step), not the CLI's upstream default.
             atelet:
+              repository: "${SUBSTRATE_REPO}/"
+              version: "${SUBSTRATE_VERSION}"
               valuesFiles: ["${RUNNER_TEMP}/atelet-values.yaml"]
+            podCertificate:
+              repository: "${SUBSTRATE_REPO}/"
+              version: "${SUBSTRATE_VERSION}"
             substrate:
+              repository: "${SUBSTRATE_REPO}/"
+              version: "${SUBSTRATE_VERSION}"
               valuesFiles:
                 - "${RUNNER_TEMP}/substrate-values.yaml"
                 - "${GITHUB_WORKSPACE}/go/core/test/e2e/manifests/substrate-values.yaml"
