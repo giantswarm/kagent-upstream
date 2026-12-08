@@ -281,8 +281,12 @@ suspended. Losing a worker does not prove that its suspend stopped, so every Sus
 a holder sends carries a Substrate fencing token (the holder's executor id and a
 generation from the `quiescence_fencing_generation` sequence, newer for each
 request): Substrate refuses an older token than the newest it recorded for the
-Actor, so a frozen holder's late Suspend cannot cut a later turn. A claim still
-under its lease blocks new work, but completed results remain readable. The recorded
+Actor, so a frozen holder's late Suspend cannot cut a later turn. A Suspend that
+fails records why on the Session as `last_quiescence_failure` (the task, the
+reason `SuspendFailed`, the error and the time) while its holder still owns the
+claim; the next claim suspends again, and the boundary that records its snapshot
+clears the failure. A claim still under its lease blocks new work, but completed
+results remain readable. The recorded
 actor UID is checked before lifecycle calls; a same-name replacement cannot be
 adopted implicitly.
 

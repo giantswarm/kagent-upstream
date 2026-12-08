@@ -103,6 +103,12 @@ func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.S
 			return
 		}
 		log.ErrorContext(ctx, "runtime boundary outcome unknown", "error", err)
+		recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if err := w.store.RecordSessionQuiescenceFailure(recordCtx, work, "SuspendFailed", err.Error()); err != nil &&
+			!errors.Is(err, database.ErrNotFound) {
+			log.ErrorContext(ctx, "record runtime boundary failure", "error", err)
+		}
+		recordCancel()
 		return
 	}
 	// Keep a known snapshot until its reference is stored. Retry database failures

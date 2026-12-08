@@ -98,7 +98,7 @@ func lineSession(t *testing.T, id string) []byte {
 	b = str(b, 2, "alice")
 	b = msg(b, 15, str(str(nil, 1, "team-a"), 2, "my-agent"))
 	b = str(b, 13, "a conversation")
-	b = msg(b, 16, str(nil, 1, "quiesce failed"))
+	b = msg(b, 16, str(str(nil, 1, "task-1"), 2, "SuspendFailed"))
 	b = msg(b, 17, msg(nil, 1, str(nil, 1, "nfs.csi.k8s.io")))
 	b = msg(b, 10, timestamp(t, 1700000000))
 	return b
@@ -259,9 +259,9 @@ func TestConvertLineDatabase(t *testing.T) {
 			require.Equal(t, uid, decoded.GetAgent().GetUid())
 			require.Equal(t, "a conversation", decoded.GetName())
 			require.Equal(t, int64(1700000000), decoded.GetCreatedAt().GetSeconds())
-			unknown := decoded.ProtoReflect().GetUnknown()
-			require.Equal(t, msg(nil, 16, str(nil, 1, "quiesce failed")), []byte(unknown),
-				"the line's field 16 keeps its bytes")
+			require.Empty(t, decoded.ProtoReflect().GetUnknown())
+			require.Equal(t, "SuspendFailed", decoded.GetLastQuiescenceFailure().GetReason(), "the line's field 16 is the last quiescence failure")
+			require.Equal(t, "task-1", decoded.GetLastQuiescenceFailure().GetTaskId())
 			require.Equal(t, "nfs.csi.k8s.io", decoded.GetVolumeSource().GetVolume().GetCsiDriver(), "the line's field 17 is the session's volume source")
 		}
 		var reason string

@@ -53,8 +53,12 @@ message Session {
   // Output only. A2A conversation ID, equal to this session's ID.
   // Forks receive a new conversation ID and new task IDs.
   string context_id = 14;
-  // Giant Swarm line field (numbers 16 to 21 are the line's, kept from its
-  // 1.x schema): the workspace volume this session works in and how its
+  // Output only, a Giant Swarm line field (numbers 16 to 21 are the line's,
+  // kept from its 1.x schema). Why the latest suspend of the runtime after a
+  // turn failed; the boundary stays claimed and is suspended again. A boundary
+  // that records a snapshot clears it.
+  QuiescenceFailure last_quiescence_failure = 16;
+  // Giant Swarm line field: the workspace volume this session works in and how its
   // actor mounts it, as given on create. Unset for a session created without one.
   SessionVolumeSource volume_source = 17;
   // Output only, a Giant Swarm line field. The repositories (owner/repository)
@@ -66,6 +70,18 @@ message Session {
   // dispatched: the owner of a volume source cleans up the directories of the
   // sessions nobody returned to by it.
   google.protobuf.Timestamp last_turn_time = 20;
+}
+
+// QuiescenceFailure explains a turn whose runtime could not be suspended after
+// it settled. The turn is stored; until a suspend records its snapshot it
+// cannot be checkpointed.
+message QuiescenceFailure {
+  // The turn whose boundary failed.
+  string task_id = 1;
+  // SuspendFailed.
+  string reason = 2;
+  string message = 3;
+  google.protobuf.Timestamp failed_at = 4;
 }
 
 // SessionVolumeSource names an existing read-write-many volume and how the

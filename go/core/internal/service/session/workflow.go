@@ -23,6 +23,7 @@ type workflowStore interface {
 	HasPendingSessionQuiescence(context.Context) (bool, error)
 	FinishSessionQuiescence(context.Context, *database.SessionQuiescence, *database.SessionTaskSnapshot) error
 	NextQuiescenceFencingGeneration(context.Context) (int64, error)
+	RecordSessionQuiescenceFailure(context.Context, *database.SessionQuiescence, string, string) error
 	GetSessionForRuntime(context.Context, string, string) (*apiv1.Session, error)
 	GetSessionCheckpointSnapshot(context.Context, string, string) (*database.SessionTaskSnapshot, string, error)
 	GetRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error)

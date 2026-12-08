@@ -8,6 +8,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 )
@@ -167,10 +168,74 @@ func (c *Client) FinishSessionQuiescence(ctx context.Context, work *SessionQuies
 				return err
 			}
 		}
+		if err := clearQuiescenceFailure(ctx, tx, session); err != nil {
+			return err
+		}
 		return execSQL(ctx, tx, `
 			UPDATE session_task_event SET quiescence_pending = FALSE, quiescence_expires_at = NULL WHERE sequence = $1
 		`, work.Version)
 	})
+}
+
+// RecordSessionQuiescenceFailure stores on the session why its claimed
+// boundary's suspend failed, while the claim is still this holder's. The claim
+// stays held: the boundary is suspended again once its lease runs out.
+func (c *Client) RecordSessionQuiescenceFailure(ctx context.Context, work *SessionQuiescence, reason, message string) error {
+	if work == nil || work.ExecutorID == uuid.Nil {
+		return fmt.Errorf("claimed task boundary is required")
+	}
+	if reason == "" || message == "" {
+		return fmt.Errorf("quiescence failure requires a reason and a message: %w", ErrFailedPrecondition)
+	}
+	return c.withTx(ctx, func(tx pgx.Tx) error {
+		row, err := lockSession(ctx, tx, work.Session.Id)
+		if err != nil {
+			return notFoundOr(err)
+		}
+		if row.State == "RUNTIME_STATE_DELETED" {
+			return ErrNotFound
+		}
+		pending, err := queryOne(ctx, tx, `
+			SELECT quiescence_pending FROM session_task_event
+			WHERE sequence = $1 AND history_id = $2 AND task_id = $3 AND quiescence_executor_id = $4
+		`, pgx.RowTo[bool], work.Version, row.HistoryID, work.TaskID, work.ExecutorID)
+		if err != nil {
+			return notFoundOr(err)
+		}
+		if !pending {
+			return nil
+		}
+		session, err := toSession(row)
+		if err != nil {
+			return err
+		}
+		session.LastQuiescenceFailure = &apiv1.QuiescenceFailure{
+			TaskId: work.TaskID, Reason: reason, Message: message, FailedAt: timestamppb.Now(),
+		}
+		data, err := marshalSession(session)
+		if err != nil {
+			return err
+		}
+		return execSQL(ctx, tx, `UPDATE session SET data = $2 WHERE id = $1`, row.ID, data)
+	})
+}
+
+// clearQuiescenceFailure drops an earlier failure from a locked session once a
+// boundary records its snapshot.
+func clearQuiescenceFailure(ctx context.Context, tx pgx.Tx, row sessionRow) error {
+	session, err := toSession(row)
+	if err != nil {
+		return err
+	}
+	if session.LastQuiescenceFailure == nil {
+		return nil
+	}
+	session.LastQuiescenceFailure = nil
+	data, err := marshalSession(session)
+	if err != nil {
+		return err
+	}
+	return execSQL(ctx, tx, `UPDATE session SET data = $2 WHERE id = $1`, row.ID, data)
 }
 
 // NextQuiescenceFencingGeneration returns the generation of the fencing token
