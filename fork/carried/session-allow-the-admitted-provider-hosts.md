@@ -10,7 +10,7 @@ upstream:
   outcome: open
   refs: [agent-substrate/substrate#2567, kagent-dev/kagent#3441]
   exit: "kagent-dev/kagent#3441 (the Session in the compiler input, then Session-scoped egress destinations) answered; upstream ships Session-scoped egress: re-pin; declined: fork-only; re-check each re-pin"
-depends_on: [agent-substrate/substrate#2567]
+depends_on: []
 verified: 2026-10-29
 ---
 # fix(session): allow the admitted provider hosts on the Session's own Actor

@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: [giantswarm/substrate#182]
   exit: Substrate fencing token upstream (T4 design issue)
-depends_on: [giantswarm/substrate:pause-suspend-resume-take-optional-fencingtoken]
+depends_on: []
 verified: 2026-10-19
 ---
 # fix(session): fence a frozen quiescence holder's late Pause or Suspend

@@ -10,7 +10,7 @@ upstream:
   outcome: open
   refs: [kagent-dev/kagent#3018]
   exit: "kagent-dev/kagent#3018 merged: re-pin; closed: re-evaluated with the forwarder theme; re-check each re-pin"
-depends_on: [egress-the-actor-jwt-on-the-installations-providers, harness-forward-the-callers-credential-on-mcp-calls, kagent-dev/kagent#3018]
+depends_on: [egress-the-actor-jwt-on-the-installations-providers, harness-forward-the-callers-credential-on-mcp-calls]
 verified: 2026-10-20
 ---
 # feat(harness): no caller credential to actor-JWT hosts

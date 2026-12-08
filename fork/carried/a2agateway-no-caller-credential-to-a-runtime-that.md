@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3263]
   exit: "the platform binary's Authenticator.UpstreamAuth replaces the caller's Authorization with the placeholder (kagent-dev/kagent#3263): drops at the re-pin onto acc75416b together with migration 000007, whose record upstream's token_passthrough_targets and its every-target-bound check replace; re-check each re-pin"
-depends_on: [harness-send-the-placeholder-to-actor-jwt-hosts, egress-actor-jwt-hosts-only-during-a-turn, kagent-dev/kagent#3263]
+depends_on: [harness-send-the-placeholder-to-actor-jwt-hosts, egress-actor-jwt-hosts-only-during-a-turn]
 verified: 2026-10-22
 ---
 # feat(a2agateway): no caller credential to a runtime that needs none

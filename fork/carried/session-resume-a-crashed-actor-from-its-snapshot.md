@@ -3,15 +3,15 @@ id: session-resume-a-crashed-actor-from-its-snapshot
 fork: kagent
 theme: session-lifecycle
 category: bugfix
-status: dropped
+status: carried
 commits:
   - 'fix(session): resume a crashed Actor from its snapshot'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3255]
   exit: 'read against #3255, then the design issue per family'
-depends_on: [giantswarm/substrate#322, session-resume-again-while-substrate-has-no-free-worker]
-verified: 2026-11-26
+depends_on: [session-resume-again-while-substrate-has-no-free-worker]
+verified: 2026-12-08
 ---
 # fix(session): resume a crashed Actor from its snapshot
 
@@ -30,3 +30,4 @@ to file with the lost-runtime family: upstream has no `RuntimeLost` or `AwaitRun
 2026-10-20: [kagent-dev/kagent#3255](https://github.com/kagent-dev/kagent/pull/3255) (adalundhe, opened 2026-10-16) recovers accepted turns whose Actor crashed and adds `SessionService.RevertSession` on the same session workflow paths; this change is read against it before the family's design issue, the outcome stays to-file.
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: partial: kagent-dev/kagent#3395 RevertSession (client-initiated, AccessUpdate) in target; automatic resume on send = kagent-dev/kagent#3399 NOT in target. The next landed re-pin removes this file
+- 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: kagent-dev/kagent#3399 (picked) recovers on send with config.sessions.automaticRecovery: true; the fork's re-crash bound remains; to re-seat on v1.0.1

@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: []
   exit: with the usage rows
-depends_on: [api-withdraw-the-harness-turn-limits]
+depends_on: []
 verified: 2026-10-19
 ---
 # test(harness): guard the turn usage on the final task status

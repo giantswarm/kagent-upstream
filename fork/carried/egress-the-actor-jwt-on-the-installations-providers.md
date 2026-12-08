@@ -13,7 +13,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3263, kagent-dev/kagent#3093, kagent-dev/kagent#3339]
   exit: "the platform's egress policy compiler on kagent-dev/kagent#3263's EgressPolicyCompilers carries the installation's actor-JWT entries and is proven in the lab: drops at that re-pin together with bind_actor and the grant-less commits; re-check each re-pin"
-depends_on: [kagent-dev/kagent#3263]
+depends_on: []
 verified: 2026-10-24
 ---
 # feat(egress): the actor JWT on the installation's providers that verify it

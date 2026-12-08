@@ -10,7 +10,7 @@ upstream:
   outcome: open
   refs: [agent-substrate/substrate#2567, agent-substrate/substrate#2541, kagent-dev/kagent#3441]
   exit: "adopt Session-aware egress compilation from kagent-dev/kagent#3441 and the required path-scoping primitive after equivalent grant isolation and lifecycle checks pass; re-check each re-pin"
-depends_on: [session-allow-the-admitted-provider-hosts, giantswarm/substrate:egress-scopes-credential-header-to-request-path-prefix]
+depends_on: [session-allow-the-admitted-provider-hosts]
 verified: 2026-11-20
 ---
 # feat(egress): a Session's actor JWT on its Bearer providers' hosts

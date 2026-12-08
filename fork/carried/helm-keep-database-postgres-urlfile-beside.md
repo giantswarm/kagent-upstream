@@ -3,7 +3,7 @@ id: helm-keep-database-postgres-urlfile-beside
 fork: kagent
 theme: compat-migrations
 category: compat
-status: dropped
+status: carried
 commits:
   - 'fix(helm): keep database.postgres.urlFile beside connectionStringSecretRef'
 upstream:
@@ -22,7 +22,7 @@ upstream:
   couplings: [compat-migrations]
   open_question: ''
 depends_on: []
-verified: 2026-11-26
+verified: 2026-12-08
 ---
 # fix(helm): keep database.postgres.urlFile beside connectionStringSecretRef
 
@@ -43,3 +43,4 @@ fork-only: upstream removed `urlFile` on purpose for the Secret reference; a com
 2026-10-22: amended in the fork-reduction review of the compat-migrations theme: the conversion re-pin is the first past Substrate GA (fallback 2026-11-24), with one conversion written then against the frozen format; whether it runs as a one-shot agent-platform Job or as fork code for that one re-pin is decided then.
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: kagent-dev/kagent#3160 b42a6c53a: config.database.owner/readWrite (helm/kagent/values.yaml:170-172). The next landed re-pin removes this file
+- 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: config.database.owner/readWrite (kagent-dev/kagent#3160) covers the logins; the role "none" mode remains, its values migrate to the login's own role; to re-seat on v1.0.1

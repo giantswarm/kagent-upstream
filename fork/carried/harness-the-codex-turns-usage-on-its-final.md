@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#2461, kagent-dev/kagent#3307]
   exit: 're-check against #2461 and #3307'
-depends_on: [api-withdraw-the-harness-turn-limits]
+depends_on: []
 verified: 2026-10-21
 ---
 # feat(harness): the codex turn's usage on its final task status

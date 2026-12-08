@@ -13,7 +13,7 @@ upstream:
   outcome: open
   refs: [agent-substrate/substrate#2117, agent-substrate/substrate#2159, kagent-dev/kagent#2604, kagent-dev/kagent#3099]
   exit: "with api-a-per-source-credential-for-private-git: the follow-up kagent-dev/kagent#3099's review note names, filed after it merges; re-check each re-pin"
-depends_on: [agent-substrate/substrate#2117, agent-substrate/substrate#2159, api-a-per-source-credential-for-private-git]
+depends_on: [api-a-per-source-credential-for-private-git]
 verified: 2026-10-26
 ---
 # feat(egress): keep artifact credentials off a Session's egress policy

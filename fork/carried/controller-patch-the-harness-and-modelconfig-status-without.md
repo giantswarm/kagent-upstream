@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3258]
   exit: 'file on its own for all three status writers, after #3340'
-depends_on: [controller-write-the-harness-ready-condition]
+depends_on: []
 verified: 2026-10-24
 ---
 # fix(controller): patch the Harness and ModelConfig status without a resourceVersion

@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [agent-substrate/substrate#1637, agent-substrate/substrate#1988, agent-substrate/substrate#2567, agent-substrate/substrate#2828, agent-substrate/substrate#3053]
   exit: 'after as#3053 (on as#2828 and as#2567) and as#1988 merge upstream'
-depends_on: [giantswarm/substrate#234]
+depends_on: []
 verified: 2026-10-21
 ---
 # feat(session): the Session's actor with its workspace directory

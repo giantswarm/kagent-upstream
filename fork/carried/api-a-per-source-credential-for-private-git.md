@@ -11,7 +11,7 @@ upstream:
   outcome: open
   refs: [kagent-dev/kagent#3099, kagent-dev/kagent#3258, kagent-dev/kagent#2604, agent-substrate/substrate#2159]
   exit: "kagent-dev/kagent#3099 merged: the re-pin adopts authorizationFrom (the Secret convention migrates); if kagent-dev/kagent#3258 defers git sources first: private skills move to digest-pinned OCI images (kagent-dev/kagent#3203) and the file drops; re-check each re-pin"
-depends_on: [kagent-dev/kagent#3099, kagent-dev/kagent#3258]
+depends_on: []
 verified: 2026-10-26
 ---
 # feat(api): a per-source credential for private git skill and plugin sources

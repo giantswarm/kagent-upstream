@@ -13,7 +13,7 @@ upstream:
   outcome: open
   refs: [agent-substrate/substrate#2567, kagent-dev/kagent#3263, kagent-dev/kagent#3441]
   exit: "with session-allow-the-admitted-provider-hosts (kagent-dev/kagent#3441); the harness placeholder commit stays with the workspace turn (theme T2); re-check each re-pin"
-depends_on: [session-allow-the-admitted-provider-hosts, agent-substrate/substrate#2567]
+depends_on: [session-allow-the-admitted-provider-hosts]
 verified: 2026-11-20
 ---
 # feat(egress): a Session's provider credentials by credential URI

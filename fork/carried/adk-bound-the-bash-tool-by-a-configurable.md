@@ -12,7 +12,7 @@ upstream:
   outcome: open
   refs: [giantswarm/kagent-upstream#405, kagent-dev/kagent#2357, kagent-dev/kagent#3006, kagent-dev/kagent#3131, giantswarm/kagent-upstream#400]
   exit: '#3131 merges; env var to be moved into config schema (#3153)'
-depends_on: [adk-enforce-the-bash-tool-timeout-when]
+depends_on: []
 verified: 2026-10-26
 ---
 # fix(adk): bound the bash tool by a configurable timeout and the turn

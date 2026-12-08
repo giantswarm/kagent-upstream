@@ -3,15 +3,15 @@ id: codex-carry-the-turns-error-message
 fork: kagent
 theme: credential-injection
 category: bugfix
-status: dropped
+status: carried
 commits:
   - 'fix(codex): carry the turn''s error message, and classify the credential refusal as connection_required'
 upstream:
   outcome: open
   refs: [agentgateway/agentgateway#2162, kagent-dev/kagent#3377, agentgateway/agentgateway#4131]
   exit: "the message half merged in kagent-dev/kagent#3377 (bc2a745c) and drops at the re-pin onto a commit containing it; the connection_required half waits for agentgateway/agentgateway#4131, a machine-readable egress refusal reason, after which the classification and klaus-gateway match on that reason and the half drops; re-check each re-pin"
-depends_on: [codex-a-persons-chatgpt-login-as, agentgateway/agentgateway#2162]
-verified: 2026-11-26
+depends_on: [codex-a-persons-chatgpt-login-as]
+verified: 2026-12-08
 ---
 # fix(codex): carry the turn's error message, and classify the credential refusal as connection_required
 
@@ -34,3 +34,4 @@ new with this change.
 2026-10-27: kagent-dev/kagent#3377 merged (`bc2a745c`) after a maintainer re-ran the microvm e2e lane, whose first run failed on a Claude egress test the change does not touch; the message half drops at the first re-pin onto a commit containing `bc2a745c`. The classification half stays until agentgateway/agentgateway#4131 (opened 2026-10-24) lands.
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: kagent-dev/kagent#3377 bc2a745ca: go/harness/codex/internal/driver/events.go:138 turnFailure. The next landed re-pin removes this file
+- 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: upstream carries the message (kagent-dev/kagent#3377); the connection_required classification remains; to re-seat on v1.0.1

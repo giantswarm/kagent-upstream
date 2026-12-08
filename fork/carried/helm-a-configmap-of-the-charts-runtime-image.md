@@ -11,7 +11,7 @@ upstream:
   outcome: to-file
   refs: []
   exit: after Substrate pinned images
-depends_on: [giantswarm/substrate:atelet-reads-pinned-images-from-file-re]
+depends_on: []
 verified: 2026-10-19
 ---
 # feat(helm): a ConfigMap of the chart's runtime image references for the Substrate image cache

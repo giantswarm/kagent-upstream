@@ -11,7 +11,7 @@ upstream:
   outcome: fork-only
   refs: [agent-substrate/substrate#2477]
   exit: as#2477 merged and upstream's e2e lane boots within its own two-minute wait
-depends_on: [giantswarm/substrate:actortemplate-reconciler-retries-golden-take-rolling-worker]
+depends_on: []
 verified: 2026-10-27
 ---
 # chore(e2e): wait for an Agent through the golden boot's first retries

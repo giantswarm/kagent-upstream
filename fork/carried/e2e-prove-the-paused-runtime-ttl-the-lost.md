@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3018]
   exit: with T1 upstream
-depends_on: [api-withdraw-the-harness-turn-limits, session-end-a-turn-whose-runtime-is-lost, session-suspend-a-runtime-paused-for-input-once]
+depends_on: [session-end-a-turn-whose-runtime-is-lost]
 verified: 2026-10-19
 ---
 # test(e2e): prove the paused-runtime TTL, the lost runtime, the Claude turn limit and the caller credential

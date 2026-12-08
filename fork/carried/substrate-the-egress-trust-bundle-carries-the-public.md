@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [giantswarm/kagent-upstream#756]
   exit: upstream takes the tls:// kind with this trust file and a re-pin brings it; the line then drops this commit
-depends_on: [api-tls-egresspolicy-destinations-as-tls-passthrough, api-tls-agent-spec-egress-destinations-as-tls-passthrough]
+depends_on: [api-tls-egresspolicy-destinations-as-tls-passthrough]
 verified: 2026-10-20
 ---
 # fix(substrate): the egress trust bundle carries the public roots

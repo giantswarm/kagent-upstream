@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3018]
   exit: 'after #3018'
-depends_on: [api-withdraw-the-harness-turn-limits, harness-forward-the-callers-credential-on-mcp-calls]
+depends_on: [harness-forward-the-callers-credential-on-mcp-calls]
 verified: 2026-10-19
 ---
 # feat(harness): bound a Claude turn by a time limit and the bearer's exp

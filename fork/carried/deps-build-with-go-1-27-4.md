@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: []
   exit: 'Drop when the upstream Go directive requires 1.27.4 or newer; re-check at each re-pin.'
-depends_on: [deps-build-with-go-1-27-2]
+depends_on: []
 verified: 2026-11-11
 ---
 # Build with Go 1.27.4

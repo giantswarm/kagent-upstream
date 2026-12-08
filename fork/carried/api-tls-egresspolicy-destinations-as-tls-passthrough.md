@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3177, giantswarm/kagent-upstream#709]
   exit: upstream takes the tls:// kind and a re-pin brings it; the line then drops this port
-depends_on: [api-add-reusable-egress-policies-for-agents]
+depends_on: []
 verified: 2026-10-20
 ---
 # feat(api): tls:// EgressPolicy destinations as TLS passthrough

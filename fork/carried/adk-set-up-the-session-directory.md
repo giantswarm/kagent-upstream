@@ -10,7 +10,7 @@ upstream:
   outcome: open
   refs: [kagent-dev/kagent#3131, kagent-dev/kagent#3157, kagent-dev/kagent#3158]
   exit: '#3158 rebased and merged'
-depends_on: [adk-register-the-execution-tools-without-skills, harness-claude-in-its-session-directory-changed]
+depends_on: [harness-claude-in-its-session-directory-changed]
 verified: 2026-10-27
 ---
 # feat(adk): set up the session directory, fetch changed repos

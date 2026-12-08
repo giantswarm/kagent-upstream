@@ -10,7 +10,7 @@ upstream:
   outcome: open
   refs: [kagent-dev/kagent#3263, kagent-dev/kagent#3440]
   exit: "kagent-dev/kagent#3440 answered and upstream ships a per-turn phase for egress policy compilers (kagent-dev/kagent#3263's EgressPolicyCompilers run when a turn opens and when it ends): remove after the platform compiler passes equivalent fenced opening and closing checks on the deployed runtime; re-check each re-pin"
-depends_on: [egress-the-actor-jwt-on-the-installations-providers, kagent-dev/kagent#3263]
+depends_on: [egress-the-actor-jwt-on-the-installations-providers]
 verified: 2026-11-20
 ---
 # feat(egress): actor-JWT hosts only during a turn

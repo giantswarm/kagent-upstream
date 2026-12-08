@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [agent-substrate/substrate#1637, kagent-dev/kagent#3153, kagent-dev/kagent#3155, kagent-dev/kagent#3156, kagent-dev/kagent#3339]
   exit: 'after agent-substrate/substrate#2567 lands, reshaped onto its shared volumes'
-depends_on: [giantswarm/substrate:existing-volume-mounted-per-actor-at-sub, giantswarm/substrate:read-write-mounts-missing-sub-path-directory]
+depends_on: []
 verified: 2026-10-24
 ---
 # feat(api): workspace volume reference and admission token on CreateSession

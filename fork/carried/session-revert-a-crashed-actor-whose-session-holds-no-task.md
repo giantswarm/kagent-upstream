@@ -3,7 +3,7 @@ id: session-revert-a-crashed-actor-whose-session-holds-no-task
 fork: kagent
 theme: session-lifecycle
 category: bugfix
-status: dropped
+status: carried
 commits:
   - 'fix(session): revert a crashed Actor whose session holds no task and resume it again'
 upstream:
@@ -11,7 +11,7 @@ upstream:
   refs: [kagent-dev/kagent#3255]
   exit: 'read against #3255, then the design issue per family'
 depends_on: []
-verified: 2026-11-26
+verified: 2026-12-08
 ---
 # fix(session): revert a crashed Actor whose session holds no task and resume it again
 
@@ -30,3 +30,4 @@ to file with the lost-runtime family: upstream has no `RuntimeLost` or `AwaitRun
 2026-10-20: [kagent-dev/kagent#3255](https://github.com/kagent-dev/kagent/pull/3255) (adalundhe, opened 2026-10-16) recovers accepted turns whose Actor crashed and adds `SessionService.RevertSession` on the same session workflow paths; this change is read against it before the family's design issue, the outcome stays to-file.
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: partial: kagent-dev/kagent#3395 as above. The next landed re-pin removes this file
+- 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: as the resume row; the re-crash bound remains; to re-seat on v1.0.1

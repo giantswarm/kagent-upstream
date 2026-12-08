@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3157, giantswarm/kagent-upstream#767]
   exit: 'folds into the session-directory change with #3157'
-depends_on: [harness-claude-in-its-session-directory-changed, harness-agent-git-trusts-the-mirrors, harness-glab-acts-as-the-person-through-the]
+depends_on: [harness-claude-in-its-session-directory-changed, harness-agent-git-trusts-the-mirrors]
 verified: 2026-10-20
 ---
 # fix(harness): codex works in its session directory with the placeholder credentials

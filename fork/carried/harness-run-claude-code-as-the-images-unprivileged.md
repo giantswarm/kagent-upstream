@@ -20,7 +20,7 @@ upstream:
   outcome: to-file
   refs: [agent-substrate/substrate#1918]
   exit: after as#1918; upstream image starts Claude as its own user
-depends_on: [agent-substrate/substrate#1918, kagent-dev/kagent#1906]
+depends_on: []
 verified: 2026-10-19
 ---
 # feat(harness): run Claude Code as the image's unprivileged user when the harness runs as root

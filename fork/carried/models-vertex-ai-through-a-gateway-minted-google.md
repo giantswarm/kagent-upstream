@@ -11,7 +11,7 @@ upstream:
   outcome: open
   refs: [kagent-dev/kagent#2888, kagent-dev/kagent#3258, kagent-dev/kagent#3259, kagent-dev/substrate#47, kagent-dev/kagent#3359, agent-substrate/substrate#3349, agent-substrate/substrate#2911]
   exit: '#3259 merges (modelCredentialAuthorities); plugin class off *.k8s.io'
-depends_on: [kagent-dev/substrate#90]
+depends_on: []
 verified: 2026-11-02
 ---
 # feat(models): Vertex AI through a gateway-minted Google access token
