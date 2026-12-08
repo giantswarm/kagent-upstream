@@ -203,13 +203,14 @@ func (a *lifecycleTestActors) GetActor(_ context.Context, atespace, name string)
 	return proto.CloneOf(actor), nil
 }
 
-func (a *lifecycleTestActors) CreateActor(_ context.Context, atespace, name, templateNamespace, templateName string) (*ateapipb.Actor, error) {
+func (a *lifecycleTestActors) CreateActor(_ context.Context, atespace, name, templateNamespace, templateName string, existing []*ateapipb.ExistingVolume) (*ateapipb.Actor, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	actor := &ateapipb.Actor{
-		Metadata:      &ateapipb.ResourceMetadata{Atespace: atespace, Name: name, Uid: "actor-uid"},
-		ActorTemplate: &ateapipb.ObjectRef{Atespace: templateNamespace, Name: templateName},
-		Status:        &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED},
+		Metadata:        &ateapipb.ResourceMetadata{Atespace: atespace, Name: name, Uid: "actor-uid"},
+		ActorTemplate:   &ateapipb.ObjectRef{Atespace: templateNamespace, Name: templateName},
+		Status:          &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED},
+		ExistingVolumes: existing,
 	}
 	a.actors[actorKey(atespace, name)] = actor
 	return proto.CloneOf(actor), nil
@@ -500,4 +501,33 @@ func TestServiceLifecycleRetriesUseCurrentStateAndRespectDeletion(t *testing.T) 
 	_, err = service.Delete(ctx, session.Id, false)
 	require.True(t, serviceerrors.IsCode(err, serviceerrors.CodeNotFound))
 	require.Equal(t, mutations, actors.mutations.Load(), "a tombstoned request must not create or touch compute")
+}
+
+func TestCreateSuppliesTheSessionsWorkspaceDirectories(t *testing.T) {
+	store, _ := lifecycleFixture(t)
+	source := &apiv1.SessionVolumeSource{
+		Volume: &apiv1.SessionVolume{CsiDriver: "nfs.csi.k8s.io", VolumeHandle: "nfs-server/exports/workspaces"},
+		Mounts: []*apiv1.SessionVolumeMount{
+			{SubPath: "sessions/${SESSION_ID}", MountPath: substrate.WorkspaceMountPath},
+			{SubPath: "mirrors", MountPath: substrate.MirrorsMountPath, ReadOnly: true},
+		},
+	}
+	session, _, err := store.Client.CreateSession(t.Context(), &apiv1.Session{Id: uuid.NewString(), Creator: "alice",
+		Agent: &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: "team-a", Name: "assistant"}}, VolumeSource: source}, uuid.NewString())
+	require.NoError(t, err)
+	actors := &lifecycleTestActors{actors: map[string]*ateapipb.Actor{}}
+	_, err = NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Hour).Create(t.Context(), session)
+	require.NoError(t, err)
+
+	actor := actors.actors[actorKey("team-a", substrate.ActorName(session.Id))]
+	require.NotNil(t, actor)
+	supplied := map[string]*ateapipb.ExistingVolume{}
+	for _, volume := range actor.GetExistingVolumes() {
+		supplied[volume.GetName()] = volume
+	}
+	require.Len(t, supplied, 2)
+	require.Equal(t, "sessions/"+session.Id, supplied["workspace"].GetSubPath(), "the placeholder stands for the Session's id")
+	require.Equal(t, ateapipb.VolumeAccessMode_VOLUME_ACCESS_MODE_READ_WRITE_MANY, supplied["workspace"].GetAccessMode())
+	require.Equal(t, "mirrors", supplied["workspace-mirrors"].GetSubPath())
+	require.Equal(t, ateapipb.VolumeAccessMode_VOLUME_ACCESS_MODE_READ_ONLY_MANY, supplied["workspace-mirrors"].GetAccessMode())
 }

@@ -57,6 +57,10 @@ message Session {
   // 1.x schema): the workspace volume this session works in and how its
   // actor mounts it, as given on create. Unset for a session created without one.
   SessionVolumeSource volume_source = 17;
+  // Output only, a Giant Swarm line field. When the session's latest turn was
+  // dispatched: the owner of a volume source cleans up the directories of the
+  // sessions nobody returned to by it.
+  google.protobuf.Timestamp last_turn_time = 20;
 }
 
 // SessionVolumeSource names an existing read-write-many volume and how the

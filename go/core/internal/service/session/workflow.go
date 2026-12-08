@@ -12,6 +12,7 @@ import (
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/substrate"
+	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
 type workflowStore interface {
@@ -44,12 +45,17 @@ type ActorWorkflow struct {
 	actors           actorClient
 	recoveryInterval time.Duration
 	quiescenceWake   chan struct{}
+	directories      DirectoryReleaser
 }
 
 // quiescenceWake is a shared, single-slot hint channel. Callers must not close it;
 // the workflow stops through context cancellation.
-func NewActorWorkflow(store workflowStore, actors actorClient, quiescenceWake chan struct{}, recoveryInterval time.Duration) *ActorWorkflow {
-	return &ActorWorkflow{store: store, actors: actors, recoveryInterval: recoveryInterval, quiescenceWake: quiescenceWake}
+func NewActorWorkflow(store workflowStore, actors actorClient, quiescenceWake chan struct{}, recoveryInterval time.Duration, options ...WorkflowOption) *ActorWorkflow {
+	w := &ActorWorkflow{store: store, actors: actors, recoveryInterval: recoveryInterval, quiescenceWake: quiescenceWake}
+	for _, option := range options {
+		option(w)
+	}
+	return w
 }
 
 // Quiesce durably suspends the runtime without changing the Session's
@@ -158,6 +164,13 @@ func (w *ActorWorkflow) execute(ctx context.Context, operation *database.Session
 	var creation *substrate.ActorCreation
 	if kind == apiv1.RuntimeOperation_RUNTIME_OPERATION_CREATE {
 		creation = &substrate.ActorCreation{}
+		creation.ExistingVolumes, err = substrate.SessionExistingVolumes(session.Id, session.GetVolumeSource())
+		if err != nil {
+			return w.failPreparation(ctx, operation, fmt.Errorf("session volume source: %w", err))
+		}
+		if snapshot != nil && len(creation.ExistingVolumes) != 0 {
+			return w.failPreparation(ctx, operation, fmt.Errorf("a fork cannot start on a volume source: Substrate creates no Actor with existing volumes from a tag"))
+		}
 		if snapshot != nil {
 			creation.Snapshot = &substrate.ActorSnapshot{Tag: &ateapipb.ObjectRef{Atespace: snapshot.Atespace, Name: tagName}, URI: snapshot.URI, Fidelity: ateapipb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES}
 		}
@@ -216,7 +229,16 @@ func (w *ActorWorkflow) execute(ctx context.Context, operation *database.Session
 	// A disconnected client must not discard an already known runtime outcome.
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	return w.store.FinishSessionOperation(finishCtx, sessionID, operation.ID, executorID, authority, transition.ActorUID(), "")
+	finished, err := w.store.FinishSessionOperation(finishCtx, sessionID, operation.ID, executorID, authority, transition.ActorUID(), "")
+	if err == nil && kind == apiv1.RuntimeOperation_RUNTIME_OPERATION_DELETE && w.directories != nil && operation.Instance.GetVolumeSource() != nil {
+		// Substrate never deletes the volume or the session's directory on it;
+		// the volume's owner does, once told. A lost Event leaves the directory
+		// to the owner's sweep by Session.last_turn_time.
+		if releaseErr := w.directories.ReleaseSessionDirectory(finishCtx, operation.Instance); releaseErr != nil {
+			logging.FromContext(ctx).ErrorContext(ctx, "release a deleted session's directory", "session_id", sessionID, "error", releaseErr)
+		}
+	}
+	return finished, err
 }
 
 // failPreparation releases only unissued work. If another caller won, observe

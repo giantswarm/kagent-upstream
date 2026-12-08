@@ -134,6 +134,22 @@ admission, a create that names a source or carries a token is refused
 `FailedPrecondition` ("this installation admits no Session volume"). A create
 without either is handled as before.
 
+Substrate fixes an existing volume's mount paths in the ActorTemplate, which
+every Session of a revision shares, so every revision's template declares two
+existing volumes: the Session's own directory read-write at `/workspace` and
+the shared directory read-only at `/mirrors`. A source must fit that layout.
+The Session's Actor supplies its source's directories for them at create
+(`Actor.existing_volumes`, `${SESSION_ID}` expanded); an Actor without a source
+supplies none and gets neither mount. Substrate boots such an Actor from its
+image instead of the golden snapshot, never creates or deletes the volume, and
+creates no Actor with existing volumes from a tag, so a fork cannot start on a
+volume source. Every dispatch carries the turn's working directory in
+`x-kagent-working-directory`: `/workspace` with a source, `/data/workspace`
+without. `Session.last_turn_time` moves with every turn's dispatch. Deleting a
+Session with a source deletes only its Actor and records a
+`SessionDirectoryReleased` Event on its Agent naming the volume and the
+directory, for the volume's owner to delete.
+
 ## Idle expiration
 
 Sessions expire after seven days without task activity by default, using the same

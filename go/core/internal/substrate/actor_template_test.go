@@ -18,7 +18,7 @@ import (
 )
 
 func TestActorTemplateSkillVolumeLimit(t *testing.T) {
-	for _, count := range []int{0, 29, 30} {
+	for _, count := range []int{0, 27, 28} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			spec := &translator.Revision{ControlPlaneURL: testControlPlaneURL, CPU: "1", Memory: "1Gi", Namespace: "test", AgentName: "skills", ConfigJSON: []byte(`{}`), AgentCard: &a2apb.AgentCard{
 				Name: "skills", Version: "v1", Capabilities: &a2apb.AgentCapabilities{},
@@ -33,15 +33,15 @@ func TestActorTemplateSkillVolumeLimit(t *testing.T) {
 			bundle, err := spec.BootstrapBundle(id)
 			require.NoError(t, err)
 			actor, err := ActorTemplateForRevision(spec, id, bundle)
-			if count > 29 {
+			if count > 27 {
 				require.ErrorContains(t, err, "33 volumes and 33 container mounts")
 				require.ErrorContains(t, err, "at most 32 volumes and 32 mounts per container")
 				require.Nil(t, actor)
 				return
 			}
 			require.NoError(t, err)
-			require.Len(t, actor.Volumes, count+3)
-			require.Len(t, actor.Containers[0].VolumeMounts, count+3)
+			require.Len(t, actor.Volumes, count+5)
+			require.Len(t, actor.Containers[0].VolumeMounts, count+5)
 		})
 	}
 }

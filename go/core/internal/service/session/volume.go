@@ -12,6 +12,7 @@ import (
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
+	"github.com/kagent-dev/kagent/go/core/internal/substrate"
 )
 
 // VolumeAdmission decides whether a caller may create a session on the volume
@@ -119,6 +120,11 @@ func validateVolumeSource(source *apiv1.SessionVolumeSource) error {
 	}
 	if readWrite > 1 {
 		return serviceerrors.NewInvalidArgument("volume_source.mounts may have one read-write mount, the session's own directory", nil)
+	}
+	// The actor mounts the volume where every revision's ActorTemplate
+	// declares it, so a source must fit that layout.
+	if err := substrate.ValidateWorkspaceLayout(source); err != nil {
+		return serviceerrors.NewInvalidArgument("volume_source: "+err.Error(), nil)
 	}
 	return nil
 }

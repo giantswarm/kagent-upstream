@@ -182,14 +182,8 @@ func TestServiceCreateRejectsAnInvalidVolumeSource(t *testing.T) {
 		name   string
 		mutate func(*apiv1.SessionVolumeSource)
 	}{
-		{name: "the mirrors alone, read-only", mutate: func(s *apiv1.SessionVolumeSource) { s.Mounts = s.Mounts[1:] }},
 		{name: "a hidden directory", mutate: func(s *apiv1.SessionVolumeSource) { s.Mounts[1].SubPath = ".mirrors" }},
 		{name: "the session's id alone as the directory", mutate: func(s *apiv1.SessionVolumeSource) { s.Mounts[0].SubPath = "${SESSION_ID}" }},
-		{name: "eight mounts", mutate: func(s *apiv1.SessionVolumeSource) {
-			for i := range 6 {
-				s.Mounts = append(s.Mounts, &apiv1.SessionVolumeMount{SubPath: "mirrors", MountPath: "/m" + strings.Repeat("x", i+1), ReadOnly: true})
-			}
-		}},
 	} {
 		t.Run("accepts "+test.name, func(t *testing.T) {
 			admission := &recordingAdmission{}
@@ -201,6 +195,36 @@ func TestServiceCreateRejectsAnInvalidVolumeSource(t *testing.T) {
 			session, err := service.CreateSession(serviceTestContext("alice"), request)
 			require.NoError(t, err)
 			require.True(t, proto.Equal(request.VolumeSource, session.GetVolumeSource()))
+		})
+	}
+}
+
+// TestServiceCreateRefusesASourceOutsideTheWorkspaceLayout proves that a
+// source the ActorTemplate cannot mount is refused at create: every revision's
+// template declares the Session's own directory read-write at /workspace and
+// a shared directory read-only at /mirrors, nothing else.
+func TestServiceCreateRefusesASourceOutsideTheWorkspaceLayout(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		mutate func(*apiv1.SessionVolumeSource)
+	}{
+		{name: "the mirrors alone", mutate: func(s *apiv1.SessionVolumeSource) { s.Mounts = s.Mounts[1:] }},
+		{name: "another mount path", mutate: func(s *apiv1.SessionVolumeSource) {
+			s.Mounts = append(s.Mounts, &apiv1.SessionVolumeMount{SubPath: "cache", MountPath: "/cache", ReadOnly: true})
+		}},
+		{name: "a handle longer than Substrate takes", mutate: func(s *apiv1.SessionVolumeSource) {
+			s.Volume.VolumeHandle = strings.Repeat("h", 257)
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			admission := &recordingAdmission{}
+			service := NewService(&serviceTestStore{}, serviceTestAuthorizer{}, serviceTestWorkflow{}, WithVolumeAdmission(admission))
+			request := testCreateRequest()
+			request.VolumeSource = testVolumeSource()
+			test.mutate(request.VolumeSource)
+			_, err := service.CreateSession(serviceTestContext("alice"), request)
+			require.True(t, serviceerrors.IsCode(err, serviceerrors.CodeInvalidArgument), "CreateSession() error = %v", err)
+			require.False(t, admission.asked, "a source the template cannot mount never reaches the admission")
 		})
 	}
 }

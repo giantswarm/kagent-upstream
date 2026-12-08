@@ -33,7 +33,7 @@ func (a *transitionActors) GetActor(context.Context, string, string) (*ateapipb.
 	return proto.CloneOf(a.actor), nil
 }
 
-func (a *transitionActors) CreateActor(_ context.Context, space, name, templateSpace, templateName string) (*ateapipb.Actor, error) {
+func (a *transitionActors) CreateActor(_ context.Context, space, name, templateSpace, templateName string, _ []*ateapipb.ExistingVolume) (*ateapipb.Actor, error) {
 	a.calls = append(a.calls, "create")
 	a.actor = &ateapipb.Actor{
 		Metadata:      &ateapipb.ResourceMetadata{Atespace: space, Name: name, Uid: "actor-uid"},
@@ -167,7 +167,7 @@ func TestActorTransitionAdmission(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			actors := &transitionActors{}
-			_, err := actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision")
+			_, err := actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision", nil)
 			require.NoError(t, err)
 			actors.calls = nil
 			if test.mutate != nil {
@@ -186,7 +186,7 @@ func TestActorTransitionChecksEgressPolicyBeforeStartup(t *testing.T) {
 	actors := &transitionActors{checkErr: errors.New("target not bound")}
 	_, err := PrepareActorTransition(t.Context(), actors, binding, apiv1.RuntimeOperation_RUNTIME_OPERATION_CREATE, &ActorCreation{})
 	require.ErrorContains(t, err, "target not bound")
-	_, err = actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision")
+	_, err = actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision", nil)
 	require.NoError(t, err)
 	_, err = PrepareActorTransition(t.Context(), actors, binding, apiv1.RuntimeOperation_RUNTIME_OPERATION_RESUME, nil)
 	require.ErrorContains(t, err, "target not bound")
@@ -215,7 +215,7 @@ func TestActorDeletionDoesNotSuspend(t *testing.T) {
 	} {
 		t.Run("Given an actor in "+state.String()+", when deletion runs, assert that it deletes without suspension", func(t *testing.T) {
 			actors := &transitionActors{}
-			_, err := actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision")
+			_, err := actors.CreateActor(t.Context(), "team-a", "instance", "team-a", "revision", nil)
 			require.NoError(t, err)
 			actors.actor.Status.State = state
 			actors.calls = nil
@@ -250,7 +250,7 @@ func TestActorSuspendRequiresDurableVolumesSnapshot(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			actors := &transitionActors{suspendSnapshot: test.snapshot}
-			_, err := actors.CreateActor(t.Context(), "team", "instance", "team", "revision")
+			_, err := actors.CreateActor(t.Context(), "team", "instance", "team", "revision", nil)
 			require.NoError(t, err)
 			transition, err := PrepareActorTransition(t.Context(), actors, ActorBinding{Revision: "revision", Atespace: "team", Name: "instance", TemplateAtespace: "team", TemplateName: "revision"}, apiv1.RuntimeOperation_RUNTIME_OPERATION_SUSPEND, nil)
 			require.NoError(t, err)
