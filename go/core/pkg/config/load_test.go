@@ -231,3 +231,21 @@ func TestSessionAutomaticRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionVolumeAdmission(t *testing.T) {
+	cfg := &configv1.ControllerConfig{}
+	require.NoError(t, config.Decode([]byte("sessions: {admission: {jwt: {jwksUrl: https://grants.example.com/keys, issuer: https://grants.example.com, audience: kagent}}}"), cfg))
+	config.DefaultController(cfg)
+	setLogins(cfg)
+	require.NoError(t, config.Validate(cfg))
+	jwt := cfg.GetSessions().GetAdmission().GetJwt()
+	require.Equal(t, "https://grants.example.com/keys", jwt.GetJwksUrl())
+	require.Equal(t, "kagent", jwt.GetAudience())
+	require.False(t, jwt.GetAllowHttp())
+
+	missing := &configv1.ControllerConfig{}
+	require.NoError(t, config.Decode([]byte("sessions: {admission: {jwt: {jwksUrl: https://grants.example.com/keys}}}"), missing))
+	config.DefaultController(missing)
+	setLogins(missing)
+	require.Error(t, config.Validate(missing), "a JWT admission names its issuer and audience")
+}
