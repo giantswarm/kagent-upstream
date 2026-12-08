@@ -119,7 +119,7 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*ap
 	if err := s.authorizer.Check(ctx, authSession.Principal(), auth.VerbGet, auth.Resource{
 		Type: "Agent", Namespace: agent.Namespace, Name: agent.Name,
 	}); err != nil {
-		return nil, serviceerrors.NewPermissionDenied("Not authorized to access target Agent", err)
+		return nil, serviceerrors.NewNotAuthorized("Not authorized to access target Agent", err)
 	}
 	admitted, err := s.admitVolume(ctx, creator, request)
 	if err != nil {
@@ -444,7 +444,7 @@ func (s *Service) authorizeResource(ctx context.Context, verb auth.Verb, resourc
 	}
 	principal := session.Principal()
 	if err := s.authorizer.Check(ctx, principal, verb, resource); err != nil {
-		return "", serviceerrors.NewPermissionDenied("Not authorized", err)
+		return "", serviceerrors.NewNotAuthorized("Not authorized", err)
 	}
 	if principal.RuntimeBinding != nil {
 		return principal.RuntimeBinding.CreatorID, nil
