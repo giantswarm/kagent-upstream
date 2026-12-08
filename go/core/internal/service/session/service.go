@@ -30,6 +30,7 @@ type store interface {
 	CreateSession(context.Context, *apiv1.Session, string) (*apiv1.Session, bool, error)
 	GetSession(context.Context, string, string) (*apiv1.Session, error)
 	GetSessionByID(context.Context, string) (*apiv1.Session, error)
+	GetSessionRecord(context.Context, string) (*apiv1.Session, error)
 	ListSessions(context.Context, database.SessionQuery) ([]*apiv1.Session, error)
 	UpdateSessionName(context.Context, string, string, string) (*apiv1.Session, error)
 	CreateSessionShare(context.Context, *apiv1.SessionShare, []byte, string) (*apiv1.SessionShare, error)
@@ -179,9 +180,15 @@ func (s *Service) getAuthorized(ctx context.Context, id string, verb auth.Verb) 
 	_, shared := auth.ShareContextFrom(ctx)
 	// Internal controllers may access Sessions independently of ownership,
 	// after authorization. A share never grants that broader authority.
-	if _, controlPlane := authSession.(auth.ControlPlaneSession); controlPlane && !shared {
+	_, reader := authSession.(auth.SessionReaderSession)
+	switch _, controlPlane := authSession.(auth.ControlPlaneSession); {
+	case controlPlane && !shared:
 		session, err = s.store.GetSessionByID(ctx, id)
-	} else {
+	case reader && verb == auth.VerbGet && !shared:
+		// The session reader maps a Session ID to its Agent, also after the
+		// Session was deleted: it reads the tombstone.
+		session, err = s.store.GetSessionRecord(ctx, id)
+	default:
 		session, err = s.store.GetSession(ctx, id, creator)
 	}
 	if errors.Is(err, database.ErrNotFound) {

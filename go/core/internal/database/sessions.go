@@ -172,6 +172,23 @@ func (c *Client) GetSessionByID(ctx context.Context, id string) (*apiv1.Session,
 	return toSession(row)
 }
 
+// GetSessionRecord returns the Session with id whatever its creator, a
+// deleted Session's tombstone included. Callers authorize access.
+func (c *Client) GetSessionRecord(ctx context.Context, id string) (*apiv1.Session, error) {
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Session ID: %w", err)
+	}
+	row, err := queryOne(ctx, c.db, `
+		SELECT id, user_id, prepared_revision, state, data, operation, context_id,
+		    source_checkpoint_id, history_id, operation_id, executor_id FROM session_record WHERE id = $1
+	`, pgx.RowToStructByName[sessionRow], uid.String())
+	if err != nil {
+		return nil, fmt.Errorf("get Session record %s: %w", id, notFoundOr(err))
+	}
+	return toSession(row)
+}
+
 // GetSessionForRuntime binds a verified Substrate actor UID to the
 // session created for it. Deleted sessions and obsolete actors cannot access
 // retained task data. Actor identity is private and is never caller metadata.
