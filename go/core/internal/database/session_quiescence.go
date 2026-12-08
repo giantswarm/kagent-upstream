@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/google/uuid"
@@ -12,25 +13,33 @@ import (
 )
 
 // SessionQuiescence grants one worker permission to suspend an idle session
-// and record its snapshot. Task publication has already completed.
+// and record its snapshot. Task publication has already completed. TakenOver
+// is set when the claim's previous holder let its lease run out.
 type SessionQuiescence struct {
 	Session    *apiv1.Session
 	TaskID     string
 	State      a2a.TaskState
 	Version    int64
 	ExecutorID uuid.UUID
+	TakenOver  bool
 }
 
+// QuiescenceLease bounds one holder's claim: its quiesce runs under
+// RuntimeOperationTimeout, and a claim whose lease ran out is claimed again.
+// The next holder quiesces under a newer fencing token, so a late Suspend of
+// the previous one is refused by Substrate.
+const QuiescenceLease = RuntimeOperationTimeout + 30*time.Second
+
 // HasPendingSessionQuiescence includes ready sessions temporarily blocked by
-// dispatch, checkpoints, lifecycle operations, or row locks. Already claimed
-// work is excluded: its runtime outcome may be uncertain and cannot be retried
-// by another worker. Suspended/deleted sessions need no automatic runtime work.
+// dispatch, checkpoints, lifecycle operations, or row locks. Work claimed
+// under a live lease is excluded; an expired claim is pending again.
+// Suspended/deleted sessions need no automatic runtime work.
 func (c *Client) HasPendingSessionQuiescence(ctx context.Context) (bool, error) {
 	return queryOne(ctx, c.db, `
 		SELECT EXISTS (
 			SELECT 1 FROM session_task_event e JOIN session_record i ON i.history_id = e.history_id
 			WHERE e.published AND e.quiescence_pending = TRUE
-			  AND e.quiescence_executor_id IS NULL
+			  AND (e.quiescence_executor_id IS NULL OR e.quiescence_expires_at IS NULL OR e.quiescence_expires_at <= clock_timestamp())
 			  AND i.state = 'RUNTIME_STATE_READY'
 		)
 	`, pgx.RowTo[bool])
@@ -39,7 +48,9 @@ func (c *Client) HasPendingSessionQuiescence(ctx context.Context) (bool, error) 
 // ClaimSessionQuiescence claims an idle session at its latest settled task
 // version. A new turn supersedes unclaimed idle work; a claim blocks task writes,
 // checkpoints, and explicit lifecycle operations until it finishes. Missing work
-// returns ErrNotFound. Uncertain issued work is never reassigned after a timeout.
+// returns ErrNotFound. A claim whose lease ran out is claimed again with
+// TakenOver set: its holder's outcome is uncertain, and the new holder settles
+// it from the Actor under a newer fencing token.
 func (c *Client) ClaimSessionQuiescence(ctx context.Context) (*SessionQuiescence, error) {
 	var result *SessionQuiescence
 	err := c.withTx(ctx, func(tx pgx.Tx) error {
@@ -47,12 +58,14 @@ func (c *Client) ClaimSessionQuiescence(ctx context.Context) (*SessionQuiescence
 			SessionID string
 			TaskID    string
 			Sequence  int64
+			TakenOver bool
 		}
 		row, err := queryOne(ctx, tx, `
-			SELECT i.id::text AS session_id, e.task_id, e.sequence
+			SELECT i.id::text AS session_id, e.task_id, e.sequence,
+			    e.quiescence_executor_id IS NOT NULL AS taken_over
 			FROM session_task_event e JOIN session_record i ON i.history_id = e.history_id
 			WHERE e.published AND e.quiescence_pending = TRUE
-			  AND e.quiescence_executor_id IS NULL
+			  AND (e.quiescence_executor_id IS NULL OR e.quiescence_expires_at IS NULL OR e.quiescence_expires_at <= clock_timestamp())
 			  AND i.state = 'RUNTIME_STATE_READY'
 			  AND i.operation = 'RUNTIME_OPERATION_NONE'
 			  AND (i.dispatch_expires_at IS NULL OR i.dispatch_expires_at <= clock_timestamp())
@@ -81,16 +94,17 @@ func (c *Client) ClaimSessionQuiescence(ctx context.Context) (*SessionQuiescence
 		if err != nil {
 			return err
 		}
-		result = &SessionQuiescence{Session: value, TaskID: row.TaskID, State: task.Status.State, Version: row.Sequence, ExecutorID: uuid.New()}
+		result = &SessionQuiescence{Session: value, TaskID: row.TaskID, State: task.Status.State, Version: row.Sequence, ExecutorID: uuid.New(), TakenOver: row.TakenOver}
 		// Recheck after locking: the candidate query's snapshot may predate a
 		// new turn that committed just before we acquired the session lock.
 		tag, err := tx.Exec(ctx, `
-			UPDATE session_task_event SET quiescence_executor_id = $2
-			WHERE sequence = $1 AND published AND quiescence_pending
-			  AND quiescence_executor_id IS NULL
+			UPDATE session_task_event e SET quiescence_executor_id = $2,
+			    quiescence_expires_at = clock_timestamp() + $4 * interval '1 millisecond'
+			WHERE e.sequence = $1 AND e.published AND e.quiescence_pending
+			  AND (e.quiescence_executor_id IS NULL OR e.quiescence_expires_at IS NULL OR e.quiescence_expires_at <= clock_timestamp())
 			  AND NOT EXISTS (SELECT 1 FROM session WHERE id = $3 AND dispatch_expires_at > clock_timestamp())
 			  AND NOT EXISTS (SELECT 1 FROM session_checkpoint WHERE source_session_id = $3 AND state = 'CREATING')
-		`, result.Version, result.ExecutorID, session.ID)
+		`, result.Version, result.ExecutorID, session.ID, QuiescenceLease.Milliseconds())
 		if err != nil {
 			return err
 		}
@@ -154,7 +168,7 @@ func (c *Client) FinishSessionQuiescence(ctx context.Context, work *SessionQuies
 			}
 		}
 		return execSQL(ctx, tx, `
-			UPDATE session_task_event SET quiescence_pending = FALSE WHERE sequence = $1
+			UPDATE session_task_event SET quiescence_pending = FALSE, quiescence_expires_at = NULL WHERE sequence = $1
 		`, work.Version)
 	})
 }

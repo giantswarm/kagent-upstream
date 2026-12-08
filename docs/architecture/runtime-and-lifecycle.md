@@ -217,9 +217,17 @@ one pending-work check per recovery interval, rather than querying every second.
 Other background workers and connection-pool idle settings still affect whether
 PostgreSQL can become idle.
 
-Unclaimed idle work survives API restarts. A claim for possibly issued runtime work
-never expires: losing the worker does not prove that the suspend stopped. Uncertain
-claims still block new work, but completed results remain readable. The recorded
+Unclaimed idle work survives API restarts. A claim holds a lease in database time
+(`quiescence_expires_at`, the runtime operation timeout plus 30 seconds), like a
+runtime operation's executor claim. A claim whose lease ran out, or that has none, is
+claimed again by the next worker, which quiesces the Actor once more: a SUSPENDED
+Actor returns its snapshot and finishes the claim, a RUNNING or SUSPENDING one is
+suspended. Losing a worker does not prove that its suspend stopped, so every Suspend
+a holder sends carries a Substrate fencing token (the holder's executor id and a
+generation from the `quiescence_fencing_generation` sequence, newer for each
+request): Substrate refuses an older token than the newest it recorded for the
+Actor, so a frozen holder's late Suspend cannot cut a later turn. A claim still
+under its lease blocks new work, but completed results remain readable. The recorded
 actor UID is checked before lifecycle calls; a same-name replacement cannot be
 adopted implicitly.
 
@@ -285,7 +293,8 @@ recovery. A send while recovery is pending joins it.
 A worker can also be lost while the Actor suspends after a turn, for example
 during a node drain or scale-down. The Actor is then CRASHED, the Session still
 reads READY, and the idle worker keeps the suspension's claim because the outcome
-is unknown; nothing takes the claim over on a timeout. Every later send waits out
+is unknown; a worker that takes the claim over once its lease runs out fails its
+Suspend against the crashed Actor the same way and keeps it. Every later send waits out
 the 10-second busy period and is told to retry, so the conversation would never
 recover on its own. Reservation reports a held suspension claim as
 `ErrDispatchSuspending`, a kind of `ErrDispatchBusy`. When that claim outlasts
