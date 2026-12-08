@@ -539,6 +539,10 @@ func (s *fakeSessionStore) GetSessionByID(ctx context.Context, id string) (*apiv
 	return s.GetSession(ctx, id, "")
 }
 
+func (s *fakeSessionStore) GetSessionRecord(ctx context.Context, id string) (*apiv1.Session, error) {
+	return s.GetSession(ctx, id, "")
+}
+
 func (*fakeSessionStore) ListSessions(context.Context, database.SessionQuery) ([]*apiv1.Session, error) {
 	return []*apiv1.Session{{
 		Id: testSessionID, State: apiv1.RuntimeState_RUNTIME_STATE_READY,
