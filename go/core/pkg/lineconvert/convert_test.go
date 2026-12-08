@@ -274,6 +274,7 @@ func TestConvertLineDatabase(t *testing.T) {
 			require.Equal(t, "a conversation", decoded.GetName())
 			require.Equal(t, int64(1700000000), decoded.GetCreatedAt().GetSeconds())
 			require.Equal(t, "nfs.csi.k8s.io", decoded.GetVolumeSource().GetVolume().GetCsiDriver())
+			require.Equal(t, []string{"owner/repository", "owner/another"}, decoded.GetChanged())
 		}
 		var reason string
 		require.NoError(t, conn.QueryRow(ctx, "SELECT deletion_reason FROM session WHERE id = $1", id.deleted).Scan(&reason))

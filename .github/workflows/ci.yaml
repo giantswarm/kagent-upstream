@@ -181,6 +181,14 @@ jobs:
           config:
             sessions:
               automaticRecovery: true
+              # The workspace e2e serves its grant signer's JWKS from the
+              # test host behind this Service (core/test/e2e/README.md).
+              admission:
+                jwt:
+                  jwksUrl: http://e2e-grant-jwks.kagent.svc.cluster.local/.well-known/jwks.json
+                  issuer: https://grant-issuer.e2e.kagent.dev
+                  audience: kagent-e2e
+                  allowHttp: true
             push:
               allowHttp: true
               allowPrivateNetworks: true

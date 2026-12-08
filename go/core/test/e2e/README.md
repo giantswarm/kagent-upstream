@@ -306,6 +306,17 @@ and `Serve` (loopback) or `Handler` (served where the cluster reaches it)
 publishes its JWKS at `/.well-known/jwks.json`. A negative `ttl` yields an
 expired grant.
 
+The lane configures the controller's jwt Session admission
+(`config.sessions.admission.jwt`): its JWKS at the Service
+`e2e-grant-jwks.kagent.svc.cluster.local` over plain http (`allowHttp`),
+issuer `https://grant-issuer.e2e.kagent.dev`, audience `kagent-e2e`.
+`workspaceGrantSigner` (`workspace_grant_test.go`) is the suite's one signer:
+it serves its JWKS from the test host behind that Service and returns once the
+admission has loaded its key. `TestCreateSessionVolumeSourceNeedsAGrant`
+proves a source without a valid grant (none, forged, expired, another
+person's, another volume's) is refused before anything is reserved, and that a
+valid grant goes on to the Agent lookup.
+
 Tests built on the fixture assert with `requireNoTokenInSandbox`, which runs
 `env` and a search of `/data` and `/workspace` through a `sandboxShell` and
 fails on the token or a missing path, and `requireNoOriginRequest`, which fails

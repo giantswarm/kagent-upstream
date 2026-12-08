@@ -15,13 +15,23 @@ import (
 	"github.com/kagent-dev/kagent/go/core/internal/substrate"
 )
 
-// VolumeAdmission decides whether a caller may create a session on the volume
-// it names. An installation configures one; without it, every request that
-// names a volume is refused, so no caller mounts a volume of its choosing.
+// VolumeAdmission decides whether a caller may create a session of agent on
+// the volume it names. An installation configures one; without it, every
+// request that names a volume is refused, so no caller mounts a volume of its
+// choosing.
 type VolumeAdmission interface {
-	// Admit returns nil when token proves that caller may create a session on
-	// source, and the refusal otherwise.
-	Admit(ctx context.Context, caller string, source *apiv1.SessionVolumeSource, token string) error
+	// Admit returns what the session is admitted with when token proves that
+	// caller may create a session of agent on source, and the refusal
+	// otherwise.
+	Admit(ctx context.Context, caller string, agent *apiv1.ResourceReference, source *apiv1.SessionVolumeSource, token string) (Admitted, error)
+}
+
+// Admitted is what an admission admits a session with.
+type Admitted struct {
+	// Changed are the workspace's repositories (owner/repository) that changed
+	// since the volume's last sync, which the runtime fetches into the
+	// session's directory.
+	Changed []string
 }
 
 // WithVolumeAdmission lets sessions be created on a volume source the
@@ -51,21 +61,21 @@ type CreateRequest struct {
 // admitVolume refuses a volume source the installation's admission does not
 // admit. The admission token is handed to the admission and to nothing else:
 // it never reaches the store or a response.
-func (s *Service) admitVolume(ctx context.Context, caller string, request CreateRequest) error {
+func (s *Service) admitVolume(ctx context.Context, caller string, request CreateRequest) (Admitted, error) {
 	if request.VolumeSource == nil && request.AdmissionToken == "" {
-		return nil
+		return Admitted{}, nil
 	}
 	if s.volumeAdmission == nil {
-		return serviceerrors.NewFailedPrecondition("this installation admits no Session volume", nil)
+		return Admitted{}, serviceerrors.NewFailedPrecondition("this installation admits no Session volume", nil)
 	}
-	err := s.volumeAdmission.Admit(ctx, caller, request.VolumeSource, request.AdmissionToken)
+	admitted, err := s.volumeAdmission.Admit(ctx, caller, request.Agent, request.VolumeSource, request.AdmissionToken)
 	if _, ok := errors.AsType[*serviceerrors.Error](err); ok {
-		return err
+		return Admitted{}, err
 	}
 	if err != nil {
-		return serviceerrors.NewPermissionDenied("Session volume source was not admitted", err)
+		return Admitted{}, serviceerrors.NewPermissionDenied("Session volume source was not admitted", err)
 	}
-	return nil
+	return admitted, nil
 }
 
 // A CSI driver is named like a Kubernetes CSIDriver object, which the CSI
