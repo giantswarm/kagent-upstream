@@ -80,10 +80,10 @@ func TestCompileSkillImageVolumes(t *testing.T) {
 			require.NoError(t, err)
 			actor, err := substrate.ActorTemplateForRevision(&result.Revision, id, bundle)
 			require.NoError(t, err)
-			require.Len(t, actor.Volumes, 4)
-			require.Equal(t, image, actor.Volumes[3].Image.Reference)
-			require.Equal(t, actor.Volumes[3].Name, actor.Containers[0].VolumeMounts[3].Name)
-			require.Equal(t, resources.Skills[0].Source.Directory, actor.Containers[0].VolumeMounts[3].MountPath)
+			require.Len(t, actor.Volumes, 6)
+			require.Equal(t, image, actor.Volumes[5].Image.Reference)
+			require.Equal(t, actor.Volumes[5].Name, actor.Containers[0].VolumeMounts[5].Name)
+			require.Equal(t, resources.Skills[0].Source.Directory, actor.Containers[0].VolumeMounts[5].MountPath)
 			// Delivery inputs affect revision identity independently of JSON/provenance.
 			changed := result.Revision
 			changed.SkillImages = nil

@@ -15,7 +15,7 @@ import (
 
 type LifecycleClient interface {
 	GetActor(context.Context, string, string) (*ateapipb.Actor, error)
-	CreateActor(context.Context, string, string, string, string) (*ateapipb.Actor, error)
+	CreateActor(context.Context, string, string, string, string, []*ateapipb.ExistingVolume) (*ateapipb.Actor, error)
 	CreateActorFromTag(context.Context, string, string, string, string, string, string) (*ateapipb.Actor, error)
 	CheckActorEgressPolicy(context.Context, string, string) error
 	EnsureActorEgressPolicy(context.Context, string, string, string) error
@@ -45,7 +45,11 @@ type ActorSnapshot struct {
 // Agent creation stays suspended; a standalone guest starts serving immediately.
 type ActorCreation struct {
 	Snapshot *ActorSnapshot
-	Resume   bool
+	// ExistingVolumes supply the template's existing volumes, such as a
+	// Session's workspace directories. Substrate boots such an Actor from its
+	// image and creates none from a tag, so they exclude Snapshot.
+	ExistingVolumes []*ateapipb.ExistingVolume
+	Resume          bool
 }
 
 type ActorTransition struct {
@@ -153,8 +157,11 @@ func ApplyActorTransition(ctx context.Context, actors LifecycleClient, transitio
 	case apiv1.RuntimeOperation_RUNTIME_OPERATION_CREATE:
 		creation := transition.creation
 		if actor == nil {
+			if creation.Snapshot != nil && len(creation.ExistingVolumes) != 0 {
+				return fmt.Errorf("an actor with existing volumes cannot be restored from a snapshot")
+			}
 			if creation.Snapshot == nil {
-				actor, err = actors.CreateActor(ctx, binding.Atespace, binding.Name, binding.TemplateAtespace, binding.TemplateName)
+				actor, err = actors.CreateActor(ctx, binding.Atespace, binding.Name, binding.TemplateAtespace, binding.TemplateName, creation.ExistingVolumes)
 			} else {
 				tag := creation.Snapshot.Tag
 				actor, err = actors.CreateActorFromTag(ctx, binding.Atespace, binding.Name, binding.TemplateAtespace, binding.TemplateName, tag.Atespace, tag.Name)

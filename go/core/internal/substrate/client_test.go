@@ -174,7 +174,7 @@ func (f *createActorFake) CreateActor(_ context.Context, in *ateapipb.CreateActo
 func TestCreateActorUsesStableTemplateRef(t *testing.T) {
 	fake := &createActorFake{}
 	client := &Client{ControlClient: fake, cfg: Config{CallTimeout: time.Second}}
-	_, err := client.CreateActor(t.Context(), "team-a", "actor", "team-a", "template")
+	_, err := client.CreateActor(t.Context(), "team-a", "actor", "team-a", "template", nil)
 	require.NoError(t, err)
 	require.Equal(t, &ateapipb.ObjectRef{Atespace: "team-a", Name: "template"}, fake.actor.GetActorTemplate())
 }
