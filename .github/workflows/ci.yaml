@@ -72,11 +72,14 @@ jobs:
           key: e2e-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}
           restore-keys: |
             e2e-go-${{ runner.os }}-${{ runner.arch }}-
-      - name: Resolve Substrate release
-        working-directory: go
+      - name: Resolve the Substrate pin
+        # One source of truth: the Makefile's SUBSTRATE_VERSION / SUBSTRATE_REPO
+        # (the Giant Swarm line of Substrate on gsoci) drive the charts'
+        # dependencies and the Substrate this cluster runs.
         run: |
-          version=$(go list -m -f '{{.Replace.Version}}' go.ate.dev/substrate)
-          echo "SUBSTRATE_VERSION=${version#v}" >> "$GITHUB_ENV"
+          make -s substrate-pin | tee -a "$GITHUB_ENV"
+          registry=$(make -s substrate-pin | sed -n 's|^SUBSTRATE_REPO=oci://||p')
+          echo "SUBSTRATE_IMAGE_REGISTRY=${registry%/helm}" | tee -a "$GITHUB_ENV"
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 enables AppArmor-based restrictions on
         # unprivileged user namespaces by default, which causes bubblewrap
@@ -182,7 +185,7 @@ jobs:
             create: true
             replicas: 4
             sandboxClass: ${{ matrix.sandbox_class }}
-            workerImage: ghcr.io/kagent-dev/substrate/ateworker-${{ matrix.sandbox_class }}:v${{ env.SUBSTRATE_VERSION }}
+            workerImage: ${{ env.SUBSTRATE_IMAGE_REGISTRY }}/ateworker-${{ matrix.sandbox_class }}:${{ env.SUBSTRATE_VERSION }}
           EOF
           cat > "$RUNNER_TEMP/substrate-values.yaml" <<EOF
           # CI-only grants for cross-namespace model and MCP credential tests.
