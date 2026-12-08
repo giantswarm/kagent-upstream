@@ -8,9 +8,12 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/stretchr/testify/require"
 	adkagent "google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/tool"
 	"google.golang.org/adk/v2/tool/toolconfirmation"
+
+	"github.com/kagent-dev/kagent/go/adk/pkg/turn"
 )
 
 // fakeToolContext is a minimal agent.Context for directly invoking tools in
@@ -382,4 +385,23 @@ func TestBuiltinToolsWithoutSkills(t *testing.T) {
 	if got := runTool(t, byName["read_file"], ctx, map[string]any{"file_path": outside}); !strings.Contains(got, "absolute") {
 		t.Fatal(got)
 	}
+}
+
+func TestBuiltinToolsWorkInTheTurnsDirectory(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	configured, named := t.TempDir(), filepath.Join(t.TempDir(), "session")
+	tools, err := NewBuiltinTools(BuiltinToolsConfig{Workspace: configured})
+	require.NoError(t, err)
+	byName := map[string]tool.Tool{}
+	for _, tl := range tools {
+		byName[tl.Name()] = tl
+	}
+
+	ctx := &fakeToolContext{StrictContextMock: adkagent.NewStrictContextMock(turn.WithDirectory(t.Context(), named)), sessionID: "session"}
+	runTool(t, byName["write_file"], ctx, map[string]any{"file_path": "notes.txt", "content": "in the session\n"})
+	require.FileExists(t, filepath.Join(named, "notes.txt"))
+	require.Equal(t, named, strings.TrimSpace(runTool(t, byName["bash"], ctx, map[string]any{"command": "pwd"})))
+
+	plain := &fakeToolContext{StrictContextMock: adkagent.NewStrictContextMock(t.Context()), sessionID: "session"}
+	require.Equal(t, configured, strings.TrimSpace(runTool(t, byName["bash"], plain, map[string]any{"command": "pwd"})))
 }

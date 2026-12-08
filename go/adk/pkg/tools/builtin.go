@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	adkagent "google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/tool"
 	"google.golang.org/adk/v2/tool/functiontool"
+
+	"github.com/kagent-dev/kagent/go/adk/pkg/turn"
 )
 
 const (
@@ -22,7 +25,7 @@ Usage:
 - Results are capped at 64 KiB; use offset to continue a truncated read
 - Lines longer than 2000 characters are truncated
 - Always read a file before editing it
-- Paths are relative to /data/workspace unless absolute`
+- Paths are relative to the working directory unless absolute`
 
 	writeFileDescription = `Writes content to a file on the filesystem.
 
@@ -44,7 +47,7 @@ Usage:
 - old_string must be unique unless replace_all=true
 - Use replace_all to rename variables/strings throughout the file
 - old_string and new_string must be different
-- Paths are relative to /data/workspace unless absolute`
+- Paths are relative to the working directory unless absolute`
 
 	listFilesDescription = `Lists files and directories at a given path.
 
@@ -52,7 +55,7 @@ Usage:
 - Provide a path (absolute or relative to your working directory); defaults to the working directory
 - Results are capped at 64 KiB; narrow the path for large directories
 - Directories are listed with a trailing "/"; files are followed by their size in bytes
-- Paths are relative to /data/workspace unless absolute`
+- Paths are relative to the working directory unless absolute`
 
 	grepFileDescription = `Searches for a regular expression pattern in a file or directory.
 
@@ -62,11 +65,11 @@ Usage:
 - Recursion does not follow symlinked subdirectories; target a symlink directly to search it
 - Set ignore_case=true for case-insensitive matching
 - Returns matching lines as path:line_number:content, capped at 64 KiB
-- Paths are relative to /data/workspace unless absolute`
+- Paths are relative to the working directory unless absolute`
 
 	bashDescription = `Execute a bash command inside the agent sandbox.
 
-- Working directory: /data/workspace. Files there survive suspend/resume and checkpoints.
+- Working directory: the session's directory when its workspace names one, otherwise /data/workspace. Files there survive suspend/resume and checkpoints.
 - Each call starts a new shell; use cd inside a command or absolute paths.
 - Default timeout: 60 seconds. Set timeout_seconds up to 600 for longer commands.
 - Returns combined stdout and stderr, capped at 64 KiB with a truncation marker.
@@ -138,14 +141,23 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 			return nil, fmt.Errorf("failed to resolve skills directory: %w", err)
 		}
 	}
-	// Create lazily on invocation so tool discovery does not touch the filesystem.
-	prepareWorkspace := func() error { return os.MkdirAll(workspace, 0755) }
+	// The turn's working directory, the one its dispatch names, or the
+	// configured workspace. Created lazily on invocation so tool discovery
+	// does not touch the filesystem.
+	turnWorkspace := func(ctx context.Context) (string, error) {
+		dir := workspace
+		if named := turn.Directory(ctx); named != "" {
+			dir = named
+		}
+		return dir, os.MkdirAll(dir, 0755)
+	}
 
 	readFileTool, err := functiontool.New(functiontool.Config{
 		Name:        "read_file",
 		Description: readFileDescription,
 	}, func(ctx adkagent.Context, in readFileInput) (string, error) {
-		if err := prepareWorkspace(); err != nil {
+		workspace, err := turnWorkspace(ctx)
+		if err != nil {
 			return "Error: " + err.Error(), nil
 		}
 		path, err := resolveToolPath(workspace, in.FilePath)
@@ -167,7 +179,8 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 		Name:        "write_file",
 		Description: writeFileDescription,
 	}, func(ctx adkagent.Context, in writeFileInput) (string, error) {
-		if err := prepareWorkspace(); err != nil {
+		workspace, err := turnWorkspace(ctx)
+		if err != nil {
 			return "Error: " + err.Error(), nil
 		}
 		path, err := resolveToolPath(workspace, in.FilePath)
@@ -188,7 +201,8 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 		Name:        "edit_file",
 		Description: editFileDescription,
 	}, func(ctx adkagent.Context, in editFileInput) (string, error) {
-		if err := prepareWorkspace(); err != nil {
+		workspace, err := turnWorkspace(ctx)
+		if err != nil {
 			return "Error: " + err.Error(), nil
 		}
 		path, err := resolveToolPath(workspace, in.FilePath)
@@ -218,7 +232,8 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 				requestedPath = "."
 			}
 
-			if err := prepareWorkspace(); err != nil {
+			workspace, err := turnWorkspace(ctx)
+			if err != nil {
 				return "Error: " + err.Error(), nil
 			}
 			path, err := resolveToolPath(workspace, requestedPath)
@@ -247,7 +262,8 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 				return "Error: No file path provided", nil
 			}
 
-			if err := prepareWorkspace(); err != nil {
+			workspace, err := turnWorkspace(ctx)
+			if err != nil {
 				return "Error: " + err.Error(), nil
 			}
 			path, err := resolveToolPath(workspace, in.Path)
@@ -296,7 +312,8 @@ func NewBuiltinTools(cfg BuiltinToolsConfig) ([]tool.Tool, error) {
 		if in.TimeoutSeconds > 0 {
 			timeout = time.Duration(in.TimeoutSeconds) * time.Second
 		}
-		if err := prepareWorkspace(); err != nil {
+		workspace, err := turnWorkspace(ctx)
+		if err != nil {
 			return "Error: " + err.Error(), nil
 		}
 		result, err := executeCommand(ctx, command, commandConfig{

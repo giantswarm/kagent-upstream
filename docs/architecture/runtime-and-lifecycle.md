@@ -177,6 +177,13 @@ The harness runs the setup in its own process, as the image's unprivileged
 user (uid 65532) that also runs Claude Code, which then owns every clone and
 file in the directory. Claude Code is spawned in the turn's working directory.
 
+The Go ADK runtime does the same before the session's first turn, with
+`AGENTS.md` as its notes: its file tools resolve relative paths in the turn's
+working directory and bash runs there, read per turn from the dispatch. A turn
+whose dispatch names no directory keeps the configured workspace. A resumed turn
+sets up nothing, and a returning session whose directory was set up again is
+told so in the turn's first status message.
+
 `config.sessions.admission.jwt` configures the admission: a short-lived
 grant signed by the installation's workspace issuer, verified against the
 issuer's JWKS (`jwksUrl`, https unless `allowHttp`; fetched on the first grant,
