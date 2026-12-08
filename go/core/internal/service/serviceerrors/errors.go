@@ -1,6 +1,10 @@
 package serviceerrors
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/kagent-dev/kagent/go/core/pkg/auth"
+)
 
 type Code string
 
@@ -113,4 +117,14 @@ func MessageOf(err error) string {
 
 func IsCode(err error, code Code) bool {
 	return CodeOf(err) == code
+}
+
+// NewNotAuthorized is the answer to an authorizer's refusal: PermissionDenied,
+// or Unavailable when the authorizer could not decide (auth.ErrReviewUnavailable),
+// so a caller retries an undecided check instead of treating it as a denial.
+func NewNotAuthorized(message string, cause error) *Error {
+	if errors.Is(cause, auth.ErrReviewUnavailable) {
+		return NewUnavailable("Authorization is unavailable", cause)
+	}
+	return NewPermissionDenied(message, cause)
 }

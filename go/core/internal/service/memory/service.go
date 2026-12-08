@@ -246,7 +246,7 @@ func (s *Service) authorize(ctx context.Context, verb auth.Verb, agentName strin
 		return serviceerrors.NewUnauthenticated("Authenticated identity is required", nil)
 	}
 	if err := s.authorizer.Check(ctx, session.Principal(), verb, auth.Resource{Type: "Memory", Name: agentName}); err != nil {
-		return serviceerrors.NewPermissionDenied("Not authorized to access memory", err)
+		return serviceerrors.NewNotAuthorized("Not authorized to access memory", err)
 	}
 	return nil
 }
