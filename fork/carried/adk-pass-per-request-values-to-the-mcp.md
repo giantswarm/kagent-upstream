@@ -9,6 +9,10 @@ commits:
   - 'fix(adk): negotiate request-scoped tool-call metadata'
   - 'docs(adk): state that tool-call metadata values are not credentials'
   - 'docs(adk): clarify authorization by transport'
+  - 'fix(adk): forward opaque tool-call metadata to participating servers'
+  - 'refactor(adk): forward request metadata directly to MCP tool calls'
+  - 'refactor(adk): forward ordinary A2A request metadata'
+  - 'fix(adk): refuse request metadata under prefixes MCP reserves'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3807, kagent-dev/kagent#3791]

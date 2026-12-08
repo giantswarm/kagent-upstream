@@ -10,6 +10,11 @@ commits:
   - "fix(harness/workspace): codex's workspace fixture names a provider origin"
   - 'fix(harness): retry a failed workspace clone or fetch on a later turn'
   - 'fix(harness/workspace): a failed fetch no longer blames the origin'
+  - 'fix(harness/workspace): retry a clone whose mirror objects moved during it'
+  - 'fix(harness/workspace): remove only a partial clone the setup made'
+  - "fix(harness/workspace): read git's messages in the C locale"
+  - 'fix(harness/workspace): remove a clone whose local branch was not removed'
+  - 'fix(harness/workspace): move a clone into place only once it is finished'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3157, kagent-dev/kagent#3158, giantswarm/kagent-upstream#769, giantswarm/kagent-upstream#770]
