@@ -158,3 +158,10 @@ func (c *Client) FinishSessionQuiescence(ctx context.Context, work *SessionQuies
 		`, work.Version)
 	})
 }
+
+// NextQuiescenceFencingGeneration returns the generation of the fencing token
+// a quiescence holder's next Suspend carries. It grows with every call, so a
+// later holder's token is newer than any an earlier holder sent.
+func (c *Client) NextQuiescenceFencingGeneration(ctx context.Context) (int64, error) {
+	return queryOne(ctx, c.db, `SELECT nextval('quiescence_fencing_generation')`, pgx.RowTo[int64])
+}

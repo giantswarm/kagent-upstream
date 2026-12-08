@@ -382,9 +382,6 @@ func TestConvertLineDatabase(t *testing.T) {
 			}
 		}
 		require.Empty(t, missing, "in a new database, not in the converted one")
-		// A 1.x line database keeps quiescence_fencing_generation, which this
-		// line does not use yet.
-		extra = slices.DeleteFunc(extra, func(line string) bool { return line == "sequence quiescence_fencing_generation" })
 		require.Empty(t, extra, "in the converted database, not in a new one")
 	})
 }
