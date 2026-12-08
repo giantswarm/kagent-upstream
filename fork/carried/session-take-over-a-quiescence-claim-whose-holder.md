@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3010]
-  exit: 'file against #3010'
+  exit: kagent upstream takes a lease on quiescence claims (issue "quiescence claims can wedge a session forever", `quiescence.go`, `runtime-and-lifecycle.md`; to file)
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-08
 ---
 # fix(session): take over a quiescence claim whose holder stopped
 
@@ -26,3 +26,4 @@ the settling of the row above lived only in the memory of the API process that h
 ## History
 
 to file with the row above on kagent-dev/kagent#3010
+- 2026-12-08: re-seated on kagent v1.0.1 (the re-pin's quiescence decision): the lease mirrors upstream's runtime operation lease (`runtime_instances.go` `executor_expires_at`, `RuntimeOperationTimeout`): `quiescence_expires_at` (the line's migration `giantswarm/000005`; the 1.x `quiescence_claimed_until` is dropped by the conversion) is set at the claim and not renewed, an expired or lease-less claim is claimed again by upstream's four workers as `TakenOver`, and the new holder quiesces the Actor again under a newer fencing token instead of settling from its state

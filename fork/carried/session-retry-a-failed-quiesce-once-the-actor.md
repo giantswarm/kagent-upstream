@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: with the T4 design issue
 depends_on: [session-fence-a-frozen-quiescence-holders-late-pause]
-verified: 2026-10-19
+verified: 2026-12-08
 ---
 # fix(session): retry a failed quiesce once the Actor runs again
 
@@ -26,3 +26,4 @@ the settle of a failed quiesce (the row above it) released the claim without a s
 ## History
 
 prepared, not opened: branch `upstream/session-retry-failed-quiesce` (the settle row's upstream branch + the commit without the fencing token)
+- 2026-12-08: partial at the re-pin onto kagent v1.0.1: the retry is the takeover's re-quiesce under a newer fencing token once the claim's lease runs out (`fix(session): take over a quiescence claim whose holder stopped`); the output-only `Session.last_quiescence_failure` remains to re-seat on `kagent.api.v1`

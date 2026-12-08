@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: fork-only
   refs: [giantswarm/substrate#182]
-  exit: Substrate fencing token upstream (T4 design issue)
+  exit: an optional Suspend precondition upstream (agent-substrate, `expected_version` like `DeleteOptions.version`; to file), then kagent sends it instead of the FencingToken
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-08
 ---
 # fix(session): fence a frozen quiescence holder's late Pause or Suspend
 
@@ -26,3 +26,4 @@ the claim's records fence a holder that stopped, not one frozen past its lease (
 ## History
 
 none upstream; written upstream-ready, filed with the row above once upstream Substrate takes the token (giantswarm/substrate#182's row)
+- 2026-12-08: re-seated on kagent v1.0.1 and the Substrate 2.0 line (the re-pin's quiescence decision): v1.0.1 has no Pause, so only the quiescence Suspend is fenced; the token rides `substrate.WithFencingToken`, the generation comes from `quiescence_fencing_generation` (the line's migration `giantswarm/000004`) for every request, and Substrate refuses a stale token with `FailedPrecondition`. The fenced Resume before a release is gone: a takeover quiesces again instead of releasing a RUNNING Actor
