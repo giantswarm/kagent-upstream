@@ -152,6 +152,11 @@ func AuthnMiddleware(authn AuthProvider) func(http.Handler) http.Handler {
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
+			// The session reader reads Sessions over gRPC only.
+			if _, reader := session.(SessionReaderSession); reader {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
 			r = r.WithContext(AuthSessionTo(r.Context(), session))
 			next.ServeHTTP(w, r)
 		})

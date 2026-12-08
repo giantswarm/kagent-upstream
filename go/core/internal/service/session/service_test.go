@@ -34,6 +34,8 @@ func (a serviceTestAuthorizer) Check(context.Context, auth.Principal, auth.Verb,
 }
 
 type serviceTestStore struct {
+	// records counts reads that include deleted Sessions (GetSessionRecord).
+	records        int
 	createInput    *apiv1.Session
 	requestID      string
 	createErr      error
@@ -81,6 +83,11 @@ func (s *serviceTestStore) GetSession(_ context.Context, id, creator string) (*a
 
 func (s *serviceTestStore) GetSessionByID(ctx context.Context, id string) (*apiv1.Session, error) {
 	s.unscoped = true
+	return s.GetSession(ctx, id, "")
+}
+
+func (s *serviceTestStore) GetSessionRecord(ctx context.Context, id string) (*apiv1.Session, error) {
+	s.records++
 	return s.GetSession(ctx, id, "")
 }
 
@@ -843,4 +850,20 @@ func TestServiceCanonicalizesSessionAndShareIdentities(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestTheSessionReaderReadsAnySessionAndItsTombstone(t *testing.T) {
+	store := &serviceTestStore{}
+	service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{})
+	reader := auth.AuthSessionTo(context.Background(), auth.SessionReaderSession{P: auth.Principal{ID: "system:serviceaccount:platform:notifier"}})
+	id := uuid.NewString()
+
+	_, err := service.Get(reader, id)
+	require.NoError(t, err)
+	require.Equal(t, 1, store.records, "the reader reads the Session record whatever its creator or state")
+
+	_, err = service.Get(serviceTestContext("alice"), id)
+	require.NoError(t, err)
+	require.Equal(t, 1, store.records, "a person reads only their own Sessions")
+	require.Equal(t, "alice", store.getCreator)
 }

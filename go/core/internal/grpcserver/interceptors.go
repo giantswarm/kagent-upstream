@@ -91,6 +91,10 @@ func authenticate(ctx context.Context, fullMethod string, authenticator auth.Aut
 	if access == auth.AccessRuntime && session.Principal().RuntimeBinding == nil {
 		return ctx, status.Error(codes.PermissionDenied, "runtime actor identity is required")
 	}
+	if _, reader := session.(auth.SessionReaderSession); reader &&
+		(fullMethod != apiv1.SessionService_GetSession_FullMethodName || headers.Get("X-Share-Token") != "") {
+		return ctx, status.Error(codes.PermissionDenied, "the session reader may only read Sessions")
+	}
 	authenticatedContext := auth.AuthSessionTo(ctx, session)
 	share, err := sessionsvc.ResolveShare(authenticatedContext, shareStore, headers.Get("X-Share-Token"))
 	if err != nil {
