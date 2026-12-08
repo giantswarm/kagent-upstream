@@ -6,13 +6,12 @@ category: feature
 status: carried
 commits:
   - 'feat(session): refuse a share on a Session whose Harness runs code'
-  - 'fix(session): refuse a share unless the Session''s Harness runs the kagent runtime'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3189]
   exit: 'class 6 fork-only, rides a2agateway-run-a-turn-a-share: the refusal protects writable shares on the harnesses that keep a working directory; upstream''s read-only shares cannot run a turn (go/core/internal/service/session/service.go:413 on kagent-dev/kagent main 96c40300), so upstream has nothing to refuse. First step: none; the per-sender isolation question goes into the multi-party sessions issue of that row. Test: the platform lab''s coding test share stage. Dependencies: a2agateway-run-a-turn-a-share. Exit: with that row. Re-check: at each re-pin. Owner: unassigned'
 depends_on: []
-verified: 2026-10-23
+verified: 2026-12-08
 ---
 # feat(session): refuse a share on a Session whose Harness runs code
 
@@ -29,3 +28,4 @@ a coding agent's runtime keeps what a turn leaves behind (a repository hook, a b
 to file — prepared in the fork: branch `upstream/session-share-runs-sender-code` (mirror `main` at the pin `6c4cfb2b` + the patch, no API change, DCO-signed, no fork references); no upstream pull request found for a share refusal on a Harness
 
 2026-10-20: decided in the fork-reduction review of theme T9 (findings comment of that date on the theme issue, internal): class 6, rides the writable-share row; upstream's read-only shares make it moot there.
+- 2026-12-08: re-seated on kagent v1.0.1 with `fix(session): refuse a share unless the Session's Harness runs the kagent runtime` folded in: the service reads the Agent's required `harnessRef` (v1.0.1 has no inline Harness) through `WithAgentReader`, the manager's client, and refuses every share, read-only or writable, unless that Harness is `kagent`, as on the 1.x line
