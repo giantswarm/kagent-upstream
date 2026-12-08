@@ -150,8 +150,7 @@ type Session struct {
 	// Output only. A2A conversation ID, equal to this session's ID.
 	// Forks receive a new conversation ID and new task IDs.
 	ContextId string `protobuf:"bytes,14,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
-	// Giant Swarm line field (numbers 16 to 21 are the line's, kept from its
-	// 1.x schema): the workspace volume this session works in and how its
+	// Giant Swarm line field: the workspace volume this session works in and how its
 	// actor mounts it, as given on create. Unset for a session created without one.
 	VolumeSource *SessionVolumeSource `protobuf:"bytes,10001,opt,name=volume_source,json=volumeSource,proto3" json:"volume_source,omitempty"`
 	// Output only, a Giant Swarm line field. The repositories (owner/repository)
@@ -1524,7 +1523,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\x1ckagent/api/v1/sessions.proto\x12\rkagent.api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1akagent/api/v1/common.proto\x1a\x1bkagent/api/v1/runtime.proto\";\n" +
 	"\aFailure\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xed\x04\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x86\x05\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acreator\x18\x02 \x01(\tR\acreator\x124\n" +
@@ -1543,7 +1542,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\n" +
 	"context_id\x18\x0e \x01(\tR\tcontextId\x12H\n" +
 	"\rvolume_source\x18\x91N \x01(\v2\".kagent.api.v1.SessionVolumeSourceR\fvolumeSource\x12\x19\n" +
-	"\achanged\x18\x92N \x03(\tR\achanged\"\xa3\x03\n" +
+	"\achanged\x18\x92N \x03(\tR\achangedR\x17last_quiescence_failure\"\xa3\x03\n" +
 	"\x13SessionVolumeSource\x12<\n" +
 	"\x06volume\x18\x01 \x01(\v2\x1c.kagent.api.v1.SessionVolumeB\x06\xbaH\x03\xc8\x01\x01R\x06volume\x12E\n" +
 	"\x06mounts\x18\x02 \x03(\v2!.kagent.api.v1.SessionVolumeMountB\n" +

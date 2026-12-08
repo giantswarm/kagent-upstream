@@ -53,8 +53,8 @@ message Session {
   // Output only. A2A conversation ID, equal to this session's ID.
   // Forks receive a new conversation ID and new task IDs.
   string context_id = 14;
-  // Giant Swarm line field (numbers 16 to 21 are the line's, kept from its
-  // 1.x schema): the workspace volume this session works in and how its
+  reserved "last_quiescence_failure";
+  // Giant Swarm line field: the workspace volume this session works in and how its
   // actor mounts it, as given on create. Unset for a session created without one.
   SessionVolumeSource volume_source = 10001;
   // Output only, a Giant Swarm line field. The repositories (owner/repository)

@@ -271,8 +271,11 @@ suspended. Losing a worker does not prove that its suspend stopped, so every Sus
 a holder sends carries a Substrate fencing token (the holder's executor id and a
 generation from the `quiescence_fencing_generation` sequence, newer for each
 request): Substrate refuses an older token than the newest it recorded for the
-Actor, so a frozen holder's late Suspend cannot cut a later turn. A claim still
-under its lease blocks new work, but completed results remain readable. The recorded
+Actor, so a frozen holder's late Suspend cannot cut a later turn. A Suspend that
+fails is logged with the session, the task and the error and counted by
+`kagent.session.suspend_failed` (reason `SuspendFailed`); the claim stays held
+and the next claim suspends again. A claim still under its lease blocks new work, but completed
+results remain readable. The recorded
 actor UID is checked before lifecycle calls; a same-name replacement cannot be
 adopted implicitly.
 
