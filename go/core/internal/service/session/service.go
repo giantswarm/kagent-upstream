@@ -167,11 +167,21 @@ func (s *Service) Get(ctx context.Context, id string) (*apiv1.Session, error) {
 // independent of runtime readiness: viewing a suspended conversation must not
 // provision a worker. Lifecycle and A2A operations use this same access policy.
 func (s *Service) getAuthorized(ctx context.Context, id string, verb auth.Verb) (*apiv1.Session, error) {
+	return s.getAuthorizedAs(ctx, id, verb, false)
+}
+
+// getAuthorizedTurn loads a Session for an A2A operation on its turns, where a
+// writable share also grants a send and a continue or cancel.
+func (s *Service) getAuthorizedTurn(ctx context.Context, id string, verb auth.Verb) (*apiv1.Session, error) {
+	return s.getAuthorizedAs(ctx, id, verb, true)
+}
+
+func (s *Service) getAuthorizedAs(ctx context.Context, id string, verb auth.Verb, turn bool) (*apiv1.Session, error) {
 	id, err := validateIdentity(id)
 	if err != nil {
 		return nil, err
 	}
-	creator, err := s.authorize(ctx, verb, id)
+	creator, err := s.authorizeAs(ctx, verb, id, turn)
 	if err != nil {
 		return nil, err
 	}
@@ -325,13 +335,21 @@ func (s *Service) Revert(ctx context.Context, id string) (*apiv1.Session, error)
 	return session, nil
 }
 
-// CreateShare mints a read-only share of the caller's session. A positive ttl bounds how long its
-// token grants access and must not exceed the configured maximum; zero takes the maximum,
-// or leaves the share valid until it is revoked or the session deleted when none is set.
-func (s *Service) CreateShare(ctx context.Context, sessionID string, ttl time.Duration) (*apiv1.SessionShare, string, error) {
+// CreateShare mints a share of the caller's session, read-only unless permission
+// is READ_WRITE. A positive ttl bounds how long its token grants access and must
+// not exceed the configured maximum; zero takes the maximum, or leaves the share
+// valid until it is revoked or the session deleted when none is set.
+func (s *Service) CreateShare(ctx context.Context, sessionID string, permission apiv1.SessionSharePermission, ttl time.Duration) (*apiv1.SessionShare, string, error) {
 	sessionID, err := validateIdentity(sessionID)
 	if err != nil {
 		return nil, "", err
+	}
+	switch permission {
+	case apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED:
+		permission = apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_ONLY
+	case apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_ONLY, apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_WRITE:
+	default:
+		return nil, "", serviceerrors.NewInvalidArgument("share permission must be READ_ONLY or READ_WRITE", nil)
 	}
 	if ttl < 0 {
 		return nil, "", serviceerrors.NewInvalidArgument("share ttl must be positive", nil)
@@ -356,7 +374,7 @@ func (s *Service) CreateShare(ctx context.Context, sessionID string, ttl time.Du
 	if err != nil {
 		return nil, "", serviceerrors.NewInternal("Failed to generate share identifier", err)
 	}
-	value := &apiv1.SessionShare{Id: id.String(), SessionId: sessionID}
+	value := &apiv1.SessionShare{Id: id.String(), SessionId: sessionID, Permission: permission}
 	if ttl > 0 {
 		value.ExpiresAt = timestamppb.New(time.Now().Add(ttl))
 	}
@@ -423,6 +441,10 @@ func (s *Service) RevokeShare(ctx context.Context, shareID string) error {
 // to select the record's owner. Read-only restrictions live here so they apply
 // equally to transport calls and direct service callers.
 func (s *Service) authorize(ctx context.Context, verb auth.Verb, name string) (string, error) {
+	return s.authorizeAs(ctx, verb, name, false)
+}
+
+func (s *Service) authorizeAs(ctx context.Context, verb auth.Verb, name string, turn bool) (string, error) {
 	if _, ok := auth.AuthSessionFrom(ctx); !ok {
 		return "", serviceerrors.NewUnauthenticated("Failed to get authenticated principal", nil)
 	}
@@ -431,7 +453,10 @@ func (s *Service) authorize(ctx context.Context, verb auth.Verb, name string) (s
 		if session.Principal().RuntimeBinding != nil {
 			return "", serviceerrors.NewPermissionDenied("Actors cannot use share credentials", nil)
 		}
-		if verb != auth.VerbGet || !share.IsForSession(name) {
+		if !share.IsForSession(name) || !shareAllows(share, verb, turn) {
+			if share.Writable && turn {
+				return "", serviceerrors.NewPermissionDenied("This share link only permits reading its Session and running turns in it", nil)
+			}
 			return "", serviceerrors.NewPermissionDenied("This share link only permits reading its Session", nil)
 		}
 		// The recipient supplies policy identity; the share supplies only the
@@ -442,6 +467,20 @@ func (s *Service) authorize(ctx context.Context, verb auth.Verb, name string) (s
 		return share.UserID, nil
 	}
 	return s.authorizeResource(ctx, verb, auth.Resource{Type: "Session", Name: name})
+}
+
+// shareAllows reports whether a share grants verb on its Session: a read, and
+// for a writable share on a turn a send (create) and a continue or cancel
+// (update) too. No share renames, reverts or deletes its Session.
+func shareAllows(share *auth.ShareContext, verb auth.Verb, turn bool) bool {
+	switch verb {
+	case auth.VerbGet:
+		return true
+	case auth.VerbCreate, auth.VerbUpdate:
+		return share.Writable && turn
+	default:
+		return false
+	}
 }
 
 func (s *Service) authorizeResource(ctx context.Context, verb auth.Verb, resource auth.Resource) (string, error) {

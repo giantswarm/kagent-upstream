@@ -84,7 +84,7 @@ func (s *InteractionService) storedSession(ctx context.Context, verb auth.Verb, 
 	if err := validateInteractionAgent(agent); err != nil {
 		return nil, err
 	}
-	session, err := s.sessions.getAuthorized(ctx, contextID, verb)
+	session, err := s.sessions.getAuthorizedTurn(ctx, contextID, verb)
 	if err != nil {
 		return nil, interactionError(ctx, err)
 	}

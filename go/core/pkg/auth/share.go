@@ -2,10 +2,12 @@ package auth
 
 import "context"
 
-// ShareContext grants read-only access from a validated X-Share-Token header.
+// ShareContext grants access from a validated X-Share-Token header: reads of
+// its Session, and turns in it when Writable.
 type ShareContext struct {
-	Token  string // the raw share token
-	UserID string // owner's user ID — used for DB lookups
+	Token    string // the raw share token
+	UserID   string // owner's user ID — used for DB lookups
+	Writable bool   // the holder may also send and cancel turns
 
 	// SessionID is the conversation this token grants access to.
 	SessionID string
