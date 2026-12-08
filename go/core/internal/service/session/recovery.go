@@ -126,6 +126,9 @@ func (w *ActorWorkflow) Revert(ctx context.Context, session *apiv1.Session) (*ap
 		Atespace: actor.GetMetadata().GetAtespace(), URI: substrate.SnapshotURI(snapshot),
 		Fidelity: snapshot.GetFidelity().String(),
 	})
+	if errors.Is(err, database.ErrRuntimeRecrashed) {
+		return nil, w.recordLost(ctx, session.Id, observed.generation.OperationID, "its runtime crashed again at the snapshot its last recovery restored")
+	}
 	if err != nil {
 		return nil, err
 	}

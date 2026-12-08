@@ -82,6 +82,7 @@ A revert that observed the crash before another lifecycle operation began also r
 So does a revert while another lifecycle operation is active.
 
 A revert of a runtime that is not crashed returns the Session unchanged.
+A runtime that crashes again at the snapshot its last recovery restored, before a turn saves a newer one, is not reverted again: the Session is recorded lost as below.
 When the recorded Actor is missing, or a same-name Actor replaced it, the runtime cannot be recovered.
 The Session is recorded as state `FAILED`, operation `NONE`, failure reason `RuntimeLost`, and its open tasks fail.
 From then on, `RevertSession` returns `FAILED_PRECONDITION` and sends fail with an error that is not retryable.
