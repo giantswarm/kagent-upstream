@@ -219,8 +219,9 @@ func (c *Client) SuspendActor(ctx context.Context, atespace, actorID string) (*a
 	ctx, cancel := c.callCtx(ctx)
 	defer cancel()
 	resp, err := c.ControlClient.SuspendActor(ctx, &ateapipb.SuspendActorRequest{
-		Actor:   actorRef(atespace, actorID),
-		Options: &ateapipb.SuspendOptions{Mode: ateapipb.DurabilityMode_DURABILITY_MODE_SYNCHRONOUS},
+		Actor:        actorRef(atespace, actorID),
+		Options:      &ateapipb.SuspendOptions{Mode: ateapipb.DurabilityMode_DURABILITY_MODE_SYNCHRONOUS},
+		FencingToken: FencingTokenFrom(ctx),
 	})
 	if err != nil {
 		return nil, err

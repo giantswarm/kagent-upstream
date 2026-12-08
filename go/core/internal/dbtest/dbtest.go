@@ -122,7 +122,10 @@ func Migrate(connStr string, vectorEnabled bool) error {
 			return err
 		}
 	}
-	return migrations.RunUp(context.Background(), PoolConfig(connStr), migrations.BuiltinSourcesInSchema(vectorEnabled, "public", "public"))
+	// The line's store reads the columns its own track adds, as the controller
+	// runs it (core/cmd/controller): the test database runs it too.
+	sources := append(migrations.BuiltinSourcesInSchema(vectorEnabled, "public", "public"), migrations.LineSources("public")...)
+	return migrations.RunUp(context.Background(), PoolConfig(connStr), sources)
 }
 
 // PoolConfig returns the pool configuration for connStr that assumes Role. It
