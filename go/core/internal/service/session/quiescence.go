@@ -79,6 +79,9 @@ func (w *ActorWorkflow) Start(ctx context.Context) error {
 
 func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.SessionQuiescence) {
 	log := logging.FromContext(ctx).With("session_id", work.Session.Id, "version", work.Version, "executor_id", work.ExecutorID)
+	if work.TakenOver {
+		log.InfoContext(ctx, "taking over a runtime boundary whose holder's lease ran out")
+	}
 	// Every Suspend carries this holder's fencing token, newer than any an
 	// earlier holder sent: Substrate refuses a late Suspend of a holder this
 	// one replaced, and refuses this one once a later holder's token is
@@ -92,8 +95,9 @@ func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.S
 	snapshot, err := w.Quiesce(runtimeCtx, work.Session)
 	cancel()
 	if err != nil {
-		// The Substrate request may still complete. Keep admission closed
-		// until its outcome can be safely reconciled.
+		// The Substrate request may still complete. The claim stays held until
+		// its lease runs out; the next holder then quiesces again under a
+		// newer token, which a late Suspend of this one cannot overtake.
 		if st := status.Convert(err); st.Code() == codes.FailedPrecondition && strings.Contains(st.Message(), "fencing token") {
 			log.InfoContext(ctx, "runtime boundary superseded by a newer fencing token", "error", err)
 			return
