@@ -17,6 +17,7 @@ import (
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
+	authimpl "github.com/kagent-dev/kagent/go/core/internal/httpserver/auth"
 	"github.com/kagent-dev/kagent/go/core/internal/substrate"
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
 )
@@ -96,5 +97,55 @@ func TestRuntimeDialerRoutesUnaryAndStreamingCalls(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("runtime did not receive every call")
 		}
+	}
+}
+
+type visitorAuth struct{ auth.AuthProvider }
+
+func (visitorAuth) UpstreamAuth(req *http.Request, session auth.Session, _ string) error {
+	return auth.ForwardCredential(req, session)
+}
+
+func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		share *auth.ShareContext
+		want  string
+	}{
+		{name: "own turn", want: "visitor"},
+		{name: "share of the dialed Session", share: &auth.ShareContext{SessionID: "session", UserID: "owner", Writable: true}, want: "owner"},
+		{name: "share of another Session", share: &auth.ShareContext{SessionID: "other", UserID: "owner", Writable: true}, want: "visitor"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			received := make(chan metadata.MD, 1)
+			server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, _ any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+				md, _ := metadata.FromIncomingContext(ctx)
+				received <- md
+				return nil, status.Error(codes.Unimplemented, "routing observed")
+			}))
+			a2apb.RegisterA2AServiceServer(server, &a2apb.UnimplementedA2AServiceServer{})
+			go func() { _ = server.Serve(listener) }()
+			t.Cleanup(server.Stop)
+			dialer, err := NewRuntimeDialer(&configv1.SubstrateConfig{RouterUrl: new("http://" + listener.Addr().String())}, visitorAuth{})
+			require.NoError(t, err)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			ctx = auth.AuthSessionTo(ctx, &authimpl.SimpleSession{P: auth.Principal{ID: "visitor"}})
+			if test.share != nil {
+				ctx = auth.ShareContextTo(ctx, test.share)
+			}
+			client, err := dialer.Dial(ctx, &apiv1.Session{
+				Id: "session", A2AAuthority: substrate.ActorHost("team", "session-session", ""),
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, client.Destroy()) })
+
+			_, err = client.SendMessage(ctx, &a2atype.SendMessageRequest{Message: a2atype.NewMessage(a2atype.MessageRoleUser, a2atype.NewTextPart("hello"))})
+			require.Error(t, err)
+			md := <-received
+			require.Equal(t, []string{test.want}, md.Get("x-user-id"))
+		})
 	}
 }
