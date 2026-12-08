@@ -50,7 +50,7 @@ type httpTestShares struct {
 	digest    []byte
 }
 
-func (s *httpTestShares) GetSessionShareByTokenHash(_ context.Context, digest []byte) (*apiv1.SessionShare, string, error) {
+func (s *httpTestShares) GetSessionShareByTokenHash(_ context.Context, digest []byte, _ time.Time) (*apiv1.SessionShare, string, error) {
 	s.digest = digest
 	return &apiv1.SessionShare{SessionId: s.sessionID}, "owner", s.err
 }

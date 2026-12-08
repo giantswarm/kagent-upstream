@@ -901,7 +901,7 @@ func TestSessionShareCreationRequiresOwner(t *testing.T) {
 	}
 	_, err = client.CreateSessionShare(ctx, share, []byte("token"), "bob")
 	require.ErrorIs(t, err, ErrNotFound)
-	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"))
+	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"), time.Now())
 	require.ErrorIs(t, err, ErrNotFound)
 
 	created, err := client.CreateSessionShare(ctx, share, []byte("token"), "alice")
@@ -934,7 +934,7 @@ func TestSessionSharePermission(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, permission, created.GetPermission())
 
-			resolved, owner, err := client.GetSessionShareByTokenHash(ctx, token)
+			resolved, owner, err := client.GetSessionShareByTokenHash(ctx, token, time.Now())
 			require.NoError(t, err)
 			require.Equal(t, "alice", owner)
 			require.Equal(t, permission, resolved.GetPermission())
@@ -946,6 +946,25 @@ func TestSessionSharePermission(t *testing.T) {
 			}))
 		})
 	}
+}
+
+func TestSessionShareExpiryFollowsTheCallersClock(t *testing.T) {
+	client := NewClient(setupTestDB(t), "public")
+	ctx := t.Context()
+	sessionFixture(t, client, ctx, "team-a", "revision", "assistant", "kagent")
+	session, _, err := client.CreateSession(ctx, newSessionRequest(uuid.NewString(), "assistant", "kagent", ""), "create")
+	require.NoError(t, err)
+	expiresAt := time.Now().Add(time.Hour)
+	_, err = client.CreateSessionShare(ctx, &apiv1.SessionShare{
+		Id: uuid.NewString(), SessionId: session.Id, ExpiresAt: timestamppb.New(expiresAt),
+	}, []byte("token"), "alice")
+	require.NoError(t, err)
+
+	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"), expiresAt.Add(-time.Second))
+	require.NoError(t, err)
+	// The database's clock still has an hour to go; the caller's has passed.
+	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"), expiresAt)
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestSessionShareExpiry(t *testing.T) {
@@ -963,14 +982,14 @@ func TestSessionShareExpiry(t *testing.T) {
 
 	live, err := client.CreateSessionShare(ctx, newShare(time.Now().Add(time.Hour)), []byte("live"), "alice")
 	require.NoError(t, err)
-	resolved, owner, err := client.GetSessionShareByTokenHash(ctx, []byte("live"))
+	resolved, owner, err := client.GetSessionShareByTokenHash(ctx, []byte("live"), time.Now())
 	require.NoError(t, err)
 	require.Equal(t, "alice", owner)
 	require.True(t, proto.Equal(live, resolved), "the expiry survives the round trip")
 
 	expired, err := client.CreateSessionShare(ctx, newShare(time.Now().Add(-time.Second)), []byte("expired"), "alice")
 	require.NoError(t, err)
-	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("expired"))
+	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("expired"), time.Now())
 	require.ErrorIs(t, err, ErrNotFound, "an expired share's token grants nothing")
 
 	listed, err := client.ListSessionShares(ctx, session.Id, "alice", "", 10)
@@ -1009,7 +1028,7 @@ func TestDeletedSessionPreservesRequestIdentityAndHidesAccess(t *testing.T) {
 	require.Empty(t, sessions)
 	_, err = client.UpdateSessionName(ctx, session.Id, "alice", "resurrect")
 	require.ErrorIs(t, err, ErrNotFound)
-	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"))
+	_, _, err = client.GetSessionShareByTokenHash(ctx, []byte("token"), time.Now())
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = client.CreateSessionShare(ctx, share, []byte("new token"), "alice")
 	require.ErrorIs(t, err, ErrNotFound)
@@ -1063,7 +1082,7 @@ func TestShareCreationRacesSessionDeletion(t *testing.T) {
 		if shareErr != nil {
 			require.ErrorIs(t, shareErr, ErrNotFound)
 		}
-		_, _, err = client.GetSessionShareByTokenHash(ctx, token)
+		_, _, err = client.GetSessionShareByTokenHash(ctx, token, time.Now())
 		require.ErrorIs(t, err, ErrNotFound)
 		// A revoked share must actually be removed, releasing its unique token hash.
 		other, _, err := client.CreateSession(ctx, newSessionRequest(uuid.NewString(), "assistant", "kagent", ""), uuid.NewString())
