@@ -23,6 +23,8 @@ type recordingSink struct {
 	onText   func()
 }
 
+func (s *recordingSink) Notice(runtime.Notice) error { return nil }
+
 func (s *recordingSink) SessionStarted(event runtime.SessionStarted) error {
 	s.sessions = append(s.sessions, event)
 	return nil
