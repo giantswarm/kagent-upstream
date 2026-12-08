@@ -21,15 +21,17 @@ import (
 	"github.com/kagent-dev/kagent/go/harness/claude/config"
 	"github.com/kagent-dev/kagent/go/harness/internal/utils"
 	"github.com/kagent-dev/kagent/go/harness/runtime"
+	"github.com/kagent-dev/kagent/go/harness/workspace"
 	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
 // ProcessConfig contains validated, compiler-owned inputs for one Claude Code
 // process. Actor-owned paths and environment are supplied by the adapter.
 type ProcessConfig struct {
-	Executable             string
-	ExpectedVersion        string
-	StrictVersion          bool
+	Executable      string
+	ExpectedVersion string
+	StrictVersion   bool
+	// Workspace is the working directory of a turn whose dispatch names none.
 	Workspace              string
 	Model                  string
 	AppendSystemPromptFile string
@@ -174,6 +176,10 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, sink runtime
 	if seed != nil {
 		message = nil
 	} // --resume replays deferred input without a new user turn.
+	directory, err := d.prepareWorkspace(ctx, sink, seed == nil)
+	if err != nil {
+		return runtime.Outcome{}, err
+	}
 	environment := traceEnvironment(ctx, d.config.Environment)
 	var gate *tracingGate
 	if d.config.AwaitTelemetry {
@@ -185,7 +191,7 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, sink runtime
 	}
 	cmd := exec.Command(d.config.Executable, d.Args(turn)...)
 	utils.ConfigureProcessGroup(cmd)
-	cmd.Dir = d.config.Workspace
+	cmd.Dir = directory
 	cmd.Env = environment
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -511,4 +517,43 @@ func splitMCPName(name string) (server, tool string) {
 		return "", ""
 	}
 	return server, tool
+}
+
+// workspaceNotes is the file the workspace setup explains the session
+// directory in: Claude Code reads it from its working directory on start.
+const workspaceNotes = "CLAUDE.md"
+
+// prepareWorkspace returns the directory the turn works in, the one its
+// dispatch names, read per turn because a runtime restored from a snapshot
+// predates the session's mounts. With setUp, a session directory on a
+// workspace volume is set up first; what could not be cloned or fetched, or a
+// setup that failed, is the turn's first status message and the turn runs. A
+// turn that resumes deferred input works in the same directory without a
+// setup.
+func (d *ProcessDriver) prepareWorkspace(ctx context.Context, sink runtime.EventSink, setUp bool) (string, error) {
+	dispatch := workspace.DispatchFrom(ctx)
+	if !filepath.IsAbs(dispatch.Directory) {
+		return d.config.Workspace, nil
+	}
+	if !setUp {
+		return dispatch.Directory, nil
+	}
+	report, err := workspace.Prepare(ctx, dispatch, workspace.Options{Notes: workspaceNotes, Environment: d.config.Environment})
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if report.SetUp {
+		logging.FromContext(ctx).DebugContext(ctx, "session directory set up", "directory", dispatch.Directory,
+			"cloned", report.Cloned, "fetched", report.Fetched, "problems", len(report.Problems))
+	}
+	notice := report.Notice()
+	if err != nil {
+		notice = strings.TrimSpace("Workspace setup failed: " + err.Error() + "\n" + notice)
+	}
+	if notice != "" {
+		if err := sink.Notice(runtime.Notice{Text: notice}); err != nil {
+			return "", err
+		}
+	}
+	return dispatch.Directory, nil
 }

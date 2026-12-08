@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
 	authimpl "github.com/kagent-dev/kagent/go/core/internal/httpserver/auth"
@@ -146,6 +147,57 @@ func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 			require.Error(t, err)
 			md := <-received
 			require.Equal(t, []string{test.want}, md.Get("x-user-id"))
+		})
+	}
+}
+
+func TestRuntimeDialerNamesTheSessionsWorkspace(t *testing.T) {
+	workspace := &apiv1.SessionVolumeSource{
+		Volume: &apiv1.SessionVolume{CsiDriver: "nfs.csi.k8s.io", VolumeHandle: "workspace"},
+		Mounts: []*apiv1.SessionVolumeMount{
+			{MountPath: substrate.WorkspaceMountPath, SubPath: "sessions/one"},
+			{MountPath: substrate.MirrorsMountPath, SubPath: "mirrors", ReadOnly: true},
+		},
+	}
+	for _, test := range []struct {
+		name               string
+		session            *apiv1.Session
+		directory, mirrors string
+		changed            []string
+	}{
+		{name: "durable data", session: &apiv1.Session{Id: "session"}, directory: substrate.DurableWorkingDirectory},
+		{name: "workspace volume", session: &apiv1.Session{Id: "session", VolumeSource: workspace, Changed: []string{"acme/api", "acme/web"}},
+			directory: substrate.WorkspaceMountPath, mirrors: substrate.MirrorsMountPath, changed: []string{"acme/api,acme/web"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			received := make(chan metadata.MD, 1)
+			server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, _ any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+				md, _ := metadata.FromIncomingContext(ctx)
+				received <- md
+				return nil, status.Error(codes.Unimplemented, "routing observed")
+			}))
+			a2apb.RegisterA2AServiceServer(server, &a2apb.UnimplementedA2AServiceServer{})
+			go func() { _ = server.Serve(listener) }()
+			t.Cleanup(server.Stop)
+			dialer, err := NewRuntimeDialer(&configv1.SubstrateConfig{RouterUrl: new("http://" + listener.Addr().String())}, &runtimeTestAuth{})
+			require.NoError(t, err)
+			ctx := auth.AuthSessionTo(t.Context(), auth.ControlPlaneSession{})
+			test.session.A2AAuthority = substrate.ActorHost("team", "session-session", "")
+			client, err := dialer.Dial(ctx, test.session)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, client.Destroy()) })
+			_, err = client.GetTask(ctx, &a2atype.GetTaskRequest{ID: "task"})
+			require.Error(t, err)
+			md := <-received
+			require.Equal(t, []string{test.directory}, md.Get(apia2a.WorkingDirectoryHeader))
+			if test.mirrors == "" {
+				require.Empty(t, md.Get(apia2a.MirrorsDirectoryHeader))
+			} else {
+				require.Equal(t, []string{test.mirrors}, md.Get(apia2a.MirrorsDirectoryHeader))
+			}
+			require.Equal(t, test.changed, md.Get(apia2a.ChangedRepositoriesHeader))
 		})
 	}
 }
