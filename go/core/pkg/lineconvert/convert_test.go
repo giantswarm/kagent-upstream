@@ -99,7 +99,7 @@ func lineSession(t *testing.T, id string) []byte {
 	b = msg(b, 15, str(str(nil, 1, "team-a"), 2, "my-agent"))
 	b = str(b, 13, "a conversation")
 	b = msg(b, 16, str(nil, 1, "quiesce failed"))
-	b = msg(b, 17, str(nil, 1, "workspace"))
+	b = msg(b, 17, msg(nil, 1, str(nil, 1, "nfs.csi.k8s.io")))
 	b = msg(b, 10, timestamp(t, 1700000000))
 	return b
 }
@@ -260,8 +260,9 @@ func TestConvertLineDatabase(t *testing.T) {
 			require.Equal(t, "a conversation", decoded.GetName())
 			require.Equal(t, int64(1700000000), decoded.GetCreatedAt().GetSeconds())
 			unknown := decoded.ProtoReflect().GetUnknown()
-			require.Equal(t, msg(msg(nil, 16, str(nil, 1, "quiesce failed")), 17, str(nil, 1, "workspace")), []byte(unknown),
-				"the line's fields 16 and 17 keep their bytes")
+			require.Equal(t, msg(nil, 16, str(nil, 1, "quiesce failed")), []byte(unknown),
+				"the line's field 16 keeps its bytes")
+			require.Equal(t, "nfs.csi.k8s.io", decoded.GetVolumeSource().GetVolume().GetCsiDriver(), "the line's field 17 is the session's volume source")
 		}
 		var reason string
 		require.NoError(t, conn.QueryRow(ctx, "SELECT deletion_reason FROM session WHERE id = $1", id.deleted).Scan(&reason))
