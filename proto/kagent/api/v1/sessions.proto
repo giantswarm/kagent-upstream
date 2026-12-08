@@ -224,13 +224,25 @@ message DeleteSessionResponse {
   Session session = 1;
 }
 
-// Grants read-only access to a session, including A2A get, list, and subscribe.
+// What a share's token lets its holder do in the shared session.
+enum SessionSharePermission {
+  // Read only.
+  SESSION_SHARE_PERMISSION_UNSPECIFIED = 0;
+  // Allows A2A get, list, and subscribe operations.
+  SESSION_SHARE_PERMISSION_READ_ONLY = 1;
+  // Also allows A2A send and cancel operations, run in the owner's session.
+  SESSION_SHARE_PERMISSION_READ_WRITE = 2;
+}
+
+// Grants access to a session, including A2A get, list, and subscribe; a
+// READ_WRITE share also A2A send and cancel.
 message SessionShare {
   string id = 1;
   string session_id = 2;
   google.protobuf.Timestamp created_at = 3;
   // When the share's token stops granting access. Unset means never.
   google.protobuf.Timestamp expires_at = 4;
+  SessionSharePermission permission = 10001;
 }
 
 message CreateSessionShareRequest {
@@ -239,6 +251,8 @@ message CreateSessionShareRequest {
   // controller's maximum share lifetime; without one, the share grants access
   // until it is revoked or the session deleted.
   google.protobuf.Duration ttl = 2 [(buf.validate.field).duration.gt = {}];
+  // Unset grants read only.
+  SessionSharePermission permission = 10001 [(buf.validate.field).enum.defined_only = true];
 }
 
 message CreateSessionShareResponse {

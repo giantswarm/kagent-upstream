@@ -285,7 +285,7 @@ func TestServiceCreateShareGeneratesTokenAndUUID(t *testing.T) {
 	service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{})
 	sessionID := "11111111-1111-4111-8111-111111111111"
 
-	share, token, err := service.CreateShare(serviceTestContext("alice"), sessionID, 0)
+	share, token, err := service.CreateShare(serviceTestContext("alice"), sessionID, apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestServiceCreateShareTTL(t *testing.T) {
 			before := time.Now()
 
 			share, _, err := service.CreateShare(serviceTestContext("alice"), "11111111-1111-4111-8111-111111111111",
-				test.ttl)
+				apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED, test.ttl)
 			if test.wantErr {
 				if !serviceerrors.IsCode(err, serviceerrors.CodeInvalidArgument) {
 					t.Fatalf("CreateShare error = %v, want InvalidArgument", err)
@@ -488,7 +488,7 @@ func TestServiceListPassesAgentToStore(t *testing.T) {
 func TestServiceCreateShareMapsMissingOwnerToNotFound(t *testing.T) {
 	store := &serviceTestStore{shareErr: database.ErrNotFound}
 	service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{})
-	share, token, err := service.CreateShare(serviceTestContext("alice"), uuid.NewString(), 0)
+	share, token, err := service.CreateShare(serviceTestContext("alice"), uuid.NewString(), apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED, 0)
 	if !serviceerrors.IsCode(err, serviceerrors.CodeNotFound) {
 		t.Fatalf("CreateShare error = %v, want NotFound", err)
 	}
@@ -574,9 +574,17 @@ func TestServiceGetMapsErrors(t *testing.T) {
 	}
 }
 
-func TestServiceRejectsReadOnlyShareMutationsWithoutTransport(t *testing.T) {
+func TestServiceRejectsShareMutationsWithoutTransport(t *testing.T) {
+	for _, writable := range []bool{false, true} {
+		t.Run(fmt.Sprintf("writable=%t", writable), func(t *testing.T) {
+			testServiceRejectsShareMutations(t, writable)
+		})
+	}
+}
+
+func testServiceRejectsShareMutations(t *testing.T, writable bool) {
 	id := uuid.NewString()
-	ctx := auth.ShareContextTo(serviceTestContext("visitor"), &auth.ShareContext{SessionID: id, UserID: "owner"})
+	ctx := auth.ShareContextTo(serviceTestContext("visitor"), &auth.ShareContext{SessionID: id, UserID: "owner", Writable: writable})
 	// Nil dependencies prove denial happens before storage or lifecycle work,
 	// even though the caller's ordinary authorizer would permit the operation.
 	service := NewService(nil, serviceTestAuthorizer{}, nil)
@@ -590,13 +598,51 @@ func TestServiceRejectsReadOnlyShareMutationsWithoutTransport(t *testing.T) {
 		{name: "share listing", call: func() error { _, err := service.ListShares(ctx, id, 0, ""); return err }},
 		{name: "share revocation", call: func() error { return service.RevokeShare(ctx, id) }},
 		{name: "share creation", call: func() error {
-			_, _, err := service.CreateShare(ctx, id, 0)
+			_, _, err := service.CreateShare(ctx, id, apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED, 0)
 			return err
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := test.call(); !serviceerrors.IsCode(err, serviceerrors.CodePermissionDenied) {
 				t.Fatalf("mutation = %v, want permission denied", err)
+			}
+		})
+	}
+}
+
+func TestServiceWritableShareRunsTurnsInTheOwnersSession(t *testing.T) {
+	id := uuid.NewString()
+	for _, test := range []struct {
+		name     string
+		writable bool
+		verb     auth.Verb
+		code     serviceerrors.Code
+	}{
+		{name: "writable send", writable: true, verb: auth.VerbCreate},
+		{name: "writable continue or cancel", writable: true, verb: auth.VerbUpdate},
+		{name: "writable delete", writable: true, verb: auth.VerbDelete, code: serviceerrors.CodePermissionDenied},
+		{name: "read-only send", verb: auth.VerbCreate, code: serviceerrors.CodePermissionDenied},
+		{name: "read-only cancel", verb: auth.VerbUpdate, code: serviceerrors.CodePermissionDenied},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := auth.ShareContextTo(serviceTestContext("visitor"), &auth.ShareContext{SessionID: id, UserID: "owner", Writable: test.writable})
+			store := &serviceTestStore{getResult: &apiv1.Session{Id: id}}
+			service := NewService(store, serviceTestAuthorizer{}, nil)
+			_, err := service.getAuthorizedTurn(ctx, id, test.verb)
+			if test.code != "" {
+				if !serviceerrors.IsCode(err, test.code) {
+					t.Fatalf("getAuthorizedTurn() = %v, want %s", err, test.code)
+				}
+				if store.getID != "" {
+					t.Fatal("a refused share reached storage")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("getAuthorizedTurn() = %v", err)
+			}
+			if store.getCreator != "owner" {
+				t.Fatalf("turn read the Session as %q, want its owner", store.getCreator)
 			}
 		})
 	}
@@ -808,7 +854,7 @@ func TestServiceCanonicalizesSessionAndShareIdentities(t *testing.T) {
 			return err
 		}, func(s *serviceTestStore) string { return s.renamed.GetId() }},
 		{"create share", auth.VerbCreate, id + "/shares", func(s *Service, input string) error {
-			_, _, err := s.CreateShare(serviceTestContext("alice"), input, 0)
+			_, _, err := s.CreateShare(serviceTestContext("alice"), input, apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED, 0)
 			return err
 		}, func(s *serviceTestStore) string { return s.share.GetSessionId() }},
 		{"list shares", auth.VerbList, id + "/shares", func(s *Service, input string) error {

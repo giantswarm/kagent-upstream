@@ -14,7 +14,8 @@ import (
 )
 
 // toSessionShare decodes a share, rejects disagreement between its payload and
-// indexed identity or session, and takes its expiry from the column.
+// indexed identity or session, and takes its expiry from the column and its
+// permission from session_share_scope.
 func toSessionShare(row sessionShareRow) (*apiv1.SessionShare, error) {
 	share := &apiv1.SessionShare{}
 	if err := proto.Unmarshal(row.Data, share); err != nil {
@@ -24,10 +25,14 @@ func toSessionShare(row sessionShareRow) (*apiv1.SessionShare, error) {
 		return nil, fmt.Errorf("session share %s payload disagrees with indexed columns", row.ID)
 	}
 	share.ExpiresAt = optionalTimestamp(row.ExpiresAt)
+	share.Permission = apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_ONLY
+	if row.Writable {
+		share.Permission = apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_WRITE
+	}
 	return share, nil
 }
 
-// CreateSessionShare stores a read-only share with the supplied ID, expiry, and token
+// CreateSessionShare stores a share with the supplied ID, permission, expiry, and token
 // hash for a session owned by userID and sets its creation time. A missing or unowned
 // session returns ErrNotFound. Callers authorize sharing and generate the token;
 // the plaintext token is never stored. Insertion locks the live session so
@@ -54,20 +59,30 @@ func (c *Client) CreateSessionShare(ctx context.Context, share *apiv1.SessionSha
 		expiresAt = &at
 	}
 	value.ExpiresAt = nil
+	writable := value.GetPermission() == apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_WRITE
+	value.Permission = apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED
 	data, err := proto.Marshal(value)
 	if err != nil {
 		return nil, fmt.Errorf("encode Session share: %w", err)
 	}
 	row, err := queryOne(ctx, c.db, `
-		INSERT INTO session_share (id, session_id, token_hash, data, expires_at)
-		SELECT $1, id, $3, $4, $6 FROM session_record
-		WHERE id = $2 AND user_id = $5 AND state <> 'RUNTIME_STATE_DELETED'
-		FOR UPDATE
-		RETURNING id, session_id, data, expires_at
+		WITH share AS (
+			INSERT INTO session_share (id, session_id, token_hash, data, expires_at)
+			SELECT $1, id, $3, $4, $6 FROM session_record
+			WHERE id = $2 AND user_id = $5 AND state <> 'RUNTIME_STATE_DELETED'
+			FOR UPDATE
+			RETURNING id, session_id, data, expires_at
+		), scope AS (
+			INSERT INTO session_share_scope (share_id, writable)
+			SELECT id, $7 FROM share
+			RETURNING writable
+		)
+		SELECT share.id, share.session_id, share.data, share.expires_at, scope.writable
+		FROM share CROSS JOIN scope
 	`,
 		pgx.RowToStructByNameLax[sessionShareRow], value.Id,
 		value.SessionId,
-		tokenHash, data, userID, expiresAt,
+		tokenHash, data, userID, expiresAt, writable,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create Session share: %w", notFoundOr(err))
@@ -76,13 +91,15 @@ func (c *Client) CreateSessionShare(ctx context.Context, share *apiv1.SessionSha
 }
 
 // GetSessionShareByTokenHash resolves a token digest to its share and the session
-// owner's ID, or ErrNotFound, which an expired share is too. Callers restrict access
-// to read-only operations on the shared session.
+// owner's ID, or ErrNotFound, which an expired share is too. Callers apply the share's
+// permission when granting access.
 func (c *Client) GetSessionShareByTokenHash(ctx context.Context, tokenHash []byte) (*apiv1.SessionShare, string, error) {
 	row, err := queryOne(ctx, c.db, `
-		SELECT s.id, s.session_id, s.data, s.expires_at, i.user_id AS owner_user_id
+		SELECT s.id, s.session_id, s.data, s.expires_at, COALESCE(c.writable, false) AS writable,
+		       i.user_id AS owner_user_id
 		FROM session_share s
 		JOIN session_record i ON i.id = s.session_id
+		LEFT JOIN session_share_scope c ON c.share_id = s.id
 		WHERE s.token_hash = $1 AND i.state <> 'RUNTIME_STATE_DELETED'
 		  AND (s.expires_at IS NULL OR s.expires_at > now())
 	`, pgx.RowToStructByName[sessionShareRow], tokenHash)
@@ -101,8 +118,10 @@ func (c *Client) GetSessionShareByTokenHash(ctx context.Context, tokenHash []byt
 // empty page.
 func (c *Client) ListSessionShares(ctx context.Context, sessionID, userID, afterID string, limit int) ([]*apiv1.SessionShare, error) {
 	rows, err := queryMany(ctx, c.db, `
-		SELECT s.id, s.session_id, s.data, s.expires_at FROM session_share s
+		SELECT s.id, s.session_id, s.data, s.expires_at, COALESCE(c.writable, false) AS writable
+		FROM session_share s
 		JOIN session_record i ON i.id = s.session_id
+		LEFT JOIN session_share_scope c ON c.share_id = s.id
 		WHERE s.session_id = $1 AND i.user_id = $2 AND i.state <> 'RUNTIME_STATE_DELETED'
 		  AND (NULLIF($3::text, '') IS NULL OR s.id > NULLIF($3::text, '')::uuid)
 		ORDER BY s.id
@@ -147,6 +166,7 @@ type sessionShareRow struct {
 	SessionID uuid.UUID
 	Data      []byte
 	ExpiresAt *time.Time
+	Writable  bool
 	// Only token resolution joins the owner; other queries omit this column.
 	OwnerUserID *string
 }

@@ -24,6 +24,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// What a share's token lets its holder do in the shared session.
+type SessionSharePermission int32
+
+const (
+	// Read only.
+	SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED SessionSharePermission = 0
+	// Allows A2A get, list, and subscribe operations.
+	SessionSharePermission_SESSION_SHARE_PERMISSION_READ_ONLY SessionSharePermission = 1
+	// Also allows A2A send and cancel operations, run in the owner's session.
+	SessionSharePermission_SESSION_SHARE_PERMISSION_READ_WRITE SessionSharePermission = 2
+)
+
+// Enum value maps for SessionSharePermission.
+var (
+	SessionSharePermission_name = map[int32]string{
+		0: "SESSION_SHARE_PERMISSION_UNSPECIFIED",
+		1: "SESSION_SHARE_PERMISSION_READ_ONLY",
+		2: "SESSION_SHARE_PERMISSION_READ_WRITE",
+	}
+	SessionSharePermission_value = map[string]int32{
+		"SESSION_SHARE_PERMISSION_UNSPECIFIED": 0,
+		"SESSION_SHARE_PERMISSION_READ_ONLY":   1,
+		"SESSION_SHARE_PERMISSION_READ_WRITE":  2,
+	}
+)
+
+func (x SessionSharePermission) Enum() *SessionSharePermission {
+	p := new(SessionSharePermission)
+	*p = x
+	return p
+}
+
+func (x SessionSharePermission) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SessionSharePermission) Descriptor() protoreflect.EnumDescriptor {
+	return file_kagent_api_v1_sessions_proto_enumTypes[0].Descriptor()
+}
+
+func (SessionSharePermission) Type() protoreflect.EnumType {
+	return &file_kagent_api_v1_sessions_proto_enumTypes[0]
+}
+
+func (x SessionSharePermission) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SessionSharePermission.Descriptor instead.
+func (SessionSharePermission) EnumDescriptor() ([]byte, []int) {
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{0}
+}
+
 type Failure struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -1095,7 +1148,8 @@ func (x *DeleteSessionResponse) GetSession() *Session {
 	return nil
 }
 
-// Grants read-only access to a session, including A2A get, list, and subscribe.
+// Grants access to a session, including A2A get, list, and subscribe; a
+// READ_WRITE share also A2A send and cancel.
 type SessionShare struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1103,6 +1157,7 @@ type SessionShare struct {
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// When the share's token stops granting access. Unset means never.
 	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Permission    SessionSharePermission `protobuf:"varint,10001,opt,name=permission,proto3,enum=kagent.api.v1.SessionSharePermission" json:"permission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1165,13 +1220,22 @@ func (x *SessionShare) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *SessionShare) GetPermission() SessionSharePermission {
+	if x != nil {
+		return x.Permission
+	}
+	return SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED
+}
+
 type CreateSessionShareRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// How long the share's token grants access, from its creation. Unset takes the
 	// controller's maximum share lifetime; without one, the share grants access
 	// until it is revoked or the session deleted.
-	Ttl           *durationpb.Duration `protobuf:"bytes,2,opt,name=ttl,proto3" json:"ttl,omitempty"`
+	Ttl *durationpb.Duration `protobuf:"bytes,2,opt,name=ttl,proto3" json:"ttl,omitempty"`
+	// Unset grants read only.
+	Permission    SessionSharePermission `protobuf:"varint,10001,opt,name=permission,proto3,enum=kagent.api.v1.SessionSharePermission" json:"permission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1218,6 +1282,13 @@ func (x *CreateSessionShareRequest) GetTtl() *durationpb.Duration {
 		return x.Ttl
 	}
 	return nil
+}
+
+func (x *CreateSessionShareRequest) GetPermission() SessionSharePermission {
+	if x != nil {
+		return x.Permission
+	}
+	return SessionSharePermission_SESSION_SHARE_PERMISSION_UNSPECIFIED
 }
 
 type CreateSessionShareResponse struct {
@@ -1542,7 +1613,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\x14\n" +
 	"\x05force\x18\x02 \x01(\bR\x05force\"I\n" +
 	"\x15DeleteSessionResponse\x120\n" +
-	"\asession\x18\x01 \x01(\v2\x16.kagent.api.v1.SessionR\asession\"\xb3\x01\n" +
+	"\asession\x18\x01 \x01(\v2\x16.kagent.api.v1.SessionR\asession\"\xfb\x01\n" +
 	"\fSessionShare\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1550,11 +1621,17 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"{\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12F\n" +
+	"\n" +
+	"permission\x18\x91N \x01(\x0e2%.kagent.api.v1.SessionSharePermissionR\n" +
+	"permission\"\xcd\x01\n" +
 	"\x19CreateSessionShareRequest\x12'\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x125\n" +
-	"\x03ttl\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x02*\x00R\x03ttl\"e\n" +
+	"\x03ttl\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x02*\x00R\x03ttl\x12P\n" +
+	"\n" +
+	"permission\x18\x91N \x01(\x0e2%.kagent.api.v1.SessionSharePermissionB\b\xbaH\x05\x82\x01\x02\x10\x01R\n" +
+	"permission\"e\n" +
 	"\x1aCreateSessionShareResponse\x121\n" +
 	"\x05share\x18\x01 \x01(\v2\x1b.kagent.api.v1.SessionShareR\x05share\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"s\n" +
@@ -1567,7 +1644,11 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\x04page\x18\x02 \x01(\v2\x1b.kagent.api.v1.PageResponseR\x04page\"@\n" +
 	"\x19RevokeSessionShareRequest\x12#\n" +
 	"\bshare_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\ashareId\"\x1c\n" +
-	"\x1aRevokeSessionShareResponse2\xf6\x06\n" +
+	"\x1aRevokeSessionShareResponse*\x93\x01\n" +
+	"\x16SessionSharePermission\x12(\n" +
+	"$SESSION_SHARE_PERMISSION_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"SESSION_SHARE_PERMISSION_READ_ONLY\x10\x01\x12'\n" +
+	"#SESSION_SHARE_PERMISSION_READ_WRITE\x10\x022\xf6\x06\n" +
 	"\x0eSessionService\x12Z\n" +
 	"\rCreateSession\x12#.kagent.api.v1.CreateSessionRequest\x1a$.kagent.api.v1.CreateSessionResponse\x12Q\n" +
 	"\n" +
@@ -1592,94 +1673,98 @@ func file_kagent_api_v1_sessions_proto_rawDescGZIP() []byte {
 	return file_kagent_api_v1_sessions_proto_rawDescData
 }
 
+var file_kagent_api_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_kagent_api_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_kagent_api_v1_sessions_proto_goTypes = []any{
-	(*Failure)(nil),                    // 0: kagent.api.v1.Failure
-	(*Session)(nil),                    // 1: kagent.api.v1.Session
-	(*SessionVolumeSource)(nil),        // 2: kagent.api.v1.SessionVolumeSource
-	(*SessionVolume)(nil),              // 3: kagent.api.v1.SessionVolume
-	(*SessionVolumeMount)(nil),         // 4: kagent.api.v1.SessionVolumeMount
-	(*AgentProvenance)(nil),            // 5: kagent.api.v1.AgentProvenance
-	(*CreateSessionRequest)(nil),       // 6: kagent.api.v1.CreateSessionRequest
-	(*CreateSessionResponse)(nil),      // 7: kagent.api.v1.CreateSessionResponse
-	(*GetSessionRequest)(nil),          // 8: kagent.api.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),         // 9: kagent.api.v1.GetSessionResponse
-	(*ListSessionsRequest)(nil),        // 10: kagent.api.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),       // 11: kagent.api.v1.ListSessionsResponse
-	(*UpdateSessionNameRequest)(nil),   // 12: kagent.api.v1.UpdateSessionNameRequest
-	(*UpdateSessionNameResponse)(nil),  // 13: kagent.api.v1.UpdateSessionNameResponse
-	(*RevertSessionRequest)(nil),       // 14: kagent.api.v1.RevertSessionRequest
-	(*RevertSessionResponse)(nil),      // 15: kagent.api.v1.RevertSessionResponse
-	(*DeleteSessionRequest)(nil),       // 16: kagent.api.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),      // 17: kagent.api.v1.DeleteSessionResponse
-	(*SessionShare)(nil),               // 18: kagent.api.v1.SessionShare
-	(*CreateSessionShareRequest)(nil),  // 19: kagent.api.v1.CreateSessionShareRequest
-	(*CreateSessionShareResponse)(nil), // 20: kagent.api.v1.CreateSessionShareResponse
-	(*ListSessionSharesRequest)(nil),   // 21: kagent.api.v1.ListSessionSharesRequest
-	(*ListSessionSharesResponse)(nil),  // 22: kagent.api.v1.ListSessionSharesResponse
-	(*RevokeSessionShareRequest)(nil),  // 23: kagent.api.v1.RevokeSessionShareRequest
-	(*RevokeSessionShareResponse)(nil), // 24: kagent.api.v1.RevokeSessionShareResponse
-	(RuntimeState)(0),                  // 25: kagent.api.v1.RuntimeState
-	(RuntimeOperation)(0),              // 26: kagent.api.v1.RuntimeOperation
-	(*timestamppb.Timestamp)(nil),      // 27: google.protobuf.Timestamp
-	(*ResourceReference)(nil),          // 28: kagent.api.v1.ResourceReference
-	(*PageRequest)(nil),                // 29: kagent.api.v1.PageRequest
-	(*PageResponse)(nil),               // 30: kagent.api.v1.PageResponse
-	(*durationpb.Duration)(nil),        // 31: google.protobuf.Duration
+	(SessionSharePermission)(0),        // 0: kagent.api.v1.SessionSharePermission
+	(*Failure)(nil),                    // 1: kagent.api.v1.Failure
+	(*Session)(nil),                    // 2: kagent.api.v1.Session
+	(*SessionVolumeSource)(nil),        // 3: kagent.api.v1.SessionVolumeSource
+	(*SessionVolume)(nil),              // 4: kagent.api.v1.SessionVolume
+	(*SessionVolumeMount)(nil),         // 5: kagent.api.v1.SessionVolumeMount
+	(*AgentProvenance)(nil),            // 6: kagent.api.v1.AgentProvenance
+	(*CreateSessionRequest)(nil),       // 7: kagent.api.v1.CreateSessionRequest
+	(*CreateSessionResponse)(nil),      // 8: kagent.api.v1.CreateSessionResponse
+	(*GetSessionRequest)(nil),          // 9: kagent.api.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),         // 10: kagent.api.v1.GetSessionResponse
+	(*ListSessionsRequest)(nil),        // 11: kagent.api.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),       // 12: kagent.api.v1.ListSessionsResponse
+	(*UpdateSessionNameRequest)(nil),   // 13: kagent.api.v1.UpdateSessionNameRequest
+	(*UpdateSessionNameResponse)(nil),  // 14: kagent.api.v1.UpdateSessionNameResponse
+	(*RevertSessionRequest)(nil),       // 15: kagent.api.v1.RevertSessionRequest
+	(*RevertSessionResponse)(nil),      // 16: kagent.api.v1.RevertSessionResponse
+	(*DeleteSessionRequest)(nil),       // 17: kagent.api.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),      // 18: kagent.api.v1.DeleteSessionResponse
+	(*SessionShare)(nil),               // 19: kagent.api.v1.SessionShare
+	(*CreateSessionShareRequest)(nil),  // 20: kagent.api.v1.CreateSessionShareRequest
+	(*CreateSessionShareResponse)(nil), // 21: kagent.api.v1.CreateSessionShareResponse
+	(*ListSessionSharesRequest)(nil),   // 22: kagent.api.v1.ListSessionSharesRequest
+	(*ListSessionSharesResponse)(nil),  // 23: kagent.api.v1.ListSessionSharesResponse
+	(*RevokeSessionShareRequest)(nil),  // 24: kagent.api.v1.RevokeSessionShareRequest
+	(*RevokeSessionShareResponse)(nil), // 25: kagent.api.v1.RevokeSessionShareResponse
+	(RuntimeState)(0),                  // 26: kagent.api.v1.RuntimeState
+	(RuntimeOperation)(0),              // 27: kagent.api.v1.RuntimeOperation
+	(*timestamppb.Timestamp)(nil),      // 28: google.protobuf.Timestamp
+	(*ResourceReference)(nil),          // 29: kagent.api.v1.ResourceReference
+	(*PageRequest)(nil),                // 30: kagent.api.v1.PageRequest
+	(*PageResponse)(nil),               // 31: kagent.api.v1.PageResponse
+	(*durationpb.Duration)(nil),        // 32: google.protobuf.Duration
 }
 var file_kagent_api_v1_sessions_proto_depIdxs = []int32{
-	5,  // 0: kagent.api.v1.Session.agent:type_name -> kagent.api.v1.AgentProvenance
-	25, // 1: kagent.api.v1.Session.state:type_name -> kagent.api.v1.RuntimeState
-	26, // 2: kagent.api.v1.Session.operation:type_name -> kagent.api.v1.RuntimeOperation
-	0,  // 3: kagent.api.v1.Session.failure:type_name -> kagent.api.v1.Failure
-	27, // 4: kagent.api.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	27, // 5: kagent.api.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
-	2,  // 6: kagent.api.v1.Session.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
-	27, // 7: kagent.api.v1.Session.last_turn_time:type_name -> google.protobuf.Timestamp
-	3,  // 8: kagent.api.v1.SessionVolumeSource.volume:type_name -> kagent.api.v1.SessionVolume
-	4,  // 9: kagent.api.v1.SessionVolumeSource.mounts:type_name -> kagent.api.v1.SessionVolumeMount
-	28, // 10: kagent.api.v1.AgentProvenance.ref:type_name -> kagent.api.v1.ResourceReference
-	28, // 11: kagent.api.v1.CreateSessionRequest.agent:type_name -> kagent.api.v1.ResourceReference
-	2,  // 12: kagent.api.v1.CreateSessionRequest.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
-	1,  // 13: kagent.api.v1.CreateSessionResponse.session:type_name -> kagent.api.v1.Session
-	1,  // 14: kagent.api.v1.GetSessionResponse.session:type_name -> kagent.api.v1.Session
-	29, // 15: kagent.api.v1.ListSessionsRequest.page:type_name -> kagent.api.v1.PageRequest
-	28, // 16: kagent.api.v1.ListSessionsRequest.agent:type_name -> kagent.api.v1.ResourceReference
-	1,  // 17: kagent.api.v1.ListSessionsResponse.sessions:type_name -> kagent.api.v1.Session
-	30, // 18: kagent.api.v1.ListSessionsResponse.page:type_name -> kagent.api.v1.PageResponse
-	1,  // 19: kagent.api.v1.UpdateSessionNameResponse.session:type_name -> kagent.api.v1.Session
-	1,  // 20: kagent.api.v1.RevertSessionResponse.session:type_name -> kagent.api.v1.Session
-	1,  // 21: kagent.api.v1.DeleteSessionResponse.session:type_name -> kagent.api.v1.Session
-	27, // 22: kagent.api.v1.SessionShare.created_at:type_name -> google.protobuf.Timestamp
-	27, // 23: kagent.api.v1.SessionShare.expires_at:type_name -> google.protobuf.Timestamp
-	31, // 24: kagent.api.v1.CreateSessionShareRequest.ttl:type_name -> google.protobuf.Duration
-	18, // 25: kagent.api.v1.CreateSessionShareResponse.share:type_name -> kagent.api.v1.SessionShare
-	29, // 26: kagent.api.v1.ListSessionSharesRequest.page:type_name -> kagent.api.v1.PageRequest
-	18, // 27: kagent.api.v1.ListSessionSharesResponse.shares:type_name -> kagent.api.v1.SessionShare
-	30, // 28: kagent.api.v1.ListSessionSharesResponse.page:type_name -> kagent.api.v1.PageResponse
-	6,  // 29: kagent.api.v1.SessionService.CreateSession:input_type -> kagent.api.v1.CreateSessionRequest
-	8,  // 30: kagent.api.v1.SessionService.GetSession:input_type -> kagent.api.v1.GetSessionRequest
-	10, // 31: kagent.api.v1.SessionService.ListSessions:input_type -> kagent.api.v1.ListSessionsRequest
-	12, // 32: kagent.api.v1.SessionService.UpdateSessionName:input_type -> kagent.api.v1.UpdateSessionNameRequest
-	14, // 33: kagent.api.v1.SessionService.RevertSession:input_type -> kagent.api.v1.RevertSessionRequest
-	16, // 34: kagent.api.v1.SessionService.DeleteSession:input_type -> kagent.api.v1.DeleteSessionRequest
-	19, // 35: kagent.api.v1.SessionService.CreateSessionShare:input_type -> kagent.api.v1.CreateSessionShareRequest
-	21, // 36: kagent.api.v1.SessionService.ListSessionShares:input_type -> kagent.api.v1.ListSessionSharesRequest
-	23, // 37: kagent.api.v1.SessionService.RevokeSessionShare:input_type -> kagent.api.v1.RevokeSessionShareRequest
-	7,  // 38: kagent.api.v1.SessionService.CreateSession:output_type -> kagent.api.v1.CreateSessionResponse
-	9,  // 39: kagent.api.v1.SessionService.GetSession:output_type -> kagent.api.v1.GetSessionResponse
-	11, // 40: kagent.api.v1.SessionService.ListSessions:output_type -> kagent.api.v1.ListSessionsResponse
-	13, // 41: kagent.api.v1.SessionService.UpdateSessionName:output_type -> kagent.api.v1.UpdateSessionNameResponse
-	15, // 42: kagent.api.v1.SessionService.RevertSession:output_type -> kagent.api.v1.RevertSessionResponse
-	17, // 43: kagent.api.v1.SessionService.DeleteSession:output_type -> kagent.api.v1.DeleteSessionResponse
-	20, // 44: kagent.api.v1.SessionService.CreateSessionShare:output_type -> kagent.api.v1.CreateSessionShareResponse
-	22, // 45: kagent.api.v1.SessionService.ListSessionShares:output_type -> kagent.api.v1.ListSessionSharesResponse
-	24, // 46: kagent.api.v1.SessionService.RevokeSessionShare:output_type -> kagent.api.v1.RevokeSessionShareResponse
-	38, // [38:47] is the sub-list for method output_type
-	29, // [29:38] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	6,  // 0: kagent.api.v1.Session.agent:type_name -> kagent.api.v1.AgentProvenance
+	26, // 1: kagent.api.v1.Session.state:type_name -> kagent.api.v1.RuntimeState
+	27, // 2: kagent.api.v1.Session.operation:type_name -> kagent.api.v1.RuntimeOperation
+	1,  // 3: kagent.api.v1.Session.failure:type_name -> kagent.api.v1.Failure
+	28, // 4: kagent.api.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	28, // 5: kagent.api.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 6: kagent.api.v1.Session.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
+	28, // 7: kagent.api.v1.Session.last_turn_time:type_name -> google.protobuf.Timestamp
+	4,  // 8: kagent.api.v1.SessionVolumeSource.volume:type_name -> kagent.api.v1.SessionVolume
+	5,  // 9: kagent.api.v1.SessionVolumeSource.mounts:type_name -> kagent.api.v1.SessionVolumeMount
+	29, // 10: kagent.api.v1.AgentProvenance.ref:type_name -> kagent.api.v1.ResourceReference
+	29, // 11: kagent.api.v1.CreateSessionRequest.agent:type_name -> kagent.api.v1.ResourceReference
+	3,  // 12: kagent.api.v1.CreateSessionRequest.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
+	2,  // 13: kagent.api.v1.CreateSessionResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 14: kagent.api.v1.GetSessionResponse.session:type_name -> kagent.api.v1.Session
+	30, // 15: kagent.api.v1.ListSessionsRequest.page:type_name -> kagent.api.v1.PageRequest
+	29, // 16: kagent.api.v1.ListSessionsRequest.agent:type_name -> kagent.api.v1.ResourceReference
+	2,  // 17: kagent.api.v1.ListSessionsResponse.sessions:type_name -> kagent.api.v1.Session
+	31, // 18: kagent.api.v1.ListSessionsResponse.page:type_name -> kagent.api.v1.PageResponse
+	2,  // 19: kagent.api.v1.UpdateSessionNameResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 20: kagent.api.v1.RevertSessionResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 21: kagent.api.v1.DeleteSessionResponse.session:type_name -> kagent.api.v1.Session
+	28, // 22: kagent.api.v1.SessionShare.created_at:type_name -> google.protobuf.Timestamp
+	28, // 23: kagent.api.v1.SessionShare.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 24: kagent.api.v1.SessionShare.permission:type_name -> kagent.api.v1.SessionSharePermission
+	32, // 25: kagent.api.v1.CreateSessionShareRequest.ttl:type_name -> google.protobuf.Duration
+	0,  // 26: kagent.api.v1.CreateSessionShareRequest.permission:type_name -> kagent.api.v1.SessionSharePermission
+	19, // 27: kagent.api.v1.CreateSessionShareResponse.share:type_name -> kagent.api.v1.SessionShare
+	30, // 28: kagent.api.v1.ListSessionSharesRequest.page:type_name -> kagent.api.v1.PageRequest
+	19, // 29: kagent.api.v1.ListSessionSharesResponse.shares:type_name -> kagent.api.v1.SessionShare
+	31, // 30: kagent.api.v1.ListSessionSharesResponse.page:type_name -> kagent.api.v1.PageResponse
+	7,  // 31: kagent.api.v1.SessionService.CreateSession:input_type -> kagent.api.v1.CreateSessionRequest
+	9,  // 32: kagent.api.v1.SessionService.GetSession:input_type -> kagent.api.v1.GetSessionRequest
+	11, // 33: kagent.api.v1.SessionService.ListSessions:input_type -> kagent.api.v1.ListSessionsRequest
+	13, // 34: kagent.api.v1.SessionService.UpdateSessionName:input_type -> kagent.api.v1.UpdateSessionNameRequest
+	15, // 35: kagent.api.v1.SessionService.RevertSession:input_type -> kagent.api.v1.RevertSessionRequest
+	17, // 36: kagent.api.v1.SessionService.DeleteSession:input_type -> kagent.api.v1.DeleteSessionRequest
+	20, // 37: kagent.api.v1.SessionService.CreateSessionShare:input_type -> kagent.api.v1.CreateSessionShareRequest
+	22, // 38: kagent.api.v1.SessionService.ListSessionShares:input_type -> kagent.api.v1.ListSessionSharesRequest
+	24, // 39: kagent.api.v1.SessionService.RevokeSessionShare:input_type -> kagent.api.v1.RevokeSessionShareRequest
+	8,  // 40: kagent.api.v1.SessionService.CreateSession:output_type -> kagent.api.v1.CreateSessionResponse
+	10, // 41: kagent.api.v1.SessionService.GetSession:output_type -> kagent.api.v1.GetSessionResponse
+	12, // 42: kagent.api.v1.SessionService.ListSessions:output_type -> kagent.api.v1.ListSessionsResponse
+	14, // 43: kagent.api.v1.SessionService.UpdateSessionName:output_type -> kagent.api.v1.UpdateSessionNameResponse
+	16, // 44: kagent.api.v1.SessionService.RevertSession:output_type -> kagent.api.v1.RevertSessionResponse
+	18, // 45: kagent.api.v1.SessionService.DeleteSession:output_type -> kagent.api.v1.DeleteSessionResponse
+	21, // 46: kagent.api.v1.SessionService.CreateSessionShare:output_type -> kagent.api.v1.CreateSessionShareResponse
+	23, // 47: kagent.api.v1.SessionService.ListSessionShares:output_type -> kagent.api.v1.ListSessionSharesResponse
+	25, // 48: kagent.api.v1.SessionService.RevokeSessionShare:output_type -> kagent.api.v1.RevokeSessionShareResponse
+	40, // [40:49] is the sub-list for method output_type
+	31, // [31:40] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_kagent_api_v1_sessions_proto_init() }
@@ -1694,13 +1779,14 @@ func file_kagent_api_v1_sessions_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kagent_api_v1_sessions_proto_rawDesc), len(file_kagent_api_v1_sessions_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_kagent_api_v1_sessions_proto_goTypes,
 		DependencyIndexes: file_kagent_api_v1_sessions_proto_depIdxs,
+		EnumInfos:         file_kagent_api_v1_sessions_proto_enumTypes,
 		MessageInfos:      file_kagent_api_v1_sessions_proto_msgTypes,
 	}.Build()
 	File_kagent_api_v1_sessions_proto = out.File

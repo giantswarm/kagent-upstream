@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -913,6 +914,38 @@ func TestSessionShareCreationRequiresOwner(t *testing.T) {
 	share.Id = uuid.NewString()
 	_, err = client.CreateSessionShare(ctx, share, []byte("missing-token"), "alice")
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestSessionSharePermission(t *testing.T) {
+	client := NewClient(setupTestDB(t), "public")
+	ctx := t.Context()
+	sessionFixture(t, client, ctx, "team-a", "revision", "assistant", "kagent")
+	session, _, err := client.CreateSession(ctx, newSessionRequest(uuid.NewString(), "assistant", "kagent", ""), "create")
+	require.NoError(t, err)
+	for _, permission := range []apiv1.SessionSharePermission{
+		apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_ONLY,
+		apiv1.SessionSharePermission_SESSION_SHARE_PERMISSION_READ_WRITE,
+	} {
+		t.Run(permission.String(), func(t *testing.T) {
+			token := []byte(permission.String())
+			created, err := client.CreateSessionShare(ctx, &apiv1.SessionShare{
+				Id: uuid.NewString(), SessionId: session.Id, Permission: permission,
+			}, token, "alice")
+			require.NoError(t, err)
+			require.Equal(t, permission, created.GetPermission())
+
+			resolved, owner, err := client.GetSessionShareByTokenHash(ctx, token)
+			require.NoError(t, err)
+			require.Equal(t, "alice", owner)
+			require.Equal(t, permission, resolved.GetPermission())
+
+			listed, err := client.ListSessionShares(ctx, session.Id, "alice", "", 10)
+			require.NoError(t, err)
+			require.True(t, slices.ContainsFunc(listed, func(share *apiv1.SessionShare) bool {
+				return share.GetId() == created.GetId() && share.GetPermission() == permission
+			}))
+		})
+	}
 }
 
 func TestSessionShareExpiry(t *testing.T) {
