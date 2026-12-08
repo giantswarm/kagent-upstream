@@ -278,3 +278,31 @@ func TestQuiescenceCancellationRetainsClaim(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, pending, "a retained claim must not be treated as retryable work")
 }
+
+func TestQuiescenceSuspendsUnderANewerFencingTokenEachTime(t *testing.T) {
+	store, session := lifecycleFixture(t)
+	actors := &lifecycleTestActors{actors: map[string]*ateapipb.Actor{}}
+	workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Hour)
+	session, err := workflow.Create(t.Context(), session)
+	require.NoError(t, err)
+
+	var executors []string
+	for range 2 {
+		request := stageQuiescenceTask(t, store.Client, session, a2a.TaskStateCompleted)
+		require.NoError(t, store.SettleSessionTask(t.Context(), session.Id, request.TaskId, request.Version))
+		work, err := store.ClaimSessionQuiescence(t.Context())
+		require.NoError(t, err)
+		executors = append(executors, work.ExecutorID.String())
+		workflow.quiesceIdleSession(t.Context(), work)
+		resumed, err := actors.ResumeActor(t.Context(), store.revision.ActorTemplateAtespace, substrate.ActorName(session.Id))
+		require.NoError(t, err)
+		require.Equal(t, ateapipb.ActorState_ACTOR_STATE_RUNNING, resumed.GetStatus().GetState())
+	}
+
+	require.Len(t, actors.fencingTokens, 2)
+	for i, token := range actors.fencingTokens {
+		require.NotNil(t, token, "every quiescence Suspend is fenced")
+		require.Equal(t, executors[i], token.GetHolder(), "the token names the claim's holder")
+	}
+	require.Greater(t, actors.fencingTokens[1].GetGeneration(), actors.fencingTokens[0].GetGeneration())
+}

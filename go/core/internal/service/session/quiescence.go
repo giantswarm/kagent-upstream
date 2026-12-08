@@ -3,12 +3,17 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/kagent-dev/kagent/go/core/internal/database"
+	"github.com/kagent-dev/kagent/go/core/internal/substrate"
 	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
@@ -73,13 +78,27 @@ func (w *ActorWorkflow) Start(ctx context.Context) error {
 }
 
 func (w *ActorWorkflow) quiesceIdleSession(ctx context.Context, work *database.SessionQuiescence) {
-	runtimeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	log := logging.FromContext(ctx).With("session_id", work.Session.Id, "version", work.Version, "executor_id", work.ExecutorID)
+	// Every Suspend carries this holder's fencing token, newer than any an
+	// earlier holder sent: Substrate refuses a late Suspend of a holder this
+	// one replaced, and refuses this one once a later holder's token is
+	// recorded.
+	generation, err := w.store.NextQuiescenceFencingGeneration(ctx)
+	if err != nil {
+		log.ErrorContext(ctx, "take a fencing generation", "error", err)
+		return
+	}
+	runtimeCtx, cancel := context.WithTimeout(substrate.WithFencingToken(ctx, work.ExecutorID.String(), generation), database.RuntimeOperationTimeout)
 	snapshot, err := w.Quiesce(runtimeCtx, work.Session)
 	cancel()
 	if err != nil {
-		// No timeout-based takeover: the Substrate request may still complete.
-		// Keep admission closed until its outcome can be safely reconciled.
-		logging.FromContext(ctx).ErrorContext(ctx, "runtime boundary outcome unknown", "session_id", work.Session.Id, "version", work.Version, "error", err)
+		// The Substrate request may still complete. Keep admission closed
+		// until its outcome can be safely reconciled.
+		if st := status.Convert(err); st.Code() == codes.FailedPrecondition && strings.Contains(st.Message(), "fencing token") {
+			log.InfoContext(ctx, "runtime boundary superseded by a newer fencing token", "error", err)
+			return
+		}
+		log.ErrorContext(ctx, "runtime boundary outcome unknown", "error", err)
 		return
 	}
 	// Keep a known snapshot until its reference is stored. Retry database failures

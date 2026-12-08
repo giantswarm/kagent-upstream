@@ -3,7 +3,9 @@ package lineconvert
 import (
 	"context"
 	"embed"
+	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -244,7 +246,7 @@ func TestConvertLineDatabase(t *testing.T) {
 		return v
 	}
 	require.Equal(t, []int64{1, 2, 3}, versions("schema_migrations"), "core names upstream's versions only")
-	require.Equal(t, []int64{1, 2, 3}, versions("giantswarm_schema_migrations"))
+	require.Equal(t, lineVersions(t), versions("giantswarm_schema_migrations"), "the line's track runs every embedded migration")
 
 	t.Run("sessions decode as kagent.api.v1", func(t *testing.T) {
 		for session, uid := range map[uuid.UUID]string{id.session: "uid-1", id.deleted: ""} {
@@ -411,4 +413,22 @@ func TestMemoryKey(t *testing.T) {
 		require.Equal(t, want.key, got, key)
 		require.Equal(t, want.state, state, key)
 	}
+}
+
+// lineVersions lists the versions of the line's embedded migrations.
+func lineVersions(t *testing.T) []int64 {
+	t.Helper()
+	entries, err := fs.ReadDir(migrations.LineFS, "giantswarm")
+	require.NoError(t, err)
+	var out []int64
+	for _, entry := range entries {
+		version, _, ok := strings.Cut(entry.Name(), "_")
+		if !ok || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		v, err := strconv.ParseInt(version, 10, 64)
+		require.NoError(t, err)
+		out = append(out, v)
+	}
+	return out
 }

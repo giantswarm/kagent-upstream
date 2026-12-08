@@ -188,6 +188,7 @@ type lifecycleTestActors struct {
 	policyRevision string
 	policyActor    string
 	policyCalls    int
+	fencingTokens  []*ateapipb.FencingToken
 }
 
 func actorKey(atespace, name string) string { return atespace + "/" + name }
@@ -238,9 +239,10 @@ func (a *lifecycleTestActors) ResumeActor(_ context.Context, atespace, name stri
 	return proto.CloneOf(actor), nil
 }
 
-func (a *lifecycleTestActors) SuspendActor(_ context.Context, atespace, name string) (*ateapipb.Actor, error) {
+func (a *lifecycleTestActors) SuspendActor(ctx context.Context, atespace, name string) (*ateapipb.Actor, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.fencingTokens = append(a.fencingTokens, substrate.FencingTokenFrom(ctx))
 	actor := a.actors[actorKey(atespace, name)]
 	actor.Status.State = ateapipb.ActorState_ACTOR_STATE_SUSPENDED
 	actor.Status.Snapshots = []*ateapipb.Snapshot{{Generation: 1, Fidelity: ateapipb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, ActorTemplateUid: "template-uid", DurableSnapshot: &ateapipb.SnapshotStorage{State: ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED, Object: &ateapipb.ObjectSnapshot{SnapshotUri: "s3://snapshots/snapshot-1"}}}}
