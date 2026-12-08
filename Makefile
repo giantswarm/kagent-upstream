@@ -234,6 +234,13 @@ init-git-hooks:  ## Use the tracked version of Git hooks from this repo
 SUBSTRATE_REPO ?= oci://gsoci.azurecr.io/giantswarm/substrate/helm # Override for local dev when consuming a locally-published chart, e.g. oci://localhost:5001/kagent-dev/substrate/helm
 SUBSTRATE_PODCERT_REPO ?= $(SUBSTRATE_REPO)
 SUBSTRATE_PODCERT_VERSION ?= $(SUBSTRATE_VERSION)
+SUBSTRATE_MODULE_VERSION ?= $(shell $(AWK) '/^replace go\.ate\.dev\/substrate / { print $$NF }' go/go.mod)
+
+.PHONY: substrate-pin
+substrate-pin: ## Print the Substrate pin as KEY=VALUE lines (ci.yaml reads them, so the e2e cluster runs the same Substrate the charts depend on)
+	@echo SUBSTRATE_VERSION=$(strip $(SUBSTRATE_VERSION))
+	@echo SUBSTRATE_REPO=$(strip $(SUBSTRATE_REPO))
+	@echo SUBSTRATE_MODULE_VERSION=$(strip $(SUBSTRATE_MODULE_VERSION))
 
 HELM_ACTION=upgrade --install
 
