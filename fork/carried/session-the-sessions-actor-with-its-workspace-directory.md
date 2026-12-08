@@ -11,7 +11,7 @@ upstream:
   refs: [agent-substrate/substrate#1637, agent-substrate/substrate#1988, agent-substrate/substrate#2567, agent-substrate/substrate#2828, agent-substrate/substrate#3053]
   exit: 'after as#3053 (on as#2828 and as#2567) and as#1988 merge upstream'
 depends_on: []
-verified: 2026-10-21
+verified: 2026-12-08
 ---
 # feat(session): the Session's actor with its workspace directory
 
@@ -30,3 +30,4 @@ to file; with the volume source and the admission, once the Substrate mount of a
 The ref kagent-dev/kagent#1988 (an unrelated CEL validation pull request, merged 2026-06-12) is corrected to agent-substrate/substrate#1988 (open, configurable volume access modes), the item the exit names.
 
 Upstream's mount of one shared volume across actors is a stack of open drafts under agent-substrate/substrate#1637: #2567 (an atespace-scoped `SharedVolume` an actor mounts, on the merged `Volume.external` union of #2653), #2828 (`VolumeMount.sub_path` and `VolumeMount.read_only`, the per-mount directory view and permission) and #3053 (`Actor.shared_volume_sub_paths`, set at `CreateActor` and keyed by the template's volume name, the per-actor directory). Together they are the upstream shape of the line's `Actor.existing_volumes` with `${SESSION_ID}` expanded: the filing reshapes this commit onto `external.shared_volume` with a per-actor sub-path once #3053 and its stack have merged, and concurrent read-write holders still need #1988's `READ_WRITE_MANY`. agent-substrate/substrate#1994 (the preview gate for external volumes) merged on 2026-10-15; the installation's ate-api enables it.
+- 2026-12-08: re-seated on the Substrate 2.0 line's existing volumes (`Volume.existing_volume`, `Actor.existing_volumes` 10001, `VolumeMount.sub_path`/`read_only`): every template declares `workspace` and `workspace-mirrors`, a Session supplies them at create, a fork on a source is refused (no Actor with existing volumes from a tag). `Session.last_turn_time` is field 20, the working directory rides `x-kagent-working-directory`, and the chart's management Role may now create the `SessionDirectoryReleased` Event (the 1.x line had no such grant). The Kind lane's NFS class returns with the workspace e2e rows

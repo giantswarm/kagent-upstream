@@ -6,18 +6,12 @@ category: feature
 status: carried
 commits:
   - 'feat(session): configurable admission verifying a signed grant'
-  - 'fix(session): a JWKS that never answers makes the grant keys unavailable'
-  - 'test(e2e): retry a Session create while the grant keys are unavailable'
-  - 'fix(session): log the refused admission on the controller''s logger'
-  - 'chore(e2e): refuse an expired, another person''s and another volume''s grant'
-  - 'test(e2e): wait for the admission''s grant keys before signing grants'
-  - 'fix(session): refuse a changed entry that is not owner/repository'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3153, kagent-dev/kagent#3155, kagent-dev/kagent#3156, giantswarm/kagent-upstream#770]
   exit: 'after agent-substrate/substrate#2567 lands, reshaped onto its shared volumes'
-depends_on: [api-workspace-volume-reference-and-admission-token, session-refuse-a-workspace-grant-for-another]
-verified: 2026-10-21
+depends_on: [api-workspace-volume-reference-and-admission-token]
+verified: 2026-12-08
 ---
 # feat(session): configurable admission verifying a signed grant
 
@@ -38,3 +32,4 @@ The e2e of the admission's refusals on the installed controller (`chore(e2e): re
 kagent-dev/kagent#3153 merged 2026-10-13 (`16e63ca5`) is the configuration schema the rebased upstream form follows, not this change's exit, so it stays in `refs` as related work.
 
 kagent-dev/kagent#3155 and #3156 were closed upstream unmerged on 2026-10-20: upstream's maintainers prefer Substrate's shared volumes to a per-Session volume reference, and the work returns once agent-substrate/substrate#2567 lands. The upstream-ready commit stays prepared as branch `upstream/session-volume-admission-2` (`5d3f43d1`) with its e2e on `upstream/session-admission-e2e` (`3dfdc7086`); it is reshaped onto Substrate's shared-volume API before a human files it again.
+- 2026-12-08: re-seated on kagent v1.0.1 as one commit: configured by `config.sessions.admission.jwt` (SessionsConfig field 10001) instead of `KAGENT_SESSION_ADMISSION_JWT_*`, keys through upstream's jwx `AutoRefresh` instead of the line's own key set, and the fixes of the 1.x row folded in (keys that never answer are Unavailable, the refusal logged on the controller's logger, the `owner/repository` rule for changed entries, the Agent namespace check and the https requirement with a running controller on a refused URL, the last two from their own rows). A grant's `providers` grant nothing: a Session's egress credentials are the person's own (the re-pin's git-as-the-person decision). Its e2e commits return with the workspace e2e rows
