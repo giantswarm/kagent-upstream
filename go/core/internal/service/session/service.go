@@ -66,6 +66,8 @@ type Service struct {
 	authorizer  auth.Authorizer
 	workflow    sessionWorkflow
 	shareMaxTTL time.Duration
+	// volumeAdmission admits a session's workspace volume (WithVolumeAdmission).
+	volumeAdmission VolumeAdmission
 }
 
 type Option func(*Service)
@@ -90,8 +92,20 @@ func NewService(store store, authorizer auth.Authorizer, workflow sessionWorkflo
 // name leaves the conversation identified by its id, which is how every session
 // created before names existed behaves.
 func (s *Service) Create(ctx context.Context, agent *apiv1.ResourceReference, requestID, name string) (*apiv1.Session, error) {
+	return s.CreateSession(ctx, CreateRequest{Agent: agent, RequestID: requestID, Name: name})
+}
+
+// CreateSession is Create with the optional workspace volume: a request
+// without a volume source and admission token is handled as Create.
+func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*apiv1.Session, error) {
+	agent, requestID, name := request.Agent, request.RequestID, request.Name
 	if err := validateCreate(agent, requestID); err != nil {
 		return nil, err
+	}
+	if request.VolumeSource != nil {
+		if err := validateVolumeSource(request.VolumeSource); err != nil {
+			return nil, err
+		}
 	}
 	creator, err := s.authorizeResource(ctx, auth.VerbCreate, auth.Resource{Type: "Session", Namespace: agent.Namespace})
 	if err != nil {
@@ -107,12 +121,16 @@ func (s *Service) Create(ctx context.Context, agent *apiv1.ResourceReference, re
 	}); err != nil {
 		return nil, serviceerrors.NewPermissionDenied("Not authorized to access target Agent", err)
 	}
+	if err := s.admitVolume(ctx, creator, request); err != nil {
+		return nil, err
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to generate Session identifier", err)
 	}
 	session, _, err := s.store.CreateSession(ctx, &apiv1.Session{
 		Id: id.String(), Creator: creator, Name: name, Agent: &apiv1.AgentProvenance{Ref: agent},
+		VolumeSource: request.VolumeSource,
 	}, requestID)
 	if errors.Is(err, database.ErrIdempotencyConflict) {
 		return nil, serviceerrors.NewAlreadyExists("request_id was already used for a different Session", err)

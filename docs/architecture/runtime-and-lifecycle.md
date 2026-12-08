@@ -120,6 +120,20 @@ can issue lifecycle calls without session-local execution claims. PostgreSQL tes
 Actor responses verify claim ordering, delayed callers, and lost responses; live
 Substrate settlement and the complete multi-replica rollout remain acceptance work.
 
+### Session volume (Giant Swarm line)
+
+`CreateSessionRequest.volume_source` names an existing read-write-many volume
+by its CSI driver and handle, and the mounts of it the Session's actor gets: a
+clean relative sub-path of the volume (`${SESSION_ID}` stands for the Session's
+id) at a clean absolute path outside `/data`, at most one of them read-write,
+the Session's own directory. kagent never creates or deletes the volume. The
+source is stored on the Session, shown on get and list, and part of a create's
+retry identity. `admission_token` is handed to the installation's configured
+volume admission and to nothing else: it is never stored or shown. Without an
+admission, a create that names a source or carries a token is refused
+`FailedPrecondition` ("this installation admits no Session volume"). A create
+without either is handled as before.
+
 ## Idle expiration
 
 Sessions expire after seven days without task activity by default, using the same
