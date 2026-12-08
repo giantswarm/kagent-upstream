@@ -7,11 +7,11 @@ status: carried
 commits:
   - 'fix(harness): let Claude''s own git trust the session''s mirrors'
 upstream:
-  outcome: open
+  outcome: to-file
   refs: [kagent-dev/kagent#3157, kagent-dev/kagent#3158]
-  exit: '#3157 merges'
+  exit: 'an upstream session volume source lands (issue to file, the re-pin''s workspace decision), then kagent-dev/kagent#3157 and kagent-dev/kagent#3158 reopened on v1.0.x'
 depends_on: [harness-claude-in-its-session-directory-changed]
-verified: 2026-10-19
+verified: 2026-12-08
 ---
 # fix(harness): let Claude's own git trust the session's mirrors
 
@@ -26,3 +26,5 @@ The bare mirrors on a Session's read-only `/mirrors` mount belong to the volume'
 ## History
 
 folded into kagent-dev/kagent#3157 (branch `upstream/claude-session-directory`) with the commit it fixes; drops at the re-pin onto an upstream with #3157 Rebased onto upstream `main` @ `7a0a4fd0` and folded with the Go ADK setup and the returning-session notice into one upstream-ready commit as branch `upstream/session-first-turn-fetch` (`12de768a`, DCO-signed, no fork references, `make -C go test` and lint green there); it supersedes the heads above, and a human decides whether it replaces kagent-dev/kagent#3157 and #3158.
+
+- 2026-12-08: re-seated on kagent v1.0.1 (`release/v1.0.x@ef9b671e`) unchanged: `workspace.TrustMirrors` and the claude driver's `GIT_CONFIG_COUNT` entry, with the line's driver test for the dispatched directory. Still needed on v1.0.1: its image runs Claude Code as uid 65532, not as the mirrors' owner.

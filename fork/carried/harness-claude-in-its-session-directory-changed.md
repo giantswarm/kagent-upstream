@@ -16,11 +16,11 @@ commits:
   - 'fix(harness/workspace): remove a clone whose local branch was not removed'
   - 'fix(harness/workspace): move a clone into place only once it is finished'
 upstream:
-  outcome: open
+  outcome: to-file
   refs: [kagent-dev/kagent#3157, kagent-dev/kagent#3158, giantswarm/kagent-upstream#769, giantswarm/kagent-upstream#770]
-  exit: '#3157 rebased and merged'
+  exit: 'an upstream session volume source lands (issue to file, the re-pin''s workspace decision), then kagent-dev/kagent#3157 and kagent-dev/kagent#3158 reopened on v1.0.x'
 depends_on: [harness-agent-git-trusts-the-mirrors]
-verified: 2026-10-27
+verified: 2026-12-08
 ---
 # feat(harness): claude in its session directory, changed repos fetched
 
@@ -37,3 +37,5 @@ the `claude` Harness ran Claude Code in the fixed `/data/workspace`, so a Sessio
 open upstream as kagent-dev/kagent#3157 (branch `upstream/claude-session-directory`, off upstream `main`). The upstream form declares the dispatch headers in `go/api/a2a` beside `DispatchHeader`, folds in the mirrors' `safe.directory` fix (`harness-agent-git-trusts-the-mirrors.md`) and leaves out the run-as-root `prepare-workspace` subcommand: upstream's image starts Claude Code as its own user, so its setup needs no hand-over. At the re-pin onto an upstream with #3157 this commit shrinks to that subcommand. #3157 conflicts with upstream `main`; its rebased head is prepared as branch `upstream/claude-session-directory-2` (`e6c7072d9`, on the mirror `main` @ `b42a6c53a`) Rebased onto upstream `main` @ `7a0a4fd0` and folded with the Go ADK setup and the returning-session notice into one upstream-ready commit as branch `upstream/session-first-turn-fetch` (`12de768a`, DCO-signed, no fork references, `make -C go test` and lint green there); it supersedes the heads above, and a human decides whether it replaces kagent-dev/kagent#3157 and #3158.
 
 2026-10-26: giantswarm/kagent-upstream#769 and #770 are the line's own bug reports, closed on 2026-10-21 as fixed on the line by giantswarm/kagent-upstream#796 (v1.22.4); the upstream thread is unchanged, kagent-dev/kagent#3157 and #3158 are still open. On 2026-10-27 kagent-dev/kagent#3157 and #3158 were rebased onto upstream `main` @ `bc2a745ca` from `upstream/session-first-turn-fetch`, split back into one commit each (`cb75c2695` on `upstream/claude-session-directory`, `96990f006` on `upstream/adk-session-directory`), with the retry of a failed clone or fetch, the clone that keeps no mirror path as origin, the fetch failure label and the workspace setup notice mark folded in; the Go ADK part follows upstream's builtin tools (kagent-dev/kagent#3283), which have no scratch directory. kagent-dev/kagent#3155 and #3156 (the volume source on CreateSession) were closed on 2026-10-20 in favour of Substrate's shared volumes (agent-substrate/substrate#2567).
+
+- 2026-12-08: kagent-dev/kagent#3157 and kagent-dev/kagent#3158 were closed unmerged by the stale bot (2026-11-24, 2026-11-18). Re-seated on kagent v1.0.1 (`release/v1.0.x@ef9b671e`): the gateway forwards the mirrors directory and the changed repositories beside the working directory (`go/api/a2a` headers), and the setup runs in-process in the runtime through `go/harness/workspace`. The v1.0.1 image already starts Claude Code as uid 65532, so the line's run-as-root `prepare-workspace` subcommand and its hand-over are not carried.

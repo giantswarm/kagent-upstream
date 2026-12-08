@@ -7,11 +7,11 @@ status: carried
 commits:
   - 'feat(adk): set up the session directory, fetch changed repos'
 upstream:
-  outcome: open
+  outcome: to-file
   refs: [kagent-dev/kagent#3131, kagent-dev/kagent#3157, kagent-dev/kagent#3158]
-  exit: '#3158 rebased and merged'
+  exit: 'an upstream session volume source lands (issue to file, the re-pin''s workspace decision), then kagent-dev/kagent#3157 and kagent-dev/kagent#3158 reopened on v1.0.x'
 depends_on: [harness-claude-in-its-session-directory-changed]
-verified: 2026-10-27
+verified: 2026-12-08
 ---
 # feat(adk): set up the session directory, fetch changed repos
 
@@ -26,3 +26,5 @@ on the `kagent` Harness a Session admitted on a workspace volume started with an
 ## History
 
 open upstream as kagent-dev/kagent#3158 (branch `upstream/adk-session-directory`, stacked on #3157). The upstream form builds on upstream's skills-only `NewSkillExecutionTools` rather than on `adk-register-the-execution-tools-without-skills.md`, and keeps the turn's directory in a `go/adk/pkg/turn` package (`directory.go`), beside kagent-dev/kagent#3131's files in that package; the tools resolve paths in the turn's directory exactly as here. #3158 conflicts with upstream `main`; its rebased head is prepared as branch `upstream/adk-session-directory-2` (`f01184e29`, on `upstream/claude-session-directory-2`) Rebased onto upstream `main` @ `7a0a4fd0` and folded with the Go ADK setup and the returning-session notice into one upstream-ready commit as branch `upstream/session-first-turn-fetch` (`12de768a`, DCO-signed, no fork references, `make -C go test` and lint green there); it supersedes the heads above, and a human decides whether it replaces kagent-dev/kagent#3157 and #3158. On 2026-10-27 kagent-dev/kagent#3157 and #3158 were rebased onto upstream `main` @ `bc2a745ca` from `upstream/session-first-turn-fetch`, split back into one commit each (`cb75c2695` on `upstream/claude-session-directory`, `96990f006` on `upstream/adk-session-directory`), with the retry of a failed clone or fetch, the clone that keeps no mirror path as origin, the fetch failure label and the workspace setup notice mark folded in; the Go ADK part follows upstream's builtin tools (kagent-dev/kagent#3283), which have no scratch directory. kagent-dev/kagent#3155 and #3156 (the volume source on CreateSession) were closed on 2026-10-20 in favour of Substrate's shared volumes (agent-substrate/substrate#2567).
+
+- 2026-12-08: re-seated on kagent v1.0.1 (`release/v1.0.x@ef9b671e`). The dispatch headers are read from `go/api/a2a` (`apia2a.`), not `go/api/adk`. v1.0.1's builtin tools (kagent-dev/kagent#3283) have no scratch directory: a turn whose dispatch names no directory keeps the configured workspace. The setup uses `go/harness/workspace` with `AGENTS.md` as its notes, as on the line. The line's allowlisted command environment (`turn.CommandEnvironment`) is not part of this commit: it stays with `adk-run-bash-tool-commands-on-an-allowlisted`, since v1.0.1 keeps the Actor environment for bash on purpose.
