@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	"github.com/kagent-dev/kagent/go/api/client"
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
@@ -87,5 +88,6 @@ func (u *upstreamAuthInterceptor) Before(ctx context.Context, req *a2aclient.Req
 		}
 	}
 	req.ServiceParams["ate-target-actor"] = []string{u.targetActor}
+	req.ServiceParams[apia2a.WorkingDirectoryHeader] = []string{substrate.WorkingDirectory(u.session)}
 	return ctx, nil, nil
 }

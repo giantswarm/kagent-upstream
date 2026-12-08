@@ -31,6 +31,14 @@
   - services
   verbs:
   - delete
+# Giant Swarm line: the SessionDirectoryReleased Event a deleted Session with a
+# workspace volume leaves on its Agent, for the volume's owner.
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
 {{- end -}}
 
 {{- include "kagent.rbac.validate" . -}}
