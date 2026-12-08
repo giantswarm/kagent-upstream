@@ -25,3 +25,8 @@ var ErrObjectDeleting = fmt.Errorf("object is being deleted: %w", ErrNotFound)
 // ErrActiveTurn reports a dispatch refused because an earlier turn is still open.
 // It also matches ErrConflict.
 var ErrActiveTurn = fmt.Errorf("an earlier turn is still open: %w", ErrConflict)
+
+// ErrRuntimeRecrashed reports a crash recovery that would revert the Actor to
+// the snapshot the previous recovery restored: the runtime crashed again
+// before saving anything new. It also matches ErrFailedPrecondition.
+var ErrRuntimeRecrashed = fmt.Errorf("the runtime crashed again at the snapshot its last recovery restored: %w", ErrFailedPrecondition)

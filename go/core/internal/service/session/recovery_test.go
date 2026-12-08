@@ -771,3 +771,35 @@ func TestSendRecoversACrashDuringSuspension(t *testing.T) {
 		})
 	}
 }
+
+func TestCrashAtTheRestoredSnapshotIsTheLoss(t *testing.T) {
+	for name, saved := range map[string]bool{"crashed again before a newer snapshot": false, "crashed after a newer snapshot": true} {
+		t.Run(name, func(t *testing.T) {
+			store, actors, session, _, _ := crashedTurnFixture(t)
+			workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Minute)
+			recovered, err := workflow.Revert(t.Context(), session)
+			require.NoError(t, err)
+			require.Equal(t, apiv1.RuntimeState_RUNTIME_STATE_READY, recovered.State)
+
+			actors.mu.Lock()
+			actor := actors.actors[actorKey("team-a", substrate.ActorName(session.Id))]
+			if saved {
+				actor.Status.Snapshots = []*ateapipb.Snapshot{{Generation: 2, Fidelity: ateapipb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, ActorTemplateUid: "template-uid",
+					DurableSnapshot: &ateapipb.SnapshotStorage{State: ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED, Object: &ateapipb.ObjectSnapshot{SnapshotUri: "s3://snapshots/after-a-turn"}}}}
+			}
+			actor.Status.State = ateapipb.ActorState_ACTOR_STATE_CRASHED
+			actors.mu.Unlock()
+
+			again, err := workflow.Revert(t.Context(), recovered)
+			if saved {
+				require.NoError(t, err)
+				require.Equal(t, apiv1.RuntimeState_RUNTIME_STATE_READY, again.State)
+				return
+			}
+			require.ErrorIs(t, err, errRuntimeUnrecoverable)
+			stored, err := store.GetSessionByID(t.Context(), session.Id)
+			require.NoError(t, err)
+			require.True(t, database.RuntimeLost(stored), "the second crash at the restored snapshot is recorded lost")
+		})
+	}
+}

@@ -272,6 +272,11 @@ retires the claim in its transaction, so a late finish records nothing.
 
 Execution reverts the same Actor to its last durable snapshot without replaying
 input. A runtime without a durable snapshot returns to its initial state.
+Admission records the snapshot a recovery reverts to. A recovery that would
+revert to the snapshot the previous one restored finds a runtime that crashed
+again before saving anything new: the Session is recorded lost (`RuntimeLost`)
+instead of reverting in a loop. A settled turn's quiescence saves a newer
+snapshot, so a later crash is recovered again.
 An interrupted revert continues from REVERTING; a lost response can be reconciled
 from SUSPENDED. An admitted recovery survives API restarts as a durable REVERT
 operation, and the client continues it by retrying RevertSession, as with Create
