@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 
@@ -156,3 +157,9 @@ func AuthnMiddleware(authn AuthProvider) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// ErrReviewUnavailable is an Authorizer's answer when it could not decide a
+// check, such as an API server that does not answer its review: the caller is
+// told the authorization is unavailable and may retry, never that it was
+// denied.
+var ErrReviewUnavailable = errors.New("authorization review unavailable")

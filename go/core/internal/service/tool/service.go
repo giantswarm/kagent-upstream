@@ -353,7 +353,7 @@ func (s *Service) authorize(ctx context.Context, verb auth.Verb, resource auth.R
 		return serviceerrors.NewUnauthenticated("Failed to get authenticated principal", fmt.Errorf("no session found"))
 	}
 	if err := s.authorizer.Check(ctx, session.Principal(), verb, resource); err != nil {
-		return serviceerrors.NewPermissionDenied("Not authorized", err)
+		return serviceerrors.NewNotAuthorized("Not authorized", err)
 	}
 	return nil
 }

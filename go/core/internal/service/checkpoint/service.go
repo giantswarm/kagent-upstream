@@ -347,7 +347,7 @@ func (s *Service) Fork(ctx context.Context, checkpointID, requestID string) (*ap
 		return nil, err
 	}
 	if err := s.authorizer.Check(ctx, authSession.Principal(), auth.VerbGet, auth.Resource{Type: "Agent", Namespace: agent.Namespace, Name: agent.Name}); err != nil {
-		return nil, serviceerrors.NewPermissionDenied("Not authorized to access target Agent", err)
+		return nil, serviceerrors.NewNotAuthorized("Not authorized to access target Agent", err)
 	}
 	snapshot, tagUID := source.Snapshot, source.TagUID
 	if snapshot.Fidelity != "SNAPSHOT_FIDELITY_VOLUMES" {
@@ -403,7 +403,7 @@ func (s *Service) authorize(ctx context.Context, verb auth.Verb, resource auth.R
 	}
 	principal := session.Principal()
 	if err := s.authorizer.Check(ctx, principal, verb, resource); err != nil {
-		return "", serviceerrors.NewPermissionDenied("Not authorized", err)
+		return "", serviceerrors.NewNotAuthorized("Not authorized", err)
 	}
 	return principal.ID, nil
 }
