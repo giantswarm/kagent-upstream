@@ -66,6 +66,7 @@ import (
 	sandboxservice "github.com/kagent-dev/kagent/go/core/internal/service/sandbox"
 	"github.com/kagent-dev/kagent/go/core/internal/service/scheduledrun"
 	sessionsvc "github.com/kagent-dev/kagent/go/core/internal/service/session"
+	"github.com/kagent-dev/kagent/go/core/internal/service/session/jwtadmission"
 	systemservice "github.com/kagent-dev/kagent/go/core/internal/service/system"
 	"github.com/kagent-dev/kagent/go/core/internal/service/taskstore"
 	toolservice "github.com/kagent-dev/kagent/go/core/internal/service/tool"
@@ -367,7 +368,11 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 		return fmt.Errorf("register session expiration worker: %w", err)
 	}
 	shareMaxTTL := cfg.GetSessions().GetShareMaxTtl().AsDuration()
-	sessions := sessionsvc.NewService(store, authorizer, sessionWorkflow, sessionsvc.WithShareMaxTTL(shareMaxTTL))
+	sessionOptions := []sessionsvc.Option{sessionsvc.WithShareMaxTTL(shareMaxTTL)}
+	if admission := sessionVolumeAdmission(ctx, logger, cfg.GetSessions().GetAdmission()); admission != nil {
+		sessionOptions = append(sessionOptions, sessionsvc.WithVolumeAdmission(admission))
+	}
+	sessions := sessionsvc.NewService(store, authorizer, sessionWorkflow, sessionOptions...)
 	checkpoints := checkpoint.NewService(store, authorizer, actors, sessionWorkflow)
 	gatewayDialer, err := a2agateway.NewRuntimeDialer(
 		cfg.GetSubstrate(),
@@ -544,4 +549,20 @@ func namespaceCache(names []string) map[string]cache.Config {
 		result[name] = cache.Config{}
 	}
 	return result
+}
+
+// sessionVolumeAdmission is the admission of a Session volume source the
+// controller config names (config.sessions.admission), nil for none. A
+// configuration jwtadmission refuses leaves the controller running with an
+// admission that refuses every volume source, logged once here.
+func sessionVolumeAdmission(ctx context.Context, logger *slog.Logger, config *configv1.SessionAdmissionConfig) sessionsvc.VolumeAdmission {
+	if config.GetJwt() == nil {
+		return nil
+	}
+	admission, err := jwtadmission.New(ctx, config.GetJwt(), nil)
+	if err != nil {
+		logger.ErrorContext(ctx, "Session volume admission is misconfigured; every volume source is refused", "error", err)
+		return jwtadmission.Refused{Cause: err}
+	}
+	return admission
 }

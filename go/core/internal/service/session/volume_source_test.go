@@ -20,11 +20,16 @@ type recordingAdmission struct {
 	source *apiv1.SessionVolumeSource
 	token  string
 	err    error
+	// changed is what an admitting answer admits the session with.
+	changed []string
 }
 
-func (a *recordingAdmission) Admit(_ context.Context, caller string, source *apiv1.SessionVolumeSource, token string) error {
+func (a *recordingAdmission) Admit(_ context.Context, caller string, _ *apiv1.ResourceReference, source *apiv1.SessionVolumeSource, token string) (Admitted, error) {
 	a.asked, a.caller, a.source, a.token = true, caller, source, token
-	return a.err
+	if a.err != nil {
+		return Admitted{}, a.err
+	}
+	return Admitted{Changed: a.changed}, nil
 }
 
 // testVolumeSource is a workspace volume with the session's own directory
@@ -227,4 +232,14 @@ func TestServiceCreateRefusesASourceOutsideTheWorkspaceLayout(t *testing.T) {
 			require.False(t, admission.asked, "a source the template cannot mount never reaches the admission")
 		})
 	}
+}
+
+func TestServiceCreateStoresWhatTheAdmissionAdmits(t *testing.T) {
+	admission := &recordingAdmission{changed: []string{"giantswarm/kagent"}}
+	service := NewService(&serviceTestStore{}, serviceTestAuthorizer{}, serviceTestWorkflow{}, WithVolumeAdmission(admission))
+	request := testCreateRequest()
+	request.VolumeSource, request.AdmissionToken = testVolumeSource(), "grant"
+	session, err := service.CreateSession(serviceTestContext("alice"), request)
+	require.NoError(t, err)
+	require.Equal(t, []string{"giantswarm/kagent"}, session.GetChanged())
 }

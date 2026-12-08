@@ -101,6 +101,11 @@ type Session struct {
 	// 1.x schema): the workspace volume this session works in and how its
 	// actor mounts it, as given on create. Unset for a session created without one.
 	VolumeSource *SessionVolumeSource `protobuf:"bytes,17,opt,name=volume_source,json=volumeSource,proto3" json:"volume_source,omitempty"`
+	// Output only, a Giant Swarm line field. The repositories (owner/repository)
+	// of the workspace that changed since the volume's last sync, as the
+	// session's admission grant named them; the runtime fetches them into the
+	// session's directory.
+	Changed []string `protobuf:"bytes,19,rep,name=changed,proto3" json:"changed,omitempty"`
 	// Output only, a Giant Swarm line field. When the session's latest turn was
 	// dispatched: the owner of a volume source cleans up the directories of the
 	// sessions nobody returned to by it.
@@ -226,6 +231,13 @@ func (x *Session) GetContextId() string {
 func (x *Session) GetVolumeSource() *SessionVolumeSource {
 	if x != nil {
 		return x.VolumeSource
+	}
+	return nil
+}
+
+func (x *Session) GetChanged() []string {
+	if x != nil {
+		return x.Changed
 	}
 	return nil
 }
@@ -1452,7 +1464,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\x1ckagent/api/v1/sessions.proto\x12\rkagent.api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1akagent/api/v1/common.proto\x1a\x1bkagent/api/v1/runtime.proto\";\n" +
 	"\aFailure\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x93\x05\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xad\x05\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acreator\x18\x02 \x01(\tR\acreator\x124\n" +
@@ -1470,7 +1482,8 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\x04name\x18\r \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"context_id\x18\x0e \x01(\tR\tcontextId\x12G\n" +
-	"\rvolume_source\x18\x11 \x01(\v2\".kagent.api.v1.SessionVolumeSourceR\fvolumeSource\x12@\n" +
+	"\rvolume_source\x18\x11 \x01(\v2\".kagent.api.v1.SessionVolumeSourceR\fvolumeSource\x12\x18\n" +
+	"\achanged\x18\x13 \x03(\tR\achanged\x12@\n" +
 	"\x0elast_turn_time\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\flastTurnTime\"\xa3\x03\n" +
 	"\x13SessionVolumeSource\x12<\n" +
 	"\x06volume\x18\x01 \x01(\v2\x1c.kagent.api.v1.SessionVolumeB\x06\xbaH\x03\xc8\x01\x01R\x06volume\x12E\n" +

@@ -57,6 +57,11 @@ message Session {
   // 1.x schema): the workspace volume this session works in and how its
   // actor mounts it, as given on create. Unset for a session created without one.
   SessionVolumeSource volume_source = 17;
+  // Output only, a Giant Swarm line field. The repositories (owner/repository)
+  // of the workspace that changed since the volume's last sync, as the
+  // session's admission grant named them; the runtime fetches them into the
+  // session's directory.
+  repeated string changed = 19;
   // Output only, a Giant Swarm line field. When the session's latest turn was
   // dispatched: the owner of a volume source cleans up the directories of the
   // sessions nobody returned to by it.

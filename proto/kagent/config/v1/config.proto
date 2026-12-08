@@ -251,6 +251,36 @@ message SessionsConfig {
     gt: {}
     lte: {seconds: 9223372036}
   }];
+  // Giant Swarm line field, upstream-ready as `admission` (number to be
+  // assigned upstream): the admission of a Session's workspace volume source.
+  // Absent, every create that names a volume source or carries an admission
+  // token is refused.
+  SessionAdmissionConfig admission = 10001;
+}
+
+// SessionAdmissionConfig admits a Session volume source (Giant Swarm line).
+message SessionAdmissionConfig {
+  // A short-lived grant signed by the installation's workspace issuer.
+  JWTSessionAdmissionConfig jwt = 1;
+}
+
+// JWTSessionAdmissionConfig names the grant issuer an installation trusts. The
+// grant names the caller (sub), the namespace of the Agent the Session may run
+// on (agent_namespace), the volume (driver, handle) and the mounts it allows.
+message JWTSessionAdmissionConfig {
+  // Where the issuer publishes its verification keys. https, since whoever can
+  // rewrite the keys in transit can sign grants, unless allow_http is set.
+  string jwks_url = 1 [(buf.validate.field).string = {
+    min_len: 1
+    uri: true
+  }];
+  // The grant's required iss.
+  string issuer = 2 [(buf.validate.field).string.min_len = 1];
+  // The grant's required aud: this installation's kagent.
+  string audience = 3 [(buf.validate.field).string.min_len = 1];
+  // Admits a plain http jwks_url, for an in-cluster issuer that serves no TLS.
+  // Number 4 is the upstream form's claim names, which the line does not take.
+  bool allow_http = 5;
 }
 
 message GatewayConfig {

@@ -121,7 +121,8 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*ap
 	}); err != nil {
 		return nil, serviceerrors.NewPermissionDenied("Not authorized to access target Agent", err)
 	}
-	if err := s.admitVolume(ctx, creator, request); err != nil {
+	admitted, err := s.admitVolume(ctx, creator, request)
+	if err != nil {
 		return nil, err
 	}
 	id, err := uuid.NewV7()
@@ -130,7 +131,7 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*ap
 	}
 	session, _, err := s.store.CreateSession(ctx, &apiv1.Session{
 		Id: id.String(), Creator: creator, Name: name, Agent: &apiv1.AgentProvenance{Ref: agent},
-		VolumeSource: request.VolumeSource,
+		VolumeSource: request.VolumeSource, Changed: admitted.Changed,
 	}, requestID)
 	if errors.Is(err, database.ErrIdempotencyConflict) {
 		return nil, serviceerrors.NewAlreadyExists("request_id was already used for a different Session", err)

@@ -150,6 +150,22 @@ Session with a source deletes only its Actor and records a
 `SessionDirectoryReleased` Event on its Agent naming the volume and the
 directory, for the volume's owner to delete.
 
+`config.sessions.admission.jwt` configures the admission: a short-lived
+grant signed by the installation's workspace issuer, verified against the
+issuer's JWKS (`jwksUrl`, https unless `allowHttp`; fetched on the first grant,
+refetched on an unknown key id at most every 10 seconds, so a rotation needs no
+restart): `iss` and `aud` as configured, `exp` and `nbf` with 30 seconds of
+skew, `sub` equal to the caller, `agent_namespace` equal to the Agent's
+namespace, the grant's `volume` equal to the request's, and every requested
+mount one the grant allows (a read-write allowance also admits read-only). The
+grant's `changed` repositories (`owner/repository` only) are stored on the
+Session as `changed` for the runtime to fetch. A grant's `providers` grant
+nothing: a Session's egress credentials are the person's own, resolved by the
+installation's credential provider. Every refusal is `PermissionDenied` with its
+reason; unreachable keys are `Unavailable`. A configuration the admission
+refuses, such as a plain http URL without `allowHttp`, leaves the controller
+running and refuses every volume source `FailedPrecondition`.
+
 ## Idle expiration
 
 Sessions expire after seven days without task activity by default, using the same
