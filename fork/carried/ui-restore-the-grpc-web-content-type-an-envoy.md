@@ -3,15 +3,16 @@ id: ui-restore-the-grpc-web-content-type-an-envoy
 fork: kagent
 theme: chart-knobs
 category: bugfix
-status: carried
+status: dropped
 commits:
   - 'fix(ui): restore the gRPC-Web content type an Envoy grpc_web filter rewrote'
+  - 'fix(ui): forward the API''s content type unchanged again'
 upstream:
-  outcome: to-file
-  refs: []
-  exit: file
+  outcome: drops-at-repin
+  refs: [giantswarm/gateway-api-config-app#269, giantswarm/agent-platform#991]
+  exit: the next re-pin folds the carry and its removal out
 depends_on: []
-verified: 2026-10-19
+verified: 2026-11-30
 ---
 # fix(ui): restore the gRPC-Web content type an Envoy grpc_web filter rewrote
 
@@ -26,3 +27,5 @@ the platform's ingress is Envoy Gateway, which runs Envoy's `grpc_web` filter on
 ## History
 
 to file — prepared in the fork: branch `upstream/ui-nginx-grpc-web-behind-envoy` (mirror `main@92dd6caa` + the patch, DCO-signed, no fork references); no upstream issue or pull request on the grpc_web content type found (search `repo:kagent-dev/kagent grpc-web envoy`)
+
+dropped: the cause was fixed at the gateway. The management clusters' `giantswarm-default` Gateway now sets `grpc.enableWeb: false` in its ClientTrafficPolicy (giantswarm/gateway-api-config-app#269), so Envoy no longer rewrites the UI's gRPC-Web calls and the controller answers them as they came. The patch was never filed upstream. `fix(ui): forward the API's content type unchanged again` removes it; the next re-pin folds the carry and its removal out
