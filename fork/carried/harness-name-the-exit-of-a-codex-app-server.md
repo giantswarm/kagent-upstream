@@ -12,7 +12,7 @@ upstream:
   refs: []
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(harness): name the exit of a Codex App Server whose stream closes
 
@@ -27,3 +27,5 @@ A Codex App Server that exits mid-protocol failed the turn with `codex protocol 
 ## History
 
 to file — prepared in the fork: branch `upstream/codex-app-server-exit`
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1's Codex driver still reports a closed protocol stream without the exit status or stderr; the change applies as on the line.
