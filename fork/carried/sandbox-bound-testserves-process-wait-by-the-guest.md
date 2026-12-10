@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: file in the test batch
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # test(sandbox): bound TestServe's process wait by the guest, not the runner
 
@@ -26,3 +26,5 @@ verified: 2026-10-19
 ## History
 
 to file — prepared in the fork: branch `upstream/sandbox-testserve-wait` (mirror `main` + the patch, DCO-signed, no fork references)
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 keeps the one-second wait (now on `PROCESS_STATE_EXITED`); the five-second bound applies as on the line.
