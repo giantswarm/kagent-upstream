@@ -82,8 +82,8 @@ func (c *Compiler) Compile(ctx context.Context, input *translator.HarnessInput) 
 	}}, nil
 }
 
-// agentCard is the managed card plus the capabilities only the kagent ADK
-// runtimes implement.
+// agentCard is the managed card plus the capabilities the kagent ADK runtimes
+// implement.
 func agentCard(agentName string, template *translator.TemplateConfiguration) *a2atype.AgentCard {
 	card := translator.ManagedAgentCard(agentName, template)
 	card.Capabilities.Extensions = append(card.Capabilities.Extensions, apia2a.UsageExtension())

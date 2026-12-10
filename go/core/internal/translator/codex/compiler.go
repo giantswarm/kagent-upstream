@@ -18,6 +18,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	"github.com/kagent-dev/kagent/go/adk/pkg/models"
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/egress"
@@ -124,7 +125,10 @@ func (c *Compiler) Compile(ctx context.Context, input *translator.HarnessInput) 
 	if err != nil {
 		return nil, fmt.Errorf("marshal Codex config: %w", err)
 	}
-	card, err := pbconv.ToProtoAgentCard(translator.ManagedAgentCard(input.AgentName, input.Root.Template))
+	managedCard := translator.ManagedAgentCard(input.AgentName, input.Root.Template)
+	// The shared harness runtime reports a task's usage like the ADK runtimes.
+	managedCard.Capabilities.Extensions = append(managedCard.Capabilities.Extensions, apia2a.UsageExtension())
+	card, err := pbconv.ToProtoAgentCard(managedCard)
 	if err != nil {
 		return nil, fmt.Errorf("convert Codex agent card: %w", err)
 	}
