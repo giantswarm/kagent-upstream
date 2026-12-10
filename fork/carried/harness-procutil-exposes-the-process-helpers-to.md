@@ -8,9 +8,9 @@ commits:
   - 'feat(harness): procutil exposes the process helpers to BYO harness images'
   - 'feat(harness): procutil exposes KillProcessGroup'
 upstream:
-  outcome: to-file
-  refs: [kagent-dev/kagent#2884]
-  exit: "an upstream public package for BYO harness images with the same helpers (issue to file, linked from #2884)"
+  outcome: open
+  refs: [kagent-dev/kagent#3959, kagent-dev/kagent#2884]
+  exit: "kagent-dev/kagent#3959 exports the helpers for BYO harness images; then the omp harness imports them and this row drops"
 depends_on: []
 verified: 2026-12-10
 ---
@@ -27,3 +27,5 @@ the omp harness moves out of this tree to giantswarm/harness-images, a separate 
 ## History
 
 2026-12-10: added for the omp move to giantswarm/harness-images (giantswarm/giantswarm#39850)
+
+2026-12-10: filed upstream as kagent-dev/kagent#3959
