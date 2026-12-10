@@ -1,0 +1,34 @@
+---
+id: harness-codex-sends-the-placeholder-to-actor-jwt
+fork: kagent
+theme: credential-injection
+category: feature
+status: carried
+commits:
+  - 'feat(harness): codex sends the placeholder to actor-JWT hosts'
+upstream:
+  outcome: to-file
+  refs: [kagent-dev/kagent#3258]
+  exit: "with harness-claude-reaches-actor-jwt-hosts-without-the (the same kagent-dev/kagent issue); re-check each re-pin"
+depends_on: [harness-send-the-placeholder-to-actor-jwt-hosts]
+verified: 2026-12-10
+---
+# feat(harness): codex sends the placeholder to actor-JWT hosts
+
+## Change
+
+`feat(harness): codex sends the placeholder to actor-JWT hosts`
+
+## Reason
+
+the egress gateway replaces only an `Authorization` header a request already carries, and on codex a workspace Session's MCP calls to muster carried none, so muster answered 401 and served the person on claude only. The codex adapter now rewrites `config.toml` before each turn's App Server starts, with `Authorization: Bearer kagent-credential-injected` for a server on one of the turn's actor-JWT hosts (`x-kagent-actor-jwt-hosts`) that sets no `Authorization` of its own. `TestRenderConfigSendsThePlaceholderToActorJWTHosts`, `TestProcessDriverParksAndResolvesMCPApproval`, `TestActorJWTHosts`, `TestTakesActorJWT`
+
+## History
+
+the codex half to file with `feat(harness): no caller credential to actor-JWT hosts`, after the actor-JWT providers it serves (`upstream/session-egress-destinations-2`)
+
+2026-10-20, decided on internal issue 38652, comment 6301541135: class 5 upstream PR for the codex half (the same translators PR), class 3 platform for the omp half (theme T7); destination kagent-dev/kagent; first step the translators PR; branch new; test `TestRenderConfigSendsThePlaceholderToActorJWTHosts`; owner unassigned; draft: internal issue 38652, comment 6301541554.
+
+2026-10-22, updated on internal issue 38652: the codex half follows the Claude row's new destination, the kagent-dev/kagent issue on gateway token passthrough for the Claude, Codex and BYO harnesses; owner Quentin.
+
+2026-12-10, at the re-pin onto release/v1.0.x: the row was `feat(harness): codex and omp send the placeholder to actor-JWT hosts`. Its omp half left the line with omp, which giantswarm/harness-images builds as a BYO image; the row keeps the codex half.
