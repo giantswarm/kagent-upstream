@@ -204,6 +204,51 @@ Alpine (musl), the Python ADK image is Debian (glibc).
 Tool images reach the runtime container only. A sandbox guest runs in its own
 tools image and does not see them.
 
+### Session tool images (Giant Swarm line)
+
+`CreateSession` takes up to 16 `tool_images`: a name, a digest-pinned `oci`
+reference and the `egress_destinations` (origins) the tools reach. They mount on
+the same contract as a Harness's, after them: `/opt/kagent/tools/<name>`, each
+`bin/` appended to `KAGENT_TOOL_PATHS` after the Harness's directories. A name
+the Harness already mounts is refused. The session shows them as
+`Session.tool_images`, a checkpoint records them (`Checkpoint.tool_images`) and
+a fork taken from it runs with them.
+
+The controller derives a toolset revision from the Agent's latest successful
+revision. Its identity hashes the base revision with the images and origins in
+any order, so the sessions of one revision that name the same set share one
+toolset revision. The toolset revision is an Agent runtime revision of its own:
+its ActorTemplate is the base revision's with the image volumes and mounts
+added, `KAGENT_TOOL_PATHS` extended and the bootstrap descriptor naming the
+toolset revision; its bootstrap bundle carries the base revision's
+configuration and Agent Card under the toolset revision's identity; its egress
+destinations are the base revision's with the tool images' origins added, its
+credentials and caller-token targets the base revision's, and its actors hold
+the Agent's egress grants. The golden boot keeps the base revision's bootstrap
+egress policy; a session's Actor takes the toolset revision's policy at
+creation, like any revision's. The 32 environment, volume and mount bounds
+apply to the derived template.
+
+The first create of a toolset records the revision, creates its template,
+publishes its bundle and waits for the golden snapshot, at most five minutes or
+the caller's deadline (`UNAVAILABLE`; a retry with the same `request_id`
+continues), then reserves the session on the revision. A golden boot that
+fails is reported `FAILED_PRECONDITION` without Substrate's message, and no
+session is reserved. The revision's source snapshot records the toolset under
+`toolset` (base revision, images, origins); runtime revision cleanup keeps an
+unreferenced toolset revision for 30 minutes after it was last recorded, so a
+preparation in flight or a retry keeps its template, then collects it like any
+unreferenced revision.
+
+The node pulls tool images outside the runtime's egress, so the controller
+admits session tool images only from the repositories in
+`config.sessions.toolImageRepositories`, matched by path segment
+(`registry.example.com/tools` admits `registry.example.com/tools/go`, not
+`registry.example.com/tools-extra`). A tool image may name only the origins in
+`config.sessions.toolImageEgressOrigins`, matched after canonicalization; an
+entry that is not an origin stops the controller at startup. Both are empty by
+default, which refuses every session tool image (`INVALID_ARGUMENT`).
+
 ## Prepared revision pipeline
 
 The controller compiles each Agent through one pipeline:

@@ -295,6 +295,7 @@ func TestCollectableTemplate(t *testing.T) {
 		{name: "another template under the name", revision: recorded, template: template("uid-2"), err: "UID changed"},
 		{name: "no recorded UID", revision: database.RuntimeArtifact{ActorTemplateAtespace: "team-a", ActorTemplateName: "assistant"}, template: template(""), err: "UID changed"},
 		{name: "unrecorded golden rebuild", revision: failed, template: rebuild, uid: "uid-2"},
+		{name: "reserved before its template", revision: database.RuntimeArtifact{ActorTemplateAtespace: "team-a", ActorTemplateName: "assistant"}, template: template("uid-3"), uid: "uid-3"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			uid, gone, err := collectableTemplate(test.revision, test.template, test.getErr)

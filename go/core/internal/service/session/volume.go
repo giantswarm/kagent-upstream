@@ -56,6 +56,9 @@ type CreateRequest struct {
 	// AdmissionToken is the proof the configured admission verifies for
 	// VolumeSource. It is read by the admission and nowhere else.
 	AdmissionToken string
+	// ToolImages run the session on the Agent's latest revision prepared with
+	// them (WithToolImages). Empty runs it on that revision as it is.
+	ToolImages []*apiv1.SessionToolImage
 }
 
 // admitVolume refuses a volume source the installation's admission does not
