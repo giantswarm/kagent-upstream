@@ -10,7 +10,7 @@ upstream:
   outcome: to-file
   refs: []
   exit: design issue per family
-depends_on: [a2a-wait-for-an-in-flight-actor-operation]
+depends_on: []
 verified: 2026-10-19
 ---
 # fix(session): resume again while Substrate has no free worker
