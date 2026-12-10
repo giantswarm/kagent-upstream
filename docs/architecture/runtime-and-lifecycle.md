@@ -368,6 +368,15 @@ work, workers retry within one second until it becomes eligible or is superseded
 Database errors also use this short retry. Sessions that are not READY and claimed
 work do not keep the short retry active. Idle workers make one claim attempt and
 one pending-work check per recovery interval, rather than querying every second.
+
+A turn whose runtime died or hung after it started records no further event, and
+the session keeps it as active work. The leader ends every submitted or working
+task that has recorded no event for `sessions.stalledTurnTimeout` (default one
+hour, `0s` disables it) as FAILED, under the session lock, on the sessions
+expiration interval. A boundary the runtime saved but never settled is published
+instead, since the runtime's own outcome wins. Sessions in a lifecycle operation
+or with an unexpired dispatch are skipped. The next send then meets the runtime
+as for any idle session: a crashed Actor is recovered and a lost one reported.
 Other background workers and connection-pool idle settings still affect whether
 PostgreSQL can become idle.
 

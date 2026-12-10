@@ -385,6 +385,13 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 	if err := manager.Add(repoints); err != nil {
 		return fmt.Errorf("register revision repoint worker: %w", err)
 	}
+	stalledTurns, err := sessionsvc.NewStalledTurnWorker(store, cfg.GetSessions().GetStalledTurnTimeout().AsDuration(), cfg.GetSessions().GetExpirationInterval().AsDuration())
+	if err != nil {
+		return err
+	}
+	if err := manager.Add(stalledTurns); err != nil {
+		return fmt.Errorf("register stalled turn worker: %w", err)
+	}
 	checkpoints := checkpoint.NewService(store, authorizer, actors, sessionWorkflow)
 	gatewayDialer, err := a2agateway.NewRuntimeDialer(
 		cfg.GetSubstrate(),

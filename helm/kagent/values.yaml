@@ -217,6 +217,12 @@ config:
     # controller's default is 300s and 0s disables the sweep. Not rendered by
     # default, so the config stays readable by releases that predate the setting.
     # revisionRepointInterval: 300s
+    # How long a submitted or working turn may record no event before the
+    # controller ends it as failed, so a turn whose runtime died or hung does not
+    # hold the conversation. The controller's default is 3600s and 0s disables
+    # the sweep. Not rendered by default, so the config stays readable by
+    # releases that predate the setting.
+    # stalledTurnTimeout: 3600s
     # The repositories a Session's tool images may come from (matched by path
     # segment) and the egress origins those tool images may add to the
     # session's egress. Empty refuses every session tool image. Not rendered by

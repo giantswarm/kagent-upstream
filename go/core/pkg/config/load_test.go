@@ -297,3 +297,23 @@ func TestSessionVolumeAdmission(t *testing.T) {
 	setLogins(missing)
 	require.Error(t, config.Validate(missing), "a JWT admission names its issuer and audience")
 }
+
+func TestSessionStalledTurnTimeout(t *testing.T) {
+	for _, scenario := range []struct {
+		name, input string
+		want        time.Duration
+	}{
+		{"omitted", "{}", time.Hour},
+		{"disabled", "sessions: {stalledTurnTimeout: 0s}", 0},
+		{"set", "sessions: {stalledTurnTimeout: 1200s}", 20 * time.Minute},
+	} {
+		t.Run("Given controller config with the stalled turn timeout "+scenario.name+", when it loads, assert that the timeout is "+scenario.want.String(), func(t *testing.T) {
+			cfg := &configv1.ControllerConfig{}
+			require.NoError(t, config.Decode([]byte(scenario.input), cfg))
+			config.DefaultController(cfg)
+			setLogins(cfg)
+			require.NoError(t, config.Validate(cfg))
+			require.Equal(t, scenario.want, cfg.GetSessions().GetStalledTurnTimeout().AsDuration())
+		})
+	}
+}
