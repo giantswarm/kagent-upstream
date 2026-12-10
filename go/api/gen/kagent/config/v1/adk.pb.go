@@ -1144,8 +1144,12 @@ func (*ADKGeminiAnthropic) Descriptor() ([]byte, []int) {
 }
 
 type ADKOllama struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Options       map[string]string      `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Options map[string]string      `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Giant Swarm line field, upstream-ready as `think` (number to be assigned
+	// upstream): Ollama's top-level think switch for a thinking model. Absent
+	// sends none, so the model keeps its own default.
+	Think         *bool `protobuf:"varint,10001,opt,name=think,proto3,oneof" json:"think,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1185,6 +1189,13 @@ func (x *ADKOllama) GetOptions() map[string]string {
 		return x.Options
 	}
 	return nil
+}
+
+func (x *ADKOllama) GetThink() bool {
+	if x != nil && x.Think != nil {
+		return *x.Think
+	}
+	return false
 }
 
 type ADKGemini struct {
@@ -3038,12 +3049,14 @@ const file_kagent_config_v1_adk_proto_rawDesc = "" +
 	"\x11max_output_tokens\x18\x01 \x01(\x03B\r\xbaH\n" +
 	"\"\b\x18\xff\xff\xff\xff\a(\x01H\x00R\x0fmaxOutputTokens\x88\x01\x01B\x14\n" +
 	"\x12_max_output_tokens\"\x14\n" +
-	"\x12ADKGeminiAnthropic\"\x8b\x01\n" +
+	"\x12ADKGeminiAnthropic\"\xb1\x01\n" +
 	"\tADKOllama\x12B\n" +
-	"\aoptions\x18\x01 \x03(\v2(.kagent.config.v1.ADKOllama.OptionsEntryR\aoptions\x1a:\n" +
+	"\aoptions\x18\x01 \x03(\v2(.kagent.config.v1.ADKOllama.OptionsEntryR\aoptions\x12\x1a\n" +
+	"\x05think\x18\x91N \x01(\bH\x00R\x05think\x88\x01\x01\x1a:\n" +
 	"\fOptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"|\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
+	"\x06_think\"|\n" +
 	"\tADKGemini\x12>\n" +
 	"\x11max_output_tokens\x18\x01 \x01(\x03B\r\xbaH\n" +
 	"\"\b\x18\xff\xff\xff\xff\a(\x01H\x00R\x0fmaxOutputTokens\x88\x01\x01\x12\x19\n" +
@@ -3386,6 +3399,7 @@ func file_kagent_config_v1_adk_proto_init() {
 	file_kagent_config_v1_adk_proto_msgTypes[7].OneofWrappers = []any{}
 	file_kagent_config_v1_adk_proto_msgTypes[8].OneofWrappers = []any{}
 	file_kagent_config_v1_adk_proto_msgTypes[9].OneofWrappers = []any{}
+	file_kagent_config_v1_adk_proto_msgTypes[11].OneofWrappers = []any{}
 	file_kagent_config_v1_adk_proto_msgTypes[12].OneofWrappers = []any{}
 	file_kagent_config_v1_adk_proto_msgTypes[17].OneofWrappers = []any{}
 	file_kagent_config_v1_adk_proto_msgTypes[18].OneofWrappers = []any{}
