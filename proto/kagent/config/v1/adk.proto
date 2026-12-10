@@ -185,6 +185,10 @@ message ADKGeminiVertexAI {
 message ADKGeminiAnthropic {}
 message ADKOllama {
   map<string, string> options = 1;
+  // Giant Swarm line field, upstream-ready as `think` (number to be assigned
+  // upstream): Ollama's top-level think switch for a thinking model. Absent
+  // sends none, so the model keeps its own default.
+  optional bool think = 10001;
 }
 message ADKGemini {
   optional int64 max_output_tokens = 1 [(buf.validate.field).int64 = {

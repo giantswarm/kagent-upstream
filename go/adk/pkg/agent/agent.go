@@ -388,6 +388,7 @@ func CreateLLM(ctx context.Context, m *configv1.ADKModelConfig) (adkmodel.LLM, e
 			// The environment holds only the gateway credential placeholder.
 			APIKey:  env.OllamaAPIKey.Get(),
 			Options: p.Ollama.Options,
+			Think:   p.Ollama.Think,
 		}
 		return models.NewOllamaModel(ctx, cfg)
 
