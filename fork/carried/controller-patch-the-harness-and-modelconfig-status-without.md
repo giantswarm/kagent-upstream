@@ -5,13 +5,13 @@ theme: golden-boot
 category: bugfix
 status: carried
 commits:
-  - 'fix(controller): patch the Harness and ModelConfig status without a resourceVersion'
+  - 'fix(controller): patch the ModelConfig status without a resourceVersion'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3258]
   exit: 'file on its own for all three status writers, after #3340'
 depends_on: []
-verified: 2026-10-24
+verified: 2026-12-10
 ---
 # fix(controller): patch the Harness and ModelConfig status without a resourceVersion
 
@@ -28,3 +28,5 @@ the controller wrote `Harness.status` and `ModelConfig.status` with `UpdateStatu
 to file: the ModelConfig half on its own (upstream `main` has the same `UpdateStatus`), the Harness half with branch `upstream/harness-ready-condition`
 
 2026-10-24: kept out of kagent-dev/kagent#3340 on purpose. Upstream writes every status through the typed clientset's `UpdateStatus`, and a Conflict on a stale cache requeues through the status queue's exponential failure limiter (1 s to 30 s), so the status lands; this commit removes conflict churn and backoff noise, not a lost write. It files as one issue for the Agent, ModelConfig and Harness writers together, once #3340 has settled the Harness writer.
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x under a narrower subject: v1.0.1 still writes `ModelConfig.status` with `UpdateStatus`, and writes no `Harness.status` at all, so the commit patches the ModelConfig status only; the Harness half returns with `controller-write-the-harness-ready-condition`, which must use the same `statusMergePatch`.
