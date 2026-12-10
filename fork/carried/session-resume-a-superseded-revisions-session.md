@@ -6,13 +6,12 @@ category: bugfix
 status: carried
 commits:
   - 'fix(session): resume a superseded revision''s session on the current one'
-  - 'fix(session): keep the repoint within the lint rules'
 upstream:
   outcome: to-file
   refs: []
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(session): resume a superseded revision's session on the current one
 
@@ -27,3 +26,5 @@ the workflow resumed a session's Actor on the runtime revision it was prepared o
 ## History
 
 to file — prepared in the fork: branch `upstream/session-superseded-revision` (mirror `main` + the patch, DCO-signed, no fork references)
+
+- 2026-12-10: re-seated on kagent v1.0.1 (`release/v1.0.x@ef9b671e`). v1.0.1 has no Resume operation, since Substrate's router wakes a suspended Actor for the next turn, so the 1.x resume path is not carried. Two paths move an Actor: a turn, from the gateway after `PrepareSend` reserves the dispatch and before the dial, and the leader's sweep. The interval moves from `KAGENT_REVISION_REPOINT_INTERVAL` to `config.sessions.revisionRepointInterval` (field 10002, 5m by default, `0s` disables), which the chart does not render by default. The egress policy follows the revision through `EnsureActorEgressPolicy` with the new revision in place of the line's `ReplaceActorEgressPolicy`. The sweep now also leaves a session whose idle boundary is pending but not yet claimed, so the quiescence worker never suspends an Actor the sweep is moving. Substrate 2.0 accepts the move under the same conditions as the 1.x line (volumes other than system info and existing volumes, and the snapshot location, unchanged). `fix(session): keep the repoint within the lint rules` is folded into the commit. A gateway test now checks that a send repoints once before it dials, also when the repoint fails.
