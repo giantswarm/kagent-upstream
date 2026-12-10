@@ -196,7 +196,7 @@ func frontPassthroughServers(cfg *config.Config) (*driver.CredentialForwarder, e
 	for name := range upstream {
 		servers[name] = config.MCPServer{
 			Type: "http", URL: forwarder.URL(name), Headers: forwarder.Headers(),
-			RequireApproval: cfg.MCPServers[name].RequireApproval,
+			RequireApproval: cfg.MCPServers[name].RequireApproval, TimeoutMillis: cfg.MCPServers[name].TimeoutMillis,
 		}
 	}
 	cfg.MCPServers = servers

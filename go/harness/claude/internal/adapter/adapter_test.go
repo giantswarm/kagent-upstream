@@ -22,7 +22,7 @@ func TestNewMaterializesDurableDirectories(t *testing.T) {
 	ephemeralDir := filepath.Join(t.TempDir(), "credentials")
 	workspace := filepath.Join(durableDir, "workspace")
 	runner, err := New(context.Background(), Input{
-		ConfigJSON: []byte(`{"version":5,"claude_executable":"claude","expected_claude_version":"2.1.285","strict_version":true,"max_event_bytes":100,"max_stderr_bytes":100,"interrupt_grace_millis":100}`),
+		ConfigJSON: []byte(`{"version":6,"claude_executable":"claude","expected_claude_version":"2.1.285","strict_version":true,"max_event_bytes":100,"max_stderr_bytes":100,"interrupt_grace_millis":100}`),
 		Workspace:  workspace,
 		DurableDir: durableDir, EphemeralDir: ephemeralDir,
 		Environment: []string{"PATH=/bin", "CLAUDE_CONFIG_DIR=/wrong", "DISABLE_UPDATES=0"},
@@ -422,5 +422,22 @@ func TestNewRefusesToPassTheCallerTokenToAnSSEServer(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "streamable HTTP") {
 		t.Fatalf("New() error = %v, want the SSE refusal", err)
+	}
+}
+
+func TestFrontPassthroughServersKeepsServerSettings(t *testing.T) {
+	cfg := config.Production("claude-test", "help")
+	cfg.MCPServers = map[string]config.MCPServer{"tools": {
+		Type: "http", URL: "https://mcp.example.com/mcp", RequireApproval: true, TimeoutMillis: 180000, TokenPassthrough: true,
+	}}
+	forwarder, err := frontPassthroughServers(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = forwarder.Close() })
+
+	fronted := cfg.MCPServers["tools"]
+	if fronted.URL != forwarder.URL("tools") || !fronted.RequireApproval || fronted.TimeoutMillis != 180000 {
+		t.Fatalf("fronted = %+v, want the loopback URL with the approval and timeout kept", fronted)
 	}
 }
