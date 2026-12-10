@@ -29,6 +29,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/kagent-dev/kagent/go/adk/pkg/auth"
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	"github.com/kagent-dev/kagent/go/pkg/tracing"
 )
 
@@ -101,6 +102,11 @@ func syncExporter(t *testing.T) *tracetest.InMemoryExporter {
 
 func sendMessage(t *testing.T, server *A2AServer, request *a2atype.SendMessageRequest) {
 	t.Helper()
+	sendMessageWithHeaders(t, server, request, nil)
+}
+
+func sendMessageWithHeaders(t *testing.T, server *A2AServer, request *a2atype.SendMessageRequest, headers map[string]string) {
+	t.Helper()
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": "1", "method": "SendMessage", "params": request,
 	})
@@ -110,6 +116,9 @@ func sendMessage(t *testing.T, server *A2AServer, request *a2atype.SendMessageRe
 	httpRequest := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
 	httpRequest.Header.Set("Content-Type", "application/json")
 	httpRequest.Header.Set(a2atype.SvcParamVersion, string(a2atype.Version))
+	for key, value := range headers {
+		httpRequest.Header.Set(key, value)
+	}
 	recorder := httptest.NewRecorder()
 	server.httpServer.Handler.ServeHTTP(recorder, httpRequest)
 	if recorder.Code != http.StatusOK {
@@ -183,6 +192,38 @@ func TestRequestSpanCarriesStaticIdentityAndTrustedUser(t *testing.T) {
 		if got := spanAttribute(span, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+// On a turn a share authorizes, x-user-id names the session's owner and
+// x-kagent-user the holder who sent it: the span names the holder. A turn
+// without x-kagent-user keeps x-user-id.
+func TestRequestSpanNamesThePersonOfTheTurn(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{name: "shared turn", headers: map[string]string{apia2a.UserHeader: "holder"}, want: "holder"},
+		{name: "owner's turn", want: "owner"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			exporter := syncExporter(t)
+			server, err := NewA2AServer(a2atype.AgentCard{}, substrateExecutor{}, slog.New(slog.DiscardHandler),
+				ServerConfig{Port: "0", Telemetry: tracing.RuntimeTelemetry{Runtime: tracing.RuntimeCodex, AgentName: "reporter-codex"}},
+				a2asrv.WithCallInterceptors(staticUserInterceptor{userID: "owner"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			sendMessageWithHeaders(t, server, &a2atype.SendMessageRequest{
+				Message: a2atype.NewMessage(a2atype.MessageRoleUser, a2atype.NewTextPart("hi")),
+			}, tt.headers)
+
+			if got := spanAttribute(requestSpan(t, exporter), tracing.AttributeUserID); got != tt.want {
+				t.Errorf("%s = %q, want %q", tracing.AttributeUserID, got, tt.want)
+			}
+		})
 	}
 }
 
