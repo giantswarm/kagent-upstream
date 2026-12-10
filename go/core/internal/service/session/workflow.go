@@ -376,8 +376,8 @@ func (w *ActorWorkflow) RepointQuiesced(ctx context.Context, session *apiv1.Sess
 	}
 	if len(session.GetToolImages()) > 0 {
 		// Substrate refuses an Actor's move onto a template with other
-		// volumes: a session with tool images moves onto the toolset revision
-		// of current for its own tool images.
+		// volumes: a converted session with tool images moves onto the
+		// toolset revision of current for its own tool images.
 		if current = w.toolsetRepointTarget(ctx, session, revision, current); current == nil {
 			return session, nil
 		}

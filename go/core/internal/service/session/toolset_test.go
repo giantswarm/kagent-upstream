@@ -268,7 +268,7 @@ func TestServiceCreateWaitsForTheToolsetWithinTheCallersDeadline(t *testing.T) {
 	require.NotEmpty(t, session.GetPreparedRevision())
 }
 
-func TestRepointQuiescedMovesAToolsetSessionOntoTheToolsetOfTheCurrentRevision(t *testing.T) {
+func TestRepointQuiescedLeavesAToolsetSessionOfThisRelease(t *testing.T) {
 	store, templates, _ := toolsetFixture(t)
 	policy := toolsetPolicy(t, store, templates)
 	service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{}, WithToolImages(policy))
@@ -278,26 +278,46 @@ func TestRepointQuiescedMovesAToolsetSessionOntoTheToolsetOfTheCurrentRevision(t
 	workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Second, WithSessionToolImages(policy))
 	session, err := workflow.Create(t.Context(), reserved)
 	require.NoError(t, err)
+
+	toolsetBaseRevision(t, store.Client, templates, "help more")
+	stays, err := workflow.RepointQuiesced(t.Context(), session)
+	require.NoError(t, err)
+	require.Equal(t, session.GetPreparedRevision(), stays.GetPreparedRevision(), "a session this release prepared keeps its revision")
+	require.Len(t, templates.created, 1, "no toolset is prepared for it")
+	require.Equal(t, 0, actors.repointCalls)
+}
+
+func TestRepointQuiescedMovesAConvertedToolsetSessionOntoTheToolsetOfTheCurrentRevision(t *testing.T) {
+	store, templates, current := toolsetFixture(t)
+	policy := toolsetPolicy(t, store, templates)
+	// A toolset revision converted from the line's 1.x schema carries no
+	// bootstrap bundle.
+	converted := *current
+	converted.Revision, converted.ActorTemplateName, converted.ActorTemplateUID = strings.Repeat("c", 64), "assistant-converted-toolset", "uid-converted"
+	converted.SourceSnapshot = []byte(`{"name":"assistant"}`)
+	require.NoError(t, store.ReserveToolsetRevision(t.Context(), converted))
+	request := &apiv1.Session{Id: uuid.NewString(), Creator: "alice", Agent: &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: "team-a", Name: "assistant"}},
+		ToolImages: []*apiv1.SessionToolImage{goToolImage()}}
+	reserved, _, err := store.CreateToolsetSession(t.Context(), request, uuid.NewString(), converted.Revision)
+	require.NoError(t, err)
+	actors := &lifecycleTestActors{actors: map[string]*ateapipb.Actor{}}
+	workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Second, WithSessionToolImages(policy))
+	session, err := workflow.Create(t.Context(), reserved)
+	require.NoError(t, err)
 	name := substrate.ActorName(session.GetId())
 
-	unchanged, err := workflow.RepointQuiesced(t.Context(), session)
-	require.NoError(t, err)
-	require.Equal(t, session.GetPreparedRevision(), unchanged.GetPreparedRevision(), "a session on the toolset of its agent's current revision stays")
-	require.Len(t, templates.created, 1)
-
 	templates.ready = false
-	current := toolsetBaseRevision(t, store.Client, templates, "help more")
 	pending, err := workflow.RepointQuiesced(t.Context(), session)
 	require.NoError(t, err)
-	require.Equal(t, session.GetPreparedRevision(), pending.GetPreparedRevision(), "the session stays until the new toolset's golden snapshot is ready")
-	require.Len(t, templates.created, 2)
+	require.Equal(t, converted.Revision, pending.GetPreparedRevision(), "the session stays until its toolset's golden snapshot is ready")
+	require.Len(t, templates.created, 1)
 	require.Equal(t, 0, actors.repointCalls)
 
 	templates.ready = true
 	moved, err := workflow.RepointQuiesced(t.Context(), session)
 	require.NoError(t, err)
-	require.NotEqual(t, session.GetPreparedRevision(), moved.GetPreparedRevision())
-	require.Len(t, templates.created, 2)
+	require.NotEqual(t, converted.Revision, moved.GetPreparedRevision())
+	require.Len(t, templates.created, 1)
 	target, err := store.Client.GetRuntimeRevision(t.Context(), moved.GetPreparedRevision())
 	require.NoError(t, err)
 	require.Contains(t, string(target.SourceSnapshot), `"base": "`+current.Revision+`"`)
@@ -307,13 +327,34 @@ func TestRepointQuiescedMovesAToolsetSessionOntoTheToolsetOfTheCurrentRevision(t
 	require.Equal(t, target.Revision, actors.policyRevision, "the Actor takes the toolset revision's egress policy")
 	require.True(t, proto.Equal(goToolImage(), moved.GetToolImages()[0]))
 
-	// A session whose tool images the controller no longer admits stays.
-	narrowed, err := NewToolImages([]string{"registry.example.com/other"}, nil, store, templates)
-	require.NoError(t, err)
-	strict := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Second, WithSessionToolImages(narrowed))
+	// Once moved, the session is one of this release and stays.
 	toolsetBaseRevision(t, store.Client, templates, "help even more")
-	stays, err := strict.RepointQuiesced(t.Context(), moved)
+	stays, err := workflow.RepointQuiesced(t.Context(), moved)
 	require.NoError(t, err)
 	require.Equal(t, moved.GetPreparedRevision(), stays.GetPreparedRevision())
 	require.Equal(t, 1, actors.repointCalls)
+}
+
+func TestRepointQuiescedLeavesAConvertedToolsetSessionWhoseToolImagesAreNoLongerAdmitted(t *testing.T) {
+	store, templates, current := toolsetFixture(t)
+	converted := *current
+	converted.Revision, converted.ActorTemplateName, converted.ActorTemplateUID = strings.Repeat("c", 64), "assistant-converted-toolset", "uid-converted"
+	converted.SourceSnapshot = []byte(`{"name":"assistant"}`)
+	require.NoError(t, store.ReserveToolsetRevision(t.Context(), converted))
+	request := &apiv1.Session{Id: uuid.NewString(), Creator: "alice", Agent: &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: "team-a", Name: "assistant"}},
+		ToolImages: []*apiv1.SessionToolImage{goToolImage()}}
+	reserved, _, err := store.CreateToolsetSession(t.Context(), request, uuid.NewString(), converted.Revision)
+	require.NoError(t, err)
+	narrowed, err := NewToolImages([]string{"registry.example.com/other"}, nil, store, templates)
+	require.NoError(t, err)
+	actors := &lifecycleTestActors{actors: map[string]*ateapipb.Actor{}}
+	workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Second, WithSessionToolImages(narrowed))
+	session, err := workflow.Create(t.Context(), reserved)
+	require.NoError(t, err)
+
+	stays, err := workflow.RepointQuiesced(t.Context(), session)
+	require.NoError(t, err)
+	require.Equal(t, converted.Revision, stays.GetPreparedRevision())
+	require.Empty(t, templates.created)
+	require.Equal(t, 0, actors.repointCalls)
 }

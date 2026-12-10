@@ -328,14 +328,12 @@ records. A template Substrate refuses is logged and the session stays on its
 revision; a running Actor is never moved. A turn whose move fails runs on the
 prepared revision, and the next turn tries again.
 
-A session created with tool images (Giant Swarm line) runs on a toolset
-revision, whose template mounts volumes the agent's current revision does not,
-so Substrate refuses to move its Actor there. Such a session moves onto the
-toolset revision of the current revision for its own tool images instead: the
-first move records that revision and creates its template, and the session
-stays on its revision until the golden snapshot is ready, so no turn waits for
-it. A session whose tool images the controller no longer admits stays where it
-is.
+A converted session with tool images moves onto the toolset revision of its
+agent's current revision for its own tool images, since Substrate refuses a
+template whose volumes differ: the first move records that revision and
+creates its template, and the session stays on its revision until the golden
+snapshot is ready. A session whose tool images the controller no longer admits
+stays where it is.
 
 ## Automatic quiescence
 
