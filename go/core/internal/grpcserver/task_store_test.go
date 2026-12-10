@@ -736,3 +736,7 @@ func (healthyRuntimeWorkflow) Revert(_ context.Context, session *apiv1.Session) 
 func (healthyRuntimeWorkflow) Delete(_ context.Context, session *apiv1.Session, _ bool) (*apiv1.Session, error) {
 	return session, nil
 }
+
+func (healthyRuntimeWorkflow) RepointQuiesced(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	return session, nil
+}
