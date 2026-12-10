@@ -10,7 +10,7 @@ upstream:
   outcome: superseded
   refs: [kagent-dev/kagent#3203, kagent-dev/kagent#3258]
   exit: '#3099 merges; drops at the re-pin past it'
-depends_on: [skills-retry-a-git-fetch-on-a-transient-network, skills-retry-an-http-2-stream-or-cut-transfer]
+depends_on: [skills-retry-a-git-fetch-on-a-transient-network]
 verified: 2026-10-24
 ---
 # fix(adk): fall back to the durable copy of a skill a restart cannot fetch
