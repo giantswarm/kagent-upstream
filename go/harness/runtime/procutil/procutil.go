@@ -41,3 +41,8 @@ func ConfigureProcessGroup(command *exec.Cmd) {
 func TerminateProcessGroup(process *os.Process) error {
 	return utils.TerminateProcessGroup(process)
 }
+
+// KillProcessGroup sends SIGKILL to the process group of process.
+func KillProcessGroup(process *os.Process) error {
+	return utils.KillProcessGroup(process)
+}

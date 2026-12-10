@@ -6,6 +6,7 @@ category: gs-specific
 status: carried
 commits:
   - 'feat(harness): procutil exposes the process helpers to BYO harness images'
+  - 'feat(harness): procutil exposes KillProcessGroup'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#2884]
