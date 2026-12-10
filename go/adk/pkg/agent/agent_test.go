@@ -3,10 +3,13 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/runner"
+	"google.golang.org/adk/v2/tool/skilltoolset/skill"
 	"google.golang.org/genai"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -716,5 +720,37 @@ func TestUsesRawOutputSchema(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			require.Equal(t, test.want, usesRawOutputSchema(test.model))
 		})
+	}
+}
+
+func TestCreateGoogleADKAgentLoadsSkillsWithFrontmatterFieldsOutsideTheSpec(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	writeSkill := func(t *testing.T, frontmatter string) *configv1.ADKConfig {
+		skillsDir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(skillsDir, "deploy"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(skillsDir, "deploy", "SKILL.md"), []byte("---\n"+frontmatter+"---\n# Deploy\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return &configv1.ADKConfig{Agent: &configv1.ADKAgentConfig{
+			Model:           &configv1.ADKModelConfig{Model: "gpt-4o", Provider: &configv1.ADKModelConfig_Openai{Openai: &configv1.ADKOpenAI{BaseUrl: "https://api.openai.com/v1"}}},
+			Description:     "root",
+			Instruction:     "deploy",
+			SkillsDirectory: skillsDir,
+		}}
+	}
+
+	// Claude Code's fields and a top-level version, as skills written for other
+	// harnesses carry them.
+	config := writeSkill(t, "name: deploy\ndescription: Deploys the service.\nuser-invocable: false\nargument-hint: '[environment]'\nversion: 0.1.0\n")
+	if _, err := CreateGoogleADKAgent(context.Background(), config, "root", nil); err != nil {
+		t.Fatalf("an agent whose skill carries fields outside the agentskills.io set must load: %v", err)
+	}
+
+	// The fields the specification requires are still required.
+	config = writeSkill(t, "name: deploy\nuser-invocable: false\n")
+	if _, err := CreateGoogleADKAgent(context.Background(), config, "root", nil); !errors.Is(err, skill.ErrInvalidFrontmatter) {
+		t.Fatalf("a skill without a description must still fail with %v, got %v", skill.ErrInvalidFrontmatter, err)
 	}
 }

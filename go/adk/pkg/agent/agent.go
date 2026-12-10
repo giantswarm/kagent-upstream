@@ -30,6 +30,7 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/mcp"
 	"github.com/kagent-dev/kagent/go/adk/pkg/models"
 	adkoutputschema "github.com/kagent-dev/kagent/go/adk/pkg/outputschema"
+	"github.com/kagent-dev/kagent/go/adk/pkg/skillfs"
 	"github.com/kagent-dev/kagent/go/adk/pkg/sts"
 	"github.com/kagent-dev/kagent/go/adk/pkg/tools"
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
@@ -84,7 +85,9 @@ func createGoogleADKAgent(ctx context.Context, agentConfig *configv1.ADKAgentCon
 	}
 	extraTools = append(extraTools, executionTools...)
 	if skillsDirectory != "" {
-		skillsSource := skill.NewFileSystemSource(os.DirFS(skillsDirectory))
+		// A SKILL.md written for another harness carries frontmatter fields the
+		// ADK does not know; skillfs serves it with the agentskills.io fields only.
+		skillsSource := skill.NewFileSystemSource(skillfs.Lenient(os.DirFS(skillsDirectory)))
 		skills, err := skillsSource.ListFrontmatters(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load skills: %w", err)
