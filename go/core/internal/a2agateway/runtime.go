@@ -88,6 +88,9 @@ func (u *upstreamAuthInterceptor) Before(ctx context.Context, req *a2aclient.Req
 		// starts an empty one in the same context. The visitor keeps their own
 		// Authorization.
 		if share, ok := auth.ShareContextFrom(ctx); ok && share.IsForSession(u.session.GetId()) {
+			if holder := session.Principal().ID; holder != "" {
+				httpRequest.Header.Set(apia2a.UserHeader, holder)
+			}
 			httpRequest.Header.Set("X-User-Id", share.UserID)
 		}
 	}
