@@ -64,6 +64,11 @@ func (gatewayTestWorkflow) Create(_ context.Context, session *apiv1.Session) (*a
 	return session, nil
 }
 
+func (w gatewayTestWorkflow) RepointQuiesced(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	w.store.repointCalls++
+	return session, w.store.repointErr
+}
+
 func newTestSessions(store *gatewayTestStore, authorizer auth.Authorizer) *sessionsvc.Service {
 	return sessionsvc.NewService(store, authorizer, gatewayTestWorkflow{store: store})
 }

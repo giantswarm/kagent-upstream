@@ -81,6 +81,10 @@ func (a *sessionDeleteActors) GetActor(context.Context, string, string) (*ateapi
 	return proto.CloneOf(a.actor), nil
 }
 
+func (a *sessionDeleteActors) RepointActor(context.Context, string, string, string, string) (*ateapipb.Actor, error) {
+	return nil, status.Error(codes.Unimplemented, "the delete test repoints no Actor")
+}
+
 func (a *sessionDeleteActors) DeleteActor(_ context.Context, atespace, name, uid string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

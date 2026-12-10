@@ -568,6 +568,10 @@ func (*fakeSessionStore) DeleteSessionShare(context.Context, string, string) err
 
 type fakeSessionWorkflow struct{}
 
+func (*fakeSessionWorkflow) RepointQuiesced(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	return session, nil
+}
+
 func (*fakeSessionWorkflow) Create(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
 	return session, nil
 }

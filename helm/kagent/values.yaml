@@ -220,6 +220,11 @@ config:
     # automaticRecovery: false
     idleTtl: 604800s
     shareMaxTtl: 0s
+    # How often a conversation converted from the 1.x line is moved onto its
+    # agent's current revision while its runtime is quiesced. The
+    # controller's default is 300s and 0s disables the sweep. Not rendered by
+    # default, so the config stays readable by releases that predate the setting.
+    # revisionRepointInterval: 300s
   sandboxes:
     guestImage: ""
     cpu: "1"
