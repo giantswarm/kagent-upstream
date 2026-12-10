@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(translator): the claude compiler caps Claude Code's output at the ModelConfig's maxTokens
 
@@ -26,3 +26,5 @@ an installation's default Anthropic ModelConfig sets `anthropic.maxTokens` for t
 ## History
 
 to file
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 still refuses `maxTokens` for Claude on Anthropic and Anthropic on Vertex AI; the change and its tests apply as on the line.
