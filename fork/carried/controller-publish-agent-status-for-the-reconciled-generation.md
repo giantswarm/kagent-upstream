@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: file the branch
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(controller): publish Agent status for the reconciled generation
 
@@ -26,3 +26,5 @@ the Agent status stamped the Agent's current generation on conditions computed f
 ## History
 
 to file — prepared in the fork: branch `upstream/agent-status-reconciled-generation`
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1's `newAgentStatuses` still stamps `agent.Generation`; `TestAgentStatusObservesTheReconciledGeneration` fails without the fix and passes with it.
