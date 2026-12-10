@@ -7,11 +7,11 @@ status: carried
 commits:
   - 'fix(harness): settle a cancel for a task the runtime holds nothing for as canceled'
 upstream:
-  outcome: drops-at-repin
+  outcome: to-file
   refs: [kagent-dev/kagent#2939]
-  exit: verify and drop
+  exit: 'file the one-line fix and its test against kagent-dev/kagent main (go/harness/runtime/a2a/executor.go Cancel, the case with no active or parked task); the row drops at the re-pin that carries it. Re-check: at each re-pin'
 depends_on: []
-verified: 2026-12-08
+verified: 2026-12-10
 ---
 # fix(harness): settle a cancel for a task the runtime holds nothing for as canceled
 
@@ -29,3 +29,5 @@ superseded structurally by kagent-dev/kagent#2939 at the re-pin (`cancelTask` re
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: kagent-dev/kagent#2939 8be872b23 (in target). The next landed re-pin removes this file
 - 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), kept: the bug is still at go/harness/runtime/a2a/executor.go:686-688; to re-seat on v1.0.1
+
+2026-12-10, verified at the re-pin onto release/v1.0.x and re-seated: v1.0.1's harness `Executor.Cancel` still unlocks and returns without an event when it holds nothing for the task (`TestCancelWithoutActiveTaskYieldsCanceled` fails without the fix), so the race is live on the new path and the row is not dropped.
