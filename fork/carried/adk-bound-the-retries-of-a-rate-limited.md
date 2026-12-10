@@ -11,7 +11,7 @@ upstream:
   refs: [kagent-dev/kagent#2001]
   exit: file the branch
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(adk): bound the retries of a rate-limited model call
 
@@ -26,3 +26,5 @@ a Go ADK turn whose model provider answered HTTP 429 stayed `WORKING` with no er
 ## History
 
 to file — prepared in the fork: branch `upstream/adk-429-turn-outcome` (mirror `main` @ `6c4cfb2b`, the pin, + the patch, `401b947f`, DCO-signed, no fork references, unit tests green there; its message is the pull-request text). kagent-dev/kagent searched 2026-10-12 ("429", "rate limit", "Retry-After"): nothing on a provider 429; upstream `main` has the same gap (Anthropic SDK v1.78.0 waits the same way); kagent-dev/kagent#2001 (ADK reliability options, retries among them) closed unmerged
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: `BuildHTTPClient` is unchanged in shape, so the transport sits between the headers and trace propagation as on the line. openai-go 3.90 (kagent v1.0.1) prints a status summary only, never the provider's body, so on OpenAI the task's failure reads `OpenAI API error: 429 Too Many Requests` instead of the policy's message; the retry bound is the same.
