@@ -373,6 +373,13 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 		sessionOptions = append(sessionOptions, sessionsvc.WithVolumeAdmission(admission))
 	}
 	sessions := sessionsvc.NewService(store, authorizer, sessionWorkflow, sessionOptions...)
+	repoints, err := sessionsvc.NewRevisionRepointWorker(store, sessionWorkflow, cfg.GetSessions().GetRevisionRepointInterval().AsDuration())
+	if err != nil {
+		return err
+	}
+	if err := manager.Add(repoints); err != nil {
+		return fmt.Errorf("register revision repoint worker: %w", err)
+	}
 	checkpoints := checkpoint.NewService(store, authorizer, actors, sessionWorkflow)
 	gatewayDialer, err := a2agateway.NewRuntimeDialer(
 		cfg.GetSubstrate(),

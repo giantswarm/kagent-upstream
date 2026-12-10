@@ -232,6 +232,26 @@ func TestSessionAutomaticRecovery(t *testing.T) {
 	}
 }
 
+func TestSessionRevisionRepointInterval(t *testing.T) {
+	for _, scenario := range []struct {
+		name, input string
+		want        time.Duration
+	}{
+		{"omitted", "{}", 5 * time.Minute},
+		{"disabled", "sessions: {revisionRepointInterval: 0s}", 0},
+		{"set", "sessions: {revisionRepointInterval: 30s}", 30 * time.Second},
+	} {
+		t.Run("Given controller config with the revision repoint interval "+scenario.name+", when it loads, assert that the interval is "+scenario.want.String(), func(t *testing.T) {
+			cfg := &configv1.ControllerConfig{}
+			require.NoError(t, config.Decode([]byte(scenario.input), cfg))
+			config.DefaultController(cfg)
+			setLogins(cfg)
+			require.NoError(t, config.Validate(cfg))
+			require.Equal(t, scenario.want, cfg.GetSessions().GetRevisionRepointInterval().AsDuration())
+		})
+	}
+}
+
 func TestSessionVolumeAdmission(t *testing.T) {
 	cfg := &configv1.ControllerConfig{}
 	require.NoError(t, config.Decode([]byte("sessions: {admission: {jwt: {jwksUrl: https://grants.example.com/keys, issuer: https://grants.example.com, audience: kagent}}}"), cfg))

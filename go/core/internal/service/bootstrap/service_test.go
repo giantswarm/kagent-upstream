@@ -58,6 +58,19 @@ func TestBootstrapAuthorization(t *testing.T) {
 		{name: "mixed runtime audience", change: func(_ *fixture, c jwt.MapClaims) {
 			c["aud"] = []string{contract.Audience, substrate.RuntimeJWTAudience}
 		}, want: serviceerrors.CodeUnauthenticated},
+		{name: "Given a Session actor's runtime token, when bootstrap is requested, assert that it reads its own template's bundle", change: func(f *fixture, c jwt.MapClaims) {
+			sessionActor(f, c)
+			c["aud"] = []string{substrate.RuntimeJWTAudience}
+		}},
+		{name: "Given a Session actor's token for another audience, when bootstrap is requested, assert that it is refused", change: func(f *fixture, c jwt.MapClaims) {
+			sessionActor(f, c)
+			c["aud"] = []string{"kagent-other"}
+		}, want: serviceerrors.CodeUnauthenticated},
+		{name: "Given a Session actor's runtime token on another template, when bootstrap is requested, assert that no bundle is returned", change: func(f *fixture, c jwt.MapClaims) {
+			sessionActor(f, c)
+			c["aud"] = []string{substrate.RuntimeJWTAudience}
+			f.actor.ActorTemplate.Name = "another"
+		}, want: serviceerrors.CodeUnavailable},
 		{name: "replaced actor", change: func(f *fixture, _ jwt.MapClaims) { f.actor.Metadata.Uid = "replacement" }, want: serviceerrors.CodePermissionDenied},
 		{name: "another unpublished template", change: func(f *fixture, _ jwt.MapClaims) { f.actor.ActorTemplate.Name = "another" }, want: serviceerrors.CodeUnavailable},
 		{name: "unpublished template in another namespace", change: func(f *fixture, _ jwt.MapClaims) { f.actor.ActorTemplate.Atespace = "team-b" }, want: serviceerrors.CodeUnavailable},
@@ -94,4 +107,13 @@ func TestBootstrapAuthorization(t *testing.T) {
 			}
 		})
 	}
+}
+
+// sessionActor makes the fixture's actor and the token's claims those of a
+// Session actor.
+func sessionActor(f *fixture, claims jwt.MapClaims) {
+	const name = "session-0193a0f2-5b1c-7d3e-8f40-123456789abc"
+	f.actor.Metadata.Name = name
+	claims["sub"] = "actor/team-a/" + name
+	claims["actor.ate.dev"] = map[string]string{"atespace": "team-a", "actorName": name, "actorUID": "actor-uid"}
 }

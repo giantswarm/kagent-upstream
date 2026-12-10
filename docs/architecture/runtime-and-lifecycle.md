@@ -276,6 +276,48 @@ retention policy. History is no longer accessible through the expired Session AP
 `kagent_session_expired_total`). Each removal logs `expired idle session` at debug
 level with `session_id` and `idle_time`.
 
+## Sessions converted from the 1.x line (Giant Swarm line)
+
+A session keeps the revision it was prepared on, and with it that revision's
+ActorTemplate and bootstrap bundle, after its agent is edited. A session
+converted from the line's 1.x schema (`giantswarm/000003`) is the exception:
+its revision and ActorTemplate are the 1.x line's, whose runtime image speaks a
+runtime API this release no longer serves (`kagent.api.v1alpha1` in place of
+`kagent.runtime.v1`), so it could not answer. Such a revision carries no
+bootstrap bundle, while every revision this release prepares publishes one,
+which is how the controller recognizes it.
+
+The upgrade moves each converted session once onto its agent's current
+revision of this release. Substrate's `UpdateActor` accepts another
+ActorTemplate while the Actor is suspended, as long as the volumes (other than
+system info and existing volumes) and the snapshot location stay the same, and
+the next wake restores the Actor's data onto the new template's golden
+snapshot. The workflow moves the Actor in the same atespace, applies the new
+revision's egress policy and records the session as prepared on it, so the
+converted revision loses its last reference and the runtime revision GC
+deletes it with its ActorTemplate. The moved runtime holds no bootstrap bundle
+in its durable data, so it reads its revision's bundle at its first start with
+its runtime token; the bootstrap service serves a Session actor the bundle of
+its own template, as it serves a golden boot.
+
+Once no converted session is left, the sweep finds nothing. The move leaves
+the line in a release after the fleet runs this one, which refuses a database
+that still holds a converted session.
+
+Two paths move an Actor. A turn moves it under its dispatch reservation,
+before the gateway dials the quiesced runtime, so a converted session never
+wakes on its 1.x template. The controller leader's sweep moves the rest every
+`config.sessions.revisionRepointInterval` (5m by default, `0s` disables it): it
+visits every READY converted session whose runtime is settled (no turn
+reserved or running, no idle boundary pending, no lifecycle operation) and
+whose agent has a current revision of this release. The turn's move and the
+sweep's may meet on one Actor: whichever comes second finds the Actor moved and records what
+the first has yet to. A lifecycle operation that claims the session meanwhile
+wins, and the Actor goes back to the template of the revision the session
+records. A template Substrate refuses is logged and the session stays on its
+revision; a running Actor is never moved. A turn whose move fails runs on the
+prepared revision, and the next turn tries again.
+
 ## Automatic quiescence
 
 The runtime stages a final task update and acknowledges it after native cleanup.
