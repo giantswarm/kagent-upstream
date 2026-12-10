@@ -11,7 +11,7 @@ upstream:
   refs: [kagent-dev/kagent#2989]
   exit: 'file against #2989'
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # feat(models): turn a thinking model's reasoning off on Ollama
 
@@ -26,3 +26,5 @@ the platform's model-manager wires every managed Ollama model as a native `provi
 ## History
 
 to file — prepared branch `upstream/ollama-think`; kagent-dev/kagent#2989 (open issue, 2026-09-28) asks for `think` and `keep_alive` on OllamaConfig: the branch is the fix, offered there
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 has no `think` on OllamaConfig and compiles the runtime config to protobuf, so the switch rides `ADKOllama.think` at line field 10001 (upstream assigns its own number when the field lands there). The Python runtime reads it with `optional_field`; the UI's boolean control sits beside v1.0.1's enum parameter controls. The 1.x CR conversion keeps `spec.ollama.think` as it is, since the field is back on the CRD.
