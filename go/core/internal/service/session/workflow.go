@@ -52,6 +52,9 @@ type ActorWorkflow struct {
 	recoveryInterval time.Duration
 	quiescenceWake   chan struct{}
 	directories      DirectoryReleaser
+	// toolImages prepares the toolset revision a session with tool images
+	// moves to (WithSessionToolImages).
+	toolImages *ToolImages
 }
 
 // quiescenceWake is a shared, single-slot hint channel. Callers must not close it;
@@ -369,6 +372,14 @@ func (w *ActorWorkflow) RepointQuiesced(ctx context.Context, session *apiv1.Sess
 	if err != nil || current == nil {
 		return session, err
 	}
+	if len(session.GetToolImages()) > 0 {
+		// Substrate refuses an Actor's move onto a template with other
+		// volumes: a session with tool images moves onto the toolset revision
+		// of current for its own tool images.
+		if current = w.toolsetRepointTarget(ctx, session, revision, current); current == nil {
+			return session, nil
+		}
+	}
 	atespace, name := revision.ActorTemplateAtespace, substrate.ActorName(session.GetId())
 	actor, err := w.actors.GetActor(ctx, atespace, name)
 	if err != nil {
@@ -396,4 +407,35 @@ func (w *ActorWorkflow) RepointQuiesced(ctx context.Context, session *apiv1.Sess
 		return nil, err
 	}
 	return updated, nil
+}
+
+// toolsetRepointTarget returns the revision a session with tool images moves
+// to from revision: current prepared with the session's tool images. Its
+// ActorTemplate is created by the first caller and taken once its golden
+// snapshot is ready; until then, for a session already on it, and when the
+// toolset cannot be prepared or is no longer admitted, it returns nil and the
+// session stays.
+func (w *ActorWorkflow) toolsetRepointTarget(ctx context.Context, session *apiv1.Session, revision, current *database.RuntimeRevision) *database.RuntimeRevision {
+	if w.toolImages == nil {
+		return nil
+	}
+	log := logging.FromContext(ctx).With("session_id", session.GetId(), "revision", current.Revision)
+	toolset, err := w.toolImages.sessionToolset(session.GetToolImages())
+	if err != nil {
+		log.WarnContext(ctx, "the session stays on its prepared revision: the controller no longer admits its tool images", "error", err)
+		return nil
+	}
+	if id, err := substrate.ToolsetRevisionID(current.Revision, toolset); err == nil && id.String() == revision.Revision {
+		return nil
+	}
+	target, ready, err := w.toolImages.prepare(ctx, current, toolset, false)
+	if err != nil {
+		log.WarnContext(ctx, "the session stays on its prepared revision: its toolset revision could not be prepared", "error", err)
+		return nil
+	}
+	if !ready {
+		log.InfoContext(ctx, "the session stays on its prepared revision until its toolset revision is prepared", "toolset_revision", target.Revision)
+		return nil
+	}
+	return target
 }

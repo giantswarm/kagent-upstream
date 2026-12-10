@@ -1267,8 +1267,19 @@ type SessionsConfig struct {
 	// runtimes of sessions on a superseded revision onto their agent's current
 	// revision. A turn moves its own runtime regardless. Zero disables the sweep.
 	RevisionRepointInterval *durationpb.Duration `protobuf:"bytes,10002,opt,name=revision_repoint_interval,json=revisionRepointInterval,proto3" json:"revision_repoint_interval,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Giant Swarm line field: the repositories a Session's tool images may come
+	// from, matched by path segment ("registry.example.com/tools" admits
+	// "registry.example.com/tools/go", not "registry.example.com/tools-extra").
+	// A node pulls tool images outside the runtime's egress. Empty refuses every
+	// session tool image.
+	ToolImageRepositories []string `protobuf:"bytes,10003,rep,name=tool_image_repositories,json=toolImageRepositories,proto3" json:"tool_image_repositories,omitempty"`
+	// Giant Swarm line field: the egress origins (scheme://host[:port]) a
+	// Session's tool image may add to the session's egress, matched after
+	// canonicalization. An entry that is not an origin stops the controller at
+	// startup. Empty admits no origin.
+	ToolImageEgressOrigins []string `protobuf:"bytes,10004,rep,name=tool_image_egress_origins,json=toolImageEgressOrigins,proto3" json:"tool_image_egress_origins,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SessionsConfig) Reset() {
@@ -1346,6 +1357,20 @@ func (x *SessionsConfig) GetAdmission() *SessionAdmissionConfig {
 func (x *SessionsConfig) GetRevisionRepointInterval() *durationpb.Duration {
 	if x != nil {
 		return x.RevisionRepointInterval
+	}
+	return nil
+}
+
+func (x *SessionsConfig) GetToolImageRepositories() []string {
+	if x != nil {
+		return x.ToolImageRepositories
+	}
+	return nil
+}
+
+func (x *SessionsConfig) GetToolImageEgressOrigins() []string {
+	if x != nil {
+		return x.ToolImageEgressOrigins
 	}
 	return nil
 }
@@ -2398,7 +2423,7 @@ const file_kagent_config_v1_config_proto_rawDesc = "" +
 	"\x10actor_jwt_issuer\x18\x05 \x01(\tB\x1a\xbaH\x17r\x152\x10^https://[^/?#]+\x88\x01\x01H\x02R\x0eactorJwtIssuer\x88\x01\x01B\x0f\n" +
 	"\r_api_endpointB\r\n" +
 	"\v_router_urlB\x13\n" +
-	"\x11_actor_jwt_issuer\"\xd8\x04\n" +
+	"\x11_actor_jwt_issuer\"\xf4\x05\n" +
 	"\x0eSessionsConfig\x12-\n" +
 	"\x12automatic_recovery\x18\x05 \x01(\bR\x11automaticRecovery\x12F\n" +
 	"\bidle_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
@@ -2411,7 +2436,9 @@ const file_kagent_config_v1_config_proto_rawDesc = "" +
 	"\"\x06\b\x84\xfa\x85\xae\"*\x00R\x1aquiescenceRecoveryInterval\x12G\n" +
 	"\tadmission\x18\x91N \x01(\v2(.kagent.config.v1.SessionAdmissionConfigR\tadmission\x12h\n" +
 	"\x19revision_repoint_interval\x18\x92N \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
-	"\"\x06\b\x84\xfa\x85\xae\"2\x00R\x17revisionRepointInterval\"W\n" +
+	"\"\x06\b\x84\xfa\x85\xae\"2\x00R\x17revisionRepointInterval\x12J\n" +
+	"\x17tool_image_repositories\x18\x93N \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10@\"\ar\x05\x10\x01\x18\x80\x04R\x15toolImageRepositories\x12N\n" +
+	"\x19tool_image_egress_origins\x18\x94N \x03(\tB\x12\xbaH\x0f\x92\x01\f\x10\x80\x02\"\ar\x05\x10\x01\x18\x80\x10R\x16toolImageEgressOrigins\"W\n" +
 	"\x16SessionAdmissionConfig\x12=\n" +
 	"\x03jwt\x18\x01 \x01(\v2+.kagent.config.v1.JWTSessionAdmissionConfigR\x03jwt\"\xa7\x01\n" +
 	"\x19JWTSessionAdmissionConfig\x12%\n" +

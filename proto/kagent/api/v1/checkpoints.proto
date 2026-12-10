@@ -38,6 +38,10 @@ message Checkpoint {
   // Defaulted at creation from the source session and the turn the boundary sits
   // at, because both are what a reader has to tell two boundaries apart by.
   string name = 8;
+  // Output only, a Giant Swarm line field (number kept from its 1.x schema).
+  // The source session's tool images; a fork taken from the checkpoint runs
+  // with them.
+  repeated SessionToolImage tool_images = 9;
 }
 
 message CreateCheckpointRequest {

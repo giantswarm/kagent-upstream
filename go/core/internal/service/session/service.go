@@ -29,6 +29,7 @@ const (
 
 type store interface {
 	CreateSession(context.Context, *apiv1.Session, string) (*apiv1.Session, bool, error)
+	CreateToolsetSession(context.Context, *apiv1.Session, string, string) (*apiv1.Session, bool, error)
 	GetSession(context.Context, string, string) (*apiv1.Session, error)
 	GetSessionByID(context.Context, string) (*apiv1.Session, error)
 	GetSessionRecord(context.Context, string) (*apiv1.Session, error)
@@ -73,6 +74,9 @@ type Service struct {
 	volumeAdmission VolumeAdmission
 	// agents reads a Session's Agent and Harness (WithAgentReader).
 	agents ctrlclient.Reader
+	// toolImages admits session tool images and prepares their revisions
+	// (WithToolImages).
+	toolImages *ToolImages
 }
 
 // WithAgentReader lets the service read a Session's Agent and its Harness, so a
@@ -143,10 +147,20 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*ap
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to generate Session identifier", err)
 	}
-	session, _, err := s.store.CreateSession(ctx, &apiv1.Session{
+	reservation := &apiv1.Session{
 		Id: id.String(), Creator: creator, Name: name, Agent: &apiv1.AgentProvenance{Ref: agent},
-		VolumeSource: request.VolumeSource, Changed: admitted.Changed,
-	}, requestID)
+		VolumeSource: request.VolumeSource, Changed: admitted.Changed, ToolImages: request.ToolImages,
+	}
+	var session *apiv1.Session
+	if len(request.ToolImages) > 0 {
+		var toolset string
+		if toolset, err = s.prepareSessionToolset(ctx, agent, request.ToolImages); err != nil {
+			return nil, err
+		}
+		session, _, err = s.store.CreateToolsetSession(ctx, reservation, requestID, toolset)
+	} else {
+		session, _, err = s.store.CreateSession(ctx, reservation, requestID)
+	}
 	if errors.Is(err, database.ErrIdempotencyConflict) {
 		return nil, serviceerrors.NewAlreadyExists("request_id was already used for a different Session", err)
 	}

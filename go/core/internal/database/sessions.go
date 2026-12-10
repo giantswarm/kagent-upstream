@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,11 +49,12 @@ func marshalSession(session *apiv1.Session) ([]byte, error) {
 }
 
 // sameSessionRequest reports whether two creation requests target the same
-// Agent on the same volume source. Names and other mutable fields do not affect
-// retry identity.
+// Agent on the same volume source with the same tool images. Names and other
+// mutable fields do not affect retry identity.
 func sameSessionRequest(session, request *apiv1.Session) bool {
 	return proto.Equal(session.GetAgent().GetRef(), request.GetAgent().GetRef()) &&
-		proto.Equal(session.GetVolumeSource(), request.GetVolumeSource())
+		proto.Equal(session.GetVolumeSource(), request.GetVolumeSource()) &&
+		slices.EqualFunc(session.GetToolImages(), request.GetToolImages(), func(a, b *apiv1.SessionToolImage) bool { return proto.Equal(a, b) })
 }
 
 // CreateSession atomically reserves a session, its conversation history, and the
@@ -62,6 +64,14 @@ func sameSessionRequest(session, request *apiv1.Session) bool {
 // and keeps its request ID reserved. The boolean reports whether this call created
 // the session; runtime provisioning belongs to the caller.
 func (c *Client) CreateSession(ctx context.Context, request *apiv1.Session, requestID string) (*apiv1.Session, bool, error) {
+	return c.createSession(ctx, request, requestID, func(ctx context.Context, tx pgx.Tx) (sessionRow, error) {
+		return insertSession(ctx, tx, request, requestID)
+	})
+}
+
+// createSession is CreateSession with insert reserving the session in the
+// transaction.
+func (c *Client) createSession(ctx context.Context, request *apiv1.Session, requestID string, insert func(context.Context, pgx.Tx) (sessionRow, error)) (*apiv1.Session, bool, error) {
 	existing, err := readSessionRequest(ctx, c.db, request.GetCreator(), requestID)
 	if err == nil {
 		session, err := toSession(existing)
@@ -79,7 +89,7 @@ func (c *Client) CreateSession(ctx context.Context, request *apiv1.Session, requ
 
 	var row sessionRow
 	err = c.withTx(ctx, func(tx pgx.Tx) error {
-		row, err = insertSession(ctx, tx, request, requestID)
+		row, err = insert(ctx, tx)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

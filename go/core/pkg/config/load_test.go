@@ -252,6 +252,34 @@ func TestSessionRevisionRepointInterval(t *testing.T) {
 	}
 }
 
+func TestSessionToolImagePolicy(t *testing.T) {
+	t.Run("Given controller config without session tool image settings, when it loads, assert that both lists are empty", func(t *testing.T) {
+		cfg := &configv1.ControllerConfig{}
+		require.NoError(t, config.Decode([]byte("{}"), cfg))
+		config.DefaultController(cfg)
+		setLogins(cfg)
+		require.NoError(t, config.Validate(cfg))
+		require.Empty(t, cfg.GetSessions().GetToolImageRepositories())
+		require.Empty(t, cfg.GetSessions().GetToolImageEgressOrigins())
+	})
+	t.Run("Given controller config with session tool image settings, when it loads, assert that both lists are read", func(t *testing.T) {
+		cfg := &configv1.ControllerConfig{}
+		require.NoError(t, config.Decode([]byte("sessions: {toolImageRepositories: [registry.example.com/tools], toolImageEgressOrigins: ['https://proxy.golang.org']}"), cfg))
+		config.DefaultController(cfg)
+		setLogins(cfg)
+		require.NoError(t, config.Validate(cfg))
+		require.Equal(t, []string{"registry.example.com/tools"}, cfg.GetSessions().GetToolImageRepositories())
+		require.Equal(t, []string{"https://proxy.golang.org"}, cfg.GetSessions().GetToolImageEgressOrigins())
+	})
+	t.Run("Given controller config with an empty repository entry, when it validates, assert that it is refused", func(t *testing.T) {
+		cfg := &configv1.ControllerConfig{}
+		require.NoError(t, config.Decode([]byte("sessions: {toolImageRepositories: ['']}"), cfg))
+		config.DefaultController(cfg)
+		setLogins(cfg)
+		require.Error(t, config.Validate(cfg))
+	})
+}
+
 func TestSessionVolumeAdmission(t *testing.T) {
 	cfg := &configv1.ControllerConfig{}
 	require.NoError(t, config.Decode([]byte("sessions: {admission: {jwt: {jwksUrl: https://grants.example.com/keys, issuer: https://grants.example.com, audience: kagent}}}"), cfg))

@@ -126,7 +126,10 @@ func collectableTemplate(revision database.RuntimeArtifact, template *ateapipb.A
 		return "", false, fmt.Errorf("get unreferenced ActorTemplate %s: %w", ref, getErr)
 	}
 	uid = template.GetMetadata().GetUid()
-	if (revision.ActorTemplateUID != "" && uid == revision.ActorTemplateUID) || isUnrecordedRebuild(revision, template) {
+	// A revision without a UID was reserved before its template and never
+	// bound to one (ReserveToolsetRevision); its template name is derived from
+	// the revision, so the template under it, if any, is the reservation's.
+	if (uid != "" && (revision.ActorTemplateUID == "" || uid == revision.ActorTemplateUID)) || isUnrecordedRebuild(revision, template) {
 		return uid, false, nil
 	}
 	return "", false, fmt.Errorf("unreferenced ActorTemplate %s UID changed", ref)

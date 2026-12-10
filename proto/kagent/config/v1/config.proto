@@ -263,6 +263,33 @@ message SessionsConfig {
     gte: {}
     lte: {seconds: 9223372036}
   }];
+  // Giant Swarm line field: the repositories a Session's tool images may come
+  // from, matched by path segment ("registry.example.com/tools" admits
+  // "registry.example.com/tools/go", not "registry.example.com/tools-extra").
+  // A node pulls tool images outside the runtime's egress. Empty refuses every
+  // session tool image.
+  repeated string tool_image_repositories = 10003 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {
+      string: {
+        min_len: 1
+        max_len: 512
+      }
+    }
+  }];
+  // Giant Swarm line field: the egress origins (scheme://host[:port]) a
+  // Session's tool image may add to the session's egress, matched after
+  // canonicalization. An entry that is not an origin stops the controller at
+  // startup. Empty admits no origin.
+  repeated string tool_image_egress_origins = 10004 [(buf.validate.field).repeated = {
+    max_items: 256
+    items: {
+      string: {
+        min_len: 1
+        max_len: 2048
+      }
+    }
+  }];
 }
 
 // SessionAdmissionConfig admits a Session volume source (Giant Swarm line).

@@ -322,7 +322,9 @@ func (c *Client) ListUnreferencedRuntimeRevisions(ctx context.Context) ([]Runtim
 	return queryMany(ctx, c.db, `
 		SELECT revision, kind, namespace, actor_template_atespace, actor_template_name, actor_template_uid, actor_template_spec_digest, golden_failure_uid, deleted_at
 		FROM runtime_revision r WHERE revision IN (SELECT revision FROM unreferenced_runtime_revision)
-	`, pgx.RowToStructByName[RuntimeArtifact])
+		  AND (deleted_at IS NOT NULL OR source_snapshot -> 'toolset' IS NULL
+		       OR updated_at <= NOW() - make_interval(secs => $1))
+	`, pgx.RowToStructByName[RuntimeArtifact], ToolsetRevisionGrace.Seconds())
 }
 
 func getRuntimeArtifactForUpdate(ctx context.Context, tx pgx.Tx, revision string) (RuntimeArtifact, error) {
@@ -415,7 +417,9 @@ func (c *Client) BeginRuntimeRevisionDeletion(ctx context.Context, revision stri
 			UPDATE runtime_revision
 			SET deleted_at = COALESCE(deleted_at, NOW())
 			WHERE revision = $1 AND revision IN (SELECT revision FROM unreferenced_runtime_revision)
-		`, revision)
+			  AND (deleted_at IS NOT NULL OR source_snapshot -> 'toolset' IS NULL
+			       OR updated_at <= NOW() - make_interval(secs => $2))
+		`, revision, ToolsetRevisionGrace.Seconds())
 		if err != nil || updated.RowsAffected() == 0 {
 			return err
 		}

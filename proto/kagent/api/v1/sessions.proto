@@ -70,6 +70,36 @@ message Session {
   // dispatched: the owner of a volume source cleans up the directories of the
   // sessions nobody returned to by it.
   google.protobuf.Timestamp last_turn_time = 20;
+  // Output only, a Giant Swarm line field. The tool images the session was
+  // created with, mounted after its Harness's.
+  repeated SessionToolImage tool_images = 21;
+}
+
+// SessionToolImage is a digest-pinned OCI image mounted read-only into one
+// session's runtime at /opt/kagent/tools/<name>, its bin directory added to
+// the runtime's PATH after the Harness's tool images (Giant Swarm line).
+message SessionToolImage {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 58
+    pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+  }];
+  string oci = 2 [(buf.validate.field).string = {
+    max_len: 512
+    pattern: "^[^\\s@]+@sha256:[a-f0-9]{64}$"
+  }];
+  // The origins (scheme://host[:port]) the tools reach, added to the
+  // session's egress. The controller admits only the origins it is configured
+  // with.
+  repeated string egress_destinations = 3 [(buf.validate.field).repeated = {
+    max_items: 32
+    items: {
+      string: {
+        min_len: 1
+        max_len: 2048
+      }
+    }
+  }];
 }
 
 // QuiescenceFailure explains a turn whose runtime could not be suspended after
@@ -179,6 +209,20 @@ message CreateSessionRequest {
   string admission_token = 7 [(buf.validate.field).string = {
     max_len: 16384
     pattern: "^[^\\p{Z}\\p{Cc}]*$"
+  }];
+  // Optional, a Giant Swarm line field. Tool images mounted into this
+  // session's runtime. The controller admits them only from the repositories
+  // it is configured with; without any every request that names one is
+  // refused InvalidArgument.
+  repeated SessionToolImage tool_images = 10001 [(buf.validate.field) = {
+    repeated: {max_items: 16}
+    cel: [
+      {
+        id: "session.tool_image_names_unique"
+        message: "tool image names must be unique"
+        expression: "this.map(t, t.name).unique()"
+      }
+    ]
   }];
 }
 

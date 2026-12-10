@@ -217,6 +217,12 @@ config:
     # controller's default is 300s and 0s disables the sweep. Not rendered by
     # default, so the config stays readable by releases that predate the setting.
     # revisionRepointInterval: 300s
+    # The repositories a Session's tool images may come from (matched by path
+    # segment) and the egress origins those tool images may add to the
+    # session's egress. Empty refuses every session tool image. Not rendered by
+    # default, so the config stays readable by releases that predate them.
+    # toolImageRepositories: []
+    # toolImageEgressOrigins: []
   sandboxes:
     guestImage: ""
     cpu: "1"
