@@ -166,8 +166,7 @@ CREATE TABLE IF NOT EXISTS session_share_scope (
 ALTER TABLE session_task_event DROP CONSTRAINT IF EXISTS session_task_event_quiescence_lease_held;
 ALTER TABLE session_task_event DROP COLUMN IF EXISTS quiescence_claimed_until;
 
--- The expiration sweep deletes the sessions of a deleted Agent with a reason of
--- their own.
+-- A 1.x database holds tombstones of sessions deleted with their Agent.
 ALTER TABLE session DROP CONSTRAINT IF EXISTS session_deletion_reason_check;
 ALTER TABLE session ADD CONSTRAINT session_deletion_reason_check
     CHECK (deletion_reason IN ('user_requested', 'idle_timeout', 'agent_deleted'));
