@@ -6,13 +6,12 @@ category: test
 status: carried
 commits:
   - 'test(core): give the task store test''s JSON-RPC calls a connection each'
-  - 'test(grpcserver): wire a session workflow where a gateway drives turns'
 upstream:
   outcome: to-file
   refs: []
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # test(core): give the task store test's JSON-RPC calls a connection each
 
@@ -27,3 +26,5 @@ verified: 2026-10-19
 ## History
 
 to file — prepared in the fork: branch `upstream/task-store-test-connection-per-call`
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1's test keeps the keep-alive client and the 5s push waits, so the connection-per-call commit applies as on the line. `test(grpcserver): wire a session workflow where a gateway drives turns` is not carried: the re-seated superseded-revision row gives these tests their workflow (`healthyRuntimeWorkflow`).
