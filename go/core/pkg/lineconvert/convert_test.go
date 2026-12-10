@@ -273,8 +273,11 @@ func TestConvertLineDatabase(t *testing.T) {
 			require.Equal(t, uid, decoded.GetAgent().GetUid())
 			require.Equal(t, "a conversation", decoded.GetName())
 			require.Equal(t, int64(1700000000), decoded.GetCreatedAt().GetSeconds())
+			require.Empty(t, decoded.ProtoReflect().GetUnknown())
 			require.Equal(t, "nfs.csi.k8s.io", decoded.GetVolumeSource().GetVolume().GetCsiDriver())
 			require.Equal(t, []string{"owner/repository", "owner/another"}, decoded.GetChanged())
+			require.Len(t, decoded.GetToolImages(), 1)
+			require.Equal(t, toolImageOCI, decoded.GetToolImages()[0].GetOci())
 		}
 		var reason string
 		require.NoError(t, conn.QueryRow(ctx, "SELECT deletion_reason FROM session WHERE id = $1", id.deleted).Scan(&reason))
@@ -307,9 +310,13 @@ func TestConvertLineDatabase(t *testing.T) {
 		require.NoError(t, conn.QueryRow(ctx, "SELECT data FROM session_checkpoint WHERE id = $1", id.checkpoint).Scan(&data))
 		decoded := &apiv1.Checkpoint{}
 		require.NoError(t, proto.Unmarshal(data, decoded))
+		require.Empty(t, decoded.ProtoReflect().GetUnknown())
 		require.Equal(t, id.checkpoint.String(), decoded.GetId())
 		require.Equal(t, id.session.String(), decoded.GetSessionId())
 		require.Equal(t, "before the tool ran", decoded.GetName())
+		require.Len(t, decoded.GetToolImages(), 1)
+		require.Equal(t, "tools", decoded.GetToolImages()[0].GetName())
+		require.Equal(t, toolImageOCI, decoded.GetToolImages()[0].GetOci())
 	})
 
 	t.Run("shares keep their scope and timestamps", func(t *testing.T) {

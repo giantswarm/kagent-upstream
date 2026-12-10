@@ -354,8 +354,13 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 	memory := memoryservice.NewService(store, authorizer)
 	quiescenceWake := make(chan struct{}, 1)
 	pushWake := make(chan struct{}, 1)
+	toolImages, err := sessionsvc.NewToolImages(cfg.GetSessions().GetToolImageRepositories(), cfg.GetSessions().GetToolImageEgressOrigins(), store, actors)
+	if err != nil {
+		return fmt.Errorf("configure session tool images: %w", err)
+	}
 	sessionWorkflow := sessionsvc.NewActorWorkflow(store, actors, quiescenceWake, quiescenceInterval,
-		sessionsvc.WithDirectoryReleaser(sessionsvc.NewEventDirectoryReleaser(manager.GetClient())))
+		sessionsvc.WithDirectoryReleaser(sessionsvc.NewEventDirectoryReleaser(manager.GetClient())),
+		sessionsvc.WithSessionToolImages(toolImages))
 	runtimeTasks := taskstore.NewService(store, quiescenceWake, pushWake)
 	if err := manager.Add(sessionWorkflow); err != nil {
 		return fmt.Errorf("register idle session worker: %w", err)
@@ -368,7 +373,7 @@ func Run(ctx context.Context, input *configv1.ControllerConfig, opts Options) er
 		return fmt.Errorf("register session expiration worker: %w", err)
 	}
 	shareMaxTTL := cfg.GetSessions().GetShareMaxTtl().AsDuration()
-	sessionOptions := []sessionsvc.Option{sessionsvc.WithShareMaxTTL(shareMaxTTL), sessionsvc.WithAgentReader(manager.GetClient())}
+	sessionOptions := []sessionsvc.Option{sessionsvc.WithShareMaxTTL(shareMaxTTL), sessionsvc.WithAgentReader(manager.GetClient()), sessionsvc.WithToolImages(toolImages)}
 	if admission := sessionVolumeAdmission(ctx, logger, cfg.GetSessions().GetAdmission()); admission != nil {
 		sessionOptions = append(sessionOptions, sessionsvc.WithVolumeAdmission(admission))
 	}

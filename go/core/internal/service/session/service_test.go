@@ -35,31 +35,33 @@ func (a serviceTestAuthorizer) Check(context.Context, auth.Principal, auth.Verb,
 
 type serviceTestStore struct {
 	// records counts reads that include deleted Sessions (GetSessionRecord).
-	records        int
-	createInput    *apiv1.Session
-	requestID      string
-	createErr      error
-	sessions       []*apiv1.Session
-	listQuery      database.SessionQuery
-	listCalls      int
-	share          *apiv1.SessionShare
-	tokenHash      []byte
-	shares         []*apiv1.SessionShare
-	shareAfterID   string
-	shareSessionID string
-	deletedShareID string
-	shareLimit     int
-	renamed        *apiv1.Session
-	renameName     string
-	renameUserID   string
-	renameErr      error
-	getCreator     string
-	getID          string
-	unscoped       bool
-	getErr         error
-	getResult      *apiv1.Session
-	shareUserID    string
-	shareErr       error
+	records     int
+	createInput *apiv1.Session
+	requestID   string
+	createErr   error
+	// toolsetRevision is the revision CreateToolsetSession was given.
+	toolsetRevision string
+	sessions        []*apiv1.Session
+	listQuery       database.SessionQuery
+	listCalls       int
+	share           *apiv1.SessionShare
+	tokenHash       []byte
+	shares          []*apiv1.SessionShare
+	shareAfterID    string
+	shareSessionID  string
+	deletedShareID  string
+	shareLimit      int
+	renamed         *apiv1.Session
+	renameName      string
+	renameUserID    string
+	renameErr       error
+	getCreator      string
+	getID           string
+	unscoped        bool
+	getErr          error
+	getResult       *apiv1.Session
+	shareUserID     string
+	shareErr        error
 }
 
 func (s *serviceTestStore) CreateSession(_ context.Context, session *apiv1.Session, requestID string) (*apiv1.Session, bool, error) {
@@ -71,6 +73,12 @@ func (s *serviceTestStore) CreateSession(_ context.Context, session *apiv1.Sessi
 	session.State = apiv1.RuntimeState_RUNTIME_STATE_READY
 	session.Operation = apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE
 	return session, true, nil
+}
+
+func (s *serviceTestStore) CreateToolsetSession(ctx context.Context, session *apiv1.Session, requestID, revision string) (*apiv1.Session, bool, error) {
+	s.toolsetRevision = revision
+	session.PreparedRevision = revision
+	return s.CreateSession(ctx, session, requestID)
 }
 
 func (s *serviceTestStore) GetSession(_ context.Context, id, creator string) (*apiv1.Session, error) {

@@ -16,6 +16,7 @@ func (s *sessionServer) CreateSession(ctx context.Context, request *apiv1.Create
 	session, err := s.service.CreateSession(ctx, sessionsvc.CreateRequest{
 		Agent: request.GetAgent(), RequestID: request.GetRequestId(), Name: request.GetName(),
 		VolumeSource: request.GetVolumeSource(), AdmissionToken: request.GetAdmissionToken(),
+		ToolImages: request.GetToolImages(),
 	})
 	if err != nil {
 		return nil, err

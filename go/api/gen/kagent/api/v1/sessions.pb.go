@@ -157,7 +157,10 @@ type Session struct {
 	// of the workspace that changed since the volume's last sync, as the
 	// session's admission grant named them; the runtime fetches them into the
 	// session's directory.
-	Changed       []string `protobuf:"bytes,10002,rep,name=changed,proto3" json:"changed,omitempty"`
+	Changed []string `protobuf:"bytes,10002,rep,name=changed,proto3" json:"changed,omitempty"`
+	// Output only, a Giant Swarm line field. The tool images the session was
+	// created with, mounted after its Harness's.
+	ToolImages    []*SessionToolImage `protobuf:"bytes,10003,rep,name=tool_images,json=toolImages,proto3" json:"tool_images,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,6 +293,79 @@ func (x *Session) GetChanged() []string {
 	return nil
 }
 
+func (x *Session) GetToolImages() []*SessionToolImage {
+	if x != nil {
+		return x.ToolImages
+	}
+	return nil
+}
+
+// SessionToolImage is a digest-pinned OCI image mounted read-only into one
+// session's runtime at /opt/kagent/tools/<name>, its bin directory added to
+// the runtime's PATH after the Harness's tool images (Giant Swarm line).
+type SessionToolImage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Oci   string                 `protobuf:"bytes,2,opt,name=oci,proto3" json:"oci,omitempty"`
+	// The origins (scheme://host[:port]) the tools reach, added to the
+	// session's egress. The controller admits only the origins it is configured
+	// with.
+	EgressDestinations []string `protobuf:"bytes,3,rep,name=egress_destinations,json=egressDestinations,proto3" json:"egress_destinations,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SessionToolImage) Reset() {
+	*x = SessionToolImage{}
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionToolImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionToolImage) ProtoMessage() {}
+
+func (x *SessionToolImage) ProtoReflect() protoreflect.Message {
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionToolImage.ProtoReflect.Descriptor instead.
+func (*SessionToolImage) Descriptor() ([]byte, []int) {
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SessionToolImage) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SessionToolImage) GetOci() string {
+	if x != nil {
+		return x.Oci
+	}
+	return ""
+}
+
+func (x *SessionToolImage) GetEgressDestinations() []string {
+	if x != nil {
+		return x.EgressDestinations
+	}
+	return nil
+}
+
 // SessionVolumeSource names an existing read-write-many volume and how the
 // session's actor mounts it: the session's own directory read-write, the rest
 // read-only. kagent never creates or deletes the volume.
@@ -304,7 +380,7 @@ type SessionVolumeSource struct {
 
 func (x *SessionVolumeSource) Reset() {
 	*x = SessionVolumeSource{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[2]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +392,7 @@ func (x *SessionVolumeSource) String() string {
 func (*SessionVolumeSource) ProtoMessage() {}
 
 func (x *SessionVolumeSource) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[2]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -329,7 +405,7 @@ func (x *SessionVolumeSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionVolumeSource.ProtoReflect.Descriptor instead.
 func (*SessionVolumeSource) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{2}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SessionVolumeSource) GetVolume() *SessionVolume {
@@ -360,7 +436,7 @@ type SessionVolume struct {
 
 func (x *SessionVolume) Reset() {
 	*x = SessionVolume{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[3]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -372,7 +448,7 @@ func (x *SessionVolume) String() string {
 func (*SessionVolume) ProtoMessage() {}
 
 func (x *SessionVolume) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[3]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -385,7 +461,7 @@ func (x *SessionVolume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionVolume.ProtoReflect.Descriptor instead.
 func (*SessionVolume) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{3}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SessionVolume) GetCsiDriver() string {
@@ -422,7 +498,7 @@ type SessionVolumeMount struct {
 
 func (x *SessionVolumeMount) Reset() {
 	*x = SessionVolumeMount{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[4]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -434,7 +510,7 @@ func (x *SessionVolumeMount) String() string {
 func (*SessionVolumeMount) ProtoMessage() {}
 
 func (x *SessionVolumeMount) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[4]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -447,7 +523,7 @@ func (x *SessionVolumeMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionVolumeMount.ProtoReflect.Descriptor instead.
 func (*SessionVolumeMount) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{4}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SessionVolumeMount) GetSubPath() string {
@@ -481,7 +557,7 @@ type AgentProvenance struct {
 
 func (x *AgentProvenance) Reset() {
 	*x = AgentProvenance{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[5]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +569,7 @@ func (x *AgentProvenance) String() string {
 func (*AgentProvenance) ProtoMessage() {}
 
 func (x *AgentProvenance) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[5]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +582,7 @@ func (x *AgentProvenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentProvenance.ProtoReflect.Descriptor instead.
 func (*AgentProvenance) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{5}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AgentProvenance) GetRef() *ResourceReference {
@@ -537,13 +613,18 @@ type CreateSessionRequest struct {
 	// Optional, a Giant Swarm line field. The proof the admission verifies for
 	// volume_source, opaque to kagent. Never stored and never shown.
 	AdmissionToken string `protobuf:"bytes,10003,opt,name=admission_token,json=admissionToken,proto3" json:"admission_token,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Optional, a Giant Swarm line field. Tool images mounted into this
+	// session's runtime. The controller admits them only from the repositories
+	// it is configured with; without any every request that names one is
+	// refused InvalidArgument.
+	ToolImages    []*SessionToolImage `protobuf:"bytes,10001,rep,name=tool_images,json=toolImages,proto3" json:"tool_images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateSessionRequest) Reset() {
 	*x = CreateSessionRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[6]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +636,7 @@ func (x *CreateSessionRequest) String() string {
 func (*CreateSessionRequest) ProtoMessage() {}
 
 func (x *CreateSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[6]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +649,7 @@ func (x *CreateSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateSessionRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{6}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateSessionRequest) GetAgent() *ResourceReference {
@@ -606,6 +687,13 @@ func (x *CreateSessionRequest) GetAdmissionToken() string {
 	return ""
 }
 
+func (x *CreateSessionRequest) GetToolImages() []*SessionToolImage {
+	if x != nil {
+		return x.ToolImages
+	}
+	return nil
+}
+
 type CreateSessionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Session       *Session               `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
@@ -615,7 +703,7 @@ type CreateSessionResponse struct {
 
 func (x *CreateSessionResponse) Reset() {
 	*x = CreateSessionResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[7]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +715,7 @@ func (x *CreateSessionResponse) String() string {
 func (*CreateSessionResponse) ProtoMessage() {}
 
 func (x *CreateSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[7]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +728,7 @@ func (x *CreateSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateSessionResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{7}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CreateSessionResponse) GetSession() *Session {
@@ -659,7 +747,7 @@ type GetSessionRequest struct {
 
 func (x *GetSessionRequest) Reset() {
 	*x = GetSessionRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[8]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +759,7 @@ func (x *GetSessionRequest) String() string {
 func (*GetSessionRequest) ProtoMessage() {}
 
 func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[8]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +772,7 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{8}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetSessionRequest) GetSessionId() string {
@@ -703,7 +791,7 @@ type GetSessionResponse struct {
 
 func (x *GetSessionResponse) Reset() {
 	*x = GetSessionResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[9]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -715,7 +803,7 @@ func (x *GetSessionResponse) String() string {
 func (*GetSessionResponse) ProtoMessage() {}
 
 func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[9]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -728,7 +816,7 @@ func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{9}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetSessionResponse) GetSession() *Session {
@@ -751,7 +839,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[10]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +851,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[10]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +864,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{10}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSessionsRequest) GetAllCreators() bool {
@@ -810,7 +898,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[11]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -822,7 +910,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[11]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -835,7 +923,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{11}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -864,7 +952,7 @@ type UpdateSessionNameRequest struct {
 
 func (x *UpdateSessionNameRequest) Reset() {
 	*x = UpdateSessionNameRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[12]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +964,7 @@ func (x *UpdateSessionNameRequest) String() string {
 func (*UpdateSessionNameRequest) ProtoMessage() {}
 
 func (x *UpdateSessionNameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[12]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +977,7 @@ func (x *UpdateSessionNameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionNameRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSessionNameRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{12}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UpdateSessionNameRequest) GetSessionId() string {
@@ -915,7 +1003,7 @@ type UpdateSessionNameResponse struct {
 
 func (x *UpdateSessionNameResponse) Reset() {
 	*x = UpdateSessionNameResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[13]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -927,7 +1015,7 @@ func (x *UpdateSessionNameResponse) String() string {
 func (*UpdateSessionNameResponse) ProtoMessage() {}
 
 func (x *UpdateSessionNameResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[13]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -940,7 +1028,7 @@ func (x *UpdateSessionNameResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionNameResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSessionNameResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{13}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateSessionNameResponse) GetSession() *Session {
@@ -959,7 +1047,7 @@ type RevertSessionRequest struct {
 
 func (x *RevertSessionRequest) Reset() {
 	*x = RevertSessionRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[14]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -971,7 +1059,7 @@ func (x *RevertSessionRequest) String() string {
 func (*RevertSessionRequest) ProtoMessage() {}
 
 func (x *RevertSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[14]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -984,7 +1072,7 @@ func (x *RevertSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevertSessionRequest.ProtoReflect.Descriptor instead.
 func (*RevertSessionRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{14}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RevertSessionRequest) GetSessionId() string {
@@ -1003,7 +1091,7 @@ type RevertSessionResponse struct {
 
 func (x *RevertSessionResponse) Reset() {
 	*x = RevertSessionResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[15]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1015,7 +1103,7 @@ func (x *RevertSessionResponse) String() string {
 func (*RevertSessionResponse) ProtoMessage() {}
 
 func (x *RevertSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[15]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1028,7 +1116,7 @@ func (x *RevertSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevertSessionResponse.ProtoReflect.Descriptor instead.
 func (*RevertSessionResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{15}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RevertSessionResponse) GetSession() *Session {
@@ -1050,7 +1138,7 @@ type DeleteSessionRequest struct {
 
 func (x *DeleteSessionRequest) Reset() {
 	*x = DeleteSessionRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[16]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1062,7 +1150,7 @@ func (x *DeleteSessionRequest) String() string {
 func (*DeleteSessionRequest) ProtoMessage() {}
 
 func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[16]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1075,7 +1163,7 @@ func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{16}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteSessionRequest) GetSessionId() string {
@@ -1101,7 +1189,7 @@ type DeleteSessionResponse struct {
 
 func (x *DeleteSessionResponse) Reset() {
 	*x = DeleteSessionResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[17]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1113,7 +1201,7 @@ func (x *DeleteSessionResponse) String() string {
 func (*DeleteSessionResponse) ProtoMessage() {}
 
 func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[17]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1126,7 +1214,7 @@ func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSessionResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{17}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteSessionResponse) GetSession() *Session {
@@ -1152,7 +1240,7 @@ type SessionShare struct {
 
 func (x *SessionShare) Reset() {
 	*x = SessionShare{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[18]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1164,7 +1252,7 @@ func (x *SessionShare) String() string {
 func (*SessionShare) ProtoMessage() {}
 
 func (x *SessionShare) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[18]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1177,7 +1265,7 @@ func (x *SessionShare) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionShare.ProtoReflect.Descriptor instead.
 func (*SessionShare) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{18}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SessionShare) GetId() string {
@@ -1230,7 +1318,7 @@ type CreateSessionShareRequest struct {
 
 func (x *CreateSessionShareRequest) Reset() {
 	*x = CreateSessionShareRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[19]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1330,7 @@ func (x *CreateSessionShareRequest) String() string {
 func (*CreateSessionShareRequest) ProtoMessage() {}
 
 func (x *CreateSessionShareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[19]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1343,7 @@ func (x *CreateSessionShareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionShareRequest.ProtoReflect.Descriptor instead.
 func (*CreateSessionShareRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{19}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateSessionShareRequest) GetSessionId() string {
@@ -1290,7 +1378,7 @@ type CreateSessionShareResponse struct {
 
 func (x *CreateSessionShareResponse) Reset() {
 	*x = CreateSessionShareResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[20]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1302,7 +1390,7 @@ func (x *CreateSessionShareResponse) String() string {
 func (*CreateSessionShareResponse) ProtoMessage() {}
 
 func (x *CreateSessionShareResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[20]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1315,7 +1403,7 @@ func (x *CreateSessionShareResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionShareResponse.ProtoReflect.Descriptor instead.
 func (*CreateSessionShareResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{20}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CreateSessionShareResponse) GetShare() *SessionShare {
@@ -1342,7 +1430,7 @@ type ListSessionSharesRequest struct {
 
 func (x *ListSessionSharesRequest) Reset() {
 	*x = ListSessionSharesRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[21]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1354,7 +1442,7 @@ func (x *ListSessionSharesRequest) String() string {
 func (*ListSessionSharesRequest) ProtoMessage() {}
 
 func (x *ListSessionSharesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[21]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1367,7 +1455,7 @@ func (x *ListSessionSharesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionSharesRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionSharesRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{21}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListSessionSharesRequest) GetSessionId() string {
@@ -1394,7 +1482,7 @@ type ListSessionSharesResponse struct {
 
 func (x *ListSessionSharesResponse) Reset() {
 	*x = ListSessionSharesResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[22]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1406,7 +1494,7 @@ func (x *ListSessionSharesResponse) String() string {
 func (*ListSessionSharesResponse) ProtoMessage() {}
 
 func (x *ListSessionSharesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[22]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1419,7 +1507,7 @@ func (x *ListSessionSharesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionSharesResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionSharesResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{22}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListSessionSharesResponse) GetShares() []*SessionShare {
@@ -1445,7 +1533,7 @@ type RevokeSessionShareRequest struct {
 
 func (x *RevokeSessionShareRequest) Reset() {
 	*x = RevokeSessionShareRequest{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[23]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1457,7 +1545,7 @@ func (x *RevokeSessionShareRequest) String() string {
 func (*RevokeSessionShareRequest) ProtoMessage() {}
 
 func (x *RevokeSessionShareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[23]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1470,7 +1558,7 @@ func (x *RevokeSessionShareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionShareRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSessionShareRequest) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{23}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RevokeSessionShareRequest) GetShareId() string {
@@ -1488,7 +1576,7 @@ type RevokeSessionShareResponse struct {
 
 func (x *RevokeSessionShareResponse) Reset() {
 	*x = RevokeSessionShareResponse{}
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[24]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1500,7 +1588,7 @@ func (x *RevokeSessionShareResponse) String() string {
 func (*RevokeSessionShareResponse) ProtoMessage() {}
 
 func (x *RevokeSessionShareResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kagent_api_v1_sessions_proto_msgTypes[24]
+	mi := &file_kagent_api_v1_sessions_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1513,7 +1601,7 @@ func (x *RevokeSessionShareResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionShareResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSessionShareResponse) Descriptor() ([]byte, []int) {
-	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{24}
+	return file_kagent_api_v1_sessions_proto_rawDescGZIP(), []int{25}
 }
 
 var File_kagent_api_v1_sessions_proto protoreflect.FileDescriptor
@@ -1523,7 +1611,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\x1ckagent/api/v1/sessions.proto\x12\rkagent.api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1akagent/api/v1/common.proto\x1a\x1bkagent/api/v1/runtime.proto\";\n" +
 	"\aFailure\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x86\x05\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xc9\x05\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acreator\x18\x02 \x01(\tR\acreator\x124\n" +
@@ -1542,7 +1630,13 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\n" +
 	"context_id\x18\x0e \x01(\tR\tcontextId\x12H\n" +
 	"\rvolume_source\x18\x91N \x01(\v2\".kagent.api.v1.SessionVolumeSourceR\fvolumeSource\x12\x19\n" +
-	"\achanged\x18\x92N \x03(\tR\achangedR\x17last_quiescence_failure\"\xa3\x03\n" +
+	"\achanged\x18\x92N \x03(\tR\achanged\x12A\n" +
+	"\vtool_images\x18\x93N \x03(\v2\x1f.kagent.api.v1.SessionToolImageR\n" +
+	"toolImagesR\x17last_quiescence_failure\"\xd1\x01\n" +
+	"\x10SessionToolImage\x12>\n" +
+	"\x04name\x18\x01 \x01(\tB*\xbaH'r%\x10\x01\x18:2\x1f^[a-z0-9]([-a-z0-9]*[a-z0-9])?$R\x04name\x129\n" +
+	"\x03oci\x18\x02 \x01(\tB'\xbaH$r\"\x18\x80\x042\x1d^[^\\s@]+@sha256:[a-f0-9]{64}$R\x03oci\x12B\n" +
+	"\x13egress_destinations\x18\x03 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10 \"\ar\x05\x10\x01\x18\x80\x10R\x12egressDestinations\"\xa3\x03\n" +
 	"\x13SessionVolumeSource\x12<\n" +
 	"\x06volume\x18\x01 \x01(\v2\x1c.kagent.api.v1.SessionVolumeB\x06\xbaH\x03\xc8\x01\x01R\x06volume\x12E\n" +
 	"\x06mounts\x18\x02 \x03(\v2!.kagent.api.v1.SessionVolumeMountB\n" +
@@ -1561,7 +1655,7 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\tread_only\x18\x03 \x01(\bR\breadOnly\"W\n" +
 	"\x0fAgentProvenance\x122\n" +
 	"\x03ref\x18\x01 \x01(\v2 .kagent.api.v1.ResourceReferenceR\x03ref\x12\x10\n" +
-	"\x03uid\x18\x02 \x01(\tR\x03uid\"\xe6\x02\n" +
+	"\x03uid\x18\x02 \x01(\tR\x03uid\"\x97\x04\n" +
 	"\x14CreateSessionRequest\x12>\n" +
 	"\x05agent\x18\x05 \x01(\v2 .kagent.api.v1.ResourceReferenceB\x06\xbaH\x03\xc8\x01\x01R\x05agent\x12)\n" +
 	"\n" +
@@ -1569,7 +1663,10 @@ const file_kagent_api_v1_sessions_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\trequestId\x12Q\n" +
 	"\x04name\x18\x04 \x01(\tB=\xbaH:r8\x18\xc8\x0123^(?:$|[^\\p{Z}\\p{Cc}](?:[^\\p{Cc}]*[^\\p{Z}\\p{Cc}])?)$R\x04name\x12H\n" +
 	"\rvolume_source\x18\x92N \x01(\v2\".kagent.api.v1.SessionVolumeSourceR\fvolumeSource\x12F\n" +
-	"\x0fadmission_token\x18\x93N \x01(\tB\x1c\xbaH\x19r\x17\x18\x80\x80\x012\x11^[^\\p{Z}\\p{Cc}]*$R\x0eadmissionToken\"I\n" +
+	"\x0fadmission_token\x18\x93N \x01(\tB\x1c\xbaH\x19r\x17\x18\x80\x80\x012\x11^[^\\p{Z}\\p{Cc}]*$R\x0eadmissionToken\x12\xae\x01\n" +
+	"\vtool_images\x18\x91N \x03(\v2\x1f.kagent.api.v1.SessionToolImageBk\xbaHh\xba\x01`\n" +
+	"\x1fsession.tool_image_names_unique\x12\x1ftool image names must be unique\x1a\x1cthis.map(t, t.name).unique()\x92\x01\x02\x10\x10R\n" +
+	"toolImages\"I\n" +
 	"\x15CreateSessionResponse\x120\n" +
 	"\asession\x18\x01 \x01(\v2\x16.kagent.api.v1.SessionR\asession\"<\n" +
 	"\x11GetSessionRequest\x12'\n" +
@@ -1661,96 +1758,99 @@ func file_kagent_api_v1_sessions_proto_rawDescGZIP() []byte {
 }
 
 var file_kagent_api_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kagent_api_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_kagent_api_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_kagent_api_v1_sessions_proto_goTypes = []any{
 	(SessionSharePermission)(0),        // 0: kagent.api.v1.SessionSharePermission
 	(*Failure)(nil),                    // 1: kagent.api.v1.Failure
 	(*Session)(nil),                    // 2: kagent.api.v1.Session
-	(*SessionVolumeSource)(nil),        // 3: kagent.api.v1.SessionVolumeSource
-	(*SessionVolume)(nil),              // 4: kagent.api.v1.SessionVolume
-	(*SessionVolumeMount)(nil),         // 5: kagent.api.v1.SessionVolumeMount
-	(*AgentProvenance)(nil),            // 6: kagent.api.v1.AgentProvenance
-	(*CreateSessionRequest)(nil),       // 7: kagent.api.v1.CreateSessionRequest
-	(*CreateSessionResponse)(nil),      // 8: kagent.api.v1.CreateSessionResponse
-	(*GetSessionRequest)(nil),          // 9: kagent.api.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),         // 10: kagent.api.v1.GetSessionResponse
-	(*ListSessionsRequest)(nil),        // 11: kagent.api.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),       // 12: kagent.api.v1.ListSessionsResponse
-	(*UpdateSessionNameRequest)(nil),   // 13: kagent.api.v1.UpdateSessionNameRequest
-	(*UpdateSessionNameResponse)(nil),  // 14: kagent.api.v1.UpdateSessionNameResponse
-	(*RevertSessionRequest)(nil),       // 15: kagent.api.v1.RevertSessionRequest
-	(*RevertSessionResponse)(nil),      // 16: kagent.api.v1.RevertSessionResponse
-	(*DeleteSessionRequest)(nil),       // 17: kagent.api.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),      // 18: kagent.api.v1.DeleteSessionResponse
-	(*SessionShare)(nil),               // 19: kagent.api.v1.SessionShare
-	(*CreateSessionShareRequest)(nil),  // 20: kagent.api.v1.CreateSessionShareRequest
-	(*CreateSessionShareResponse)(nil), // 21: kagent.api.v1.CreateSessionShareResponse
-	(*ListSessionSharesRequest)(nil),   // 22: kagent.api.v1.ListSessionSharesRequest
-	(*ListSessionSharesResponse)(nil),  // 23: kagent.api.v1.ListSessionSharesResponse
-	(*RevokeSessionShareRequest)(nil),  // 24: kagent.api.v1.RevokeSessionShareRequest
-	(*RevokeSessionShareResponse)(nil), // 25: kagent.api.v1.RevokeSessionShareResponse
-	(RuntimeState)(0),                  // 26: kagent.api.v1.RuntimeState
-	(RuntimeOperation)(0),              // 27: kagent.api.v1.RuntimeOperation
-	(*timestamppb.Timestamp)(nil),      // 28: google.protobuf.Timestamp
-	(*ResourceReference)(nil),          // 29: kagent.api.v1.ResourceReference
-	(*PageRequest)(nil),                // 30: kagent.api.v1.PageRequest
-	(*PageResponse)(nil),               // 31: kagent.api.v1.PageResponse
-	(*durationpb.Duration)(nil),        // 32: google.protobuf.Duration
+	(*SessionToolImage)(nil),           // 3: kagent.api.v1.SessionToolImage
+	(*SessionVolumeSource)(nil),        // 4: kagent.api.v1.SessionVolumeSource
+	(*SessionVolume)(nil),              // 5: kagent.api.v1.SessionVolume
+	(*SessionVolumeMount)(nil),         // 6: kagent.api.v1.SessionVolumeMount
+	(*AgentProvenance)(nil),            // 7: kagent.api.v1.AgentProvenance
+	(*CreateSessionRequest)(nil),       // 8: kagent.api.v1.CreateSessionRequest
+	(*CreateSessionResponse)(nil),      // 9: kagent.api.v1.CreateSessionResponse
+	(*GetSessionRequest)(nil),          // 10: kagent.api.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),         // 11: kagent.api.v1.GetSessionResponse
+	(*ListSessionsRequest)(nil),        // 12: kagent.api.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),       // 13: kagent.api.v1.ListSessionsResponse
+	(*UpdateSessionNameRequest)(nil),   // 14: kagent.api.v1.UpdateSessionNameRequest
+	(*UpdateSessionNameResponse)(nil),  // 15: kagent.api.v1.UpdateSessionNameResponse
+	(*RevertSessionRequest)(nil),       // 16: kagent.api.v1.RevertSessionRequest
+	(*RevertSessionResponse)(nil),      // 17: kagent.api.v1.RevertSessionResponse
+	(*DeleteSessionRequest)(nil),       // 18: kagent.api.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),      // 19: kagent.api.v1.DeleteSessionResponse
+	(*SessionShare)(nil),               // 20: kagent.api.v1.SessionShare
+	(*CreateSessionShareRequest)(nil),  // 21: kagent.api.v1.CreateSessionShareRequest
+	(*CreateSessionShareResponse)(nil), // 22: kagent.api.v1.CreateSessionShareResponse
+	(*ListSessionSharesRequest)(nil),   // 23: kagent.api.v1.ListSessionSharesRequest
+	(*ListSessionSharesResponse)(nil),  // 24: kagent.api.v1.ListSessionSharesResponse
+	(*RevokeSessionShareRequest)(nil),  // 25: kagent.api.v1.RevokeSessionShareRequest
+	(*RevokeSessionShareResponse)(nil), // 26: kagent.api.v1.RevokeSessionShareResponse
+	(RuntimeState)(0),                  // 27: kagent.api.v1.RuntimeState
+	(RuntimeOperation)(0),              // 28: kagent.api.v1.RuntimeOperation
+	(*timestamppb.Timestamp)(nil),      // 29: google.protobuf.Timestamp
+	(*ResourceReference)(nil),          // 30: kagent.api.v1.ResourceReference
+	(*PageRequest)(nil),                // 31: kagent.api.v1.PageRequest
+	(*PageResponse)(nil),               // 32: kagent.api.v1.PageResponse
+	(*durationpb.Duration)(nil),        // 33: google.protobuf.Duration
 }
 var file_kagent_api_v1_sessions_proto_depIdxs = []int32{
-	6,  // 0: kagent.api.v1.Session.agent:type_name -> kagent.api.v1.AgentProvenance
-	26, // 1: kagent.api.v1.Session.state:type_name -> kagent.api.v1.RuntimeState
-	27, // 2: kagent.api.v1.Session.operation:type_name -> kagent.api.v1.RuntimeOperation
+	7,  // 0: kagent.api.v1.Session.agent:type_name -> kagent.api.v1.AgentProvenance
+	27, // 1: kagent.api.v1.Session.state:type_name -> kagent.api.v1.RuntimeState
+	28, // 2: kagent.api.v1.Session.operation:type_name -> kagent.api.v1.RuntimeOperation
 	1,  // 3: kagent.api.v1.Session.failure:type_name -> kagent.api.v1.Failure
-	28, // 4: kagent.api.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	28, // 5: kagent.api.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
-	3,  // 6: kagent.api.v1.Session.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
-	4,  // 7: kagent.api.v1.SessionVolumeSource.volume:type_name -> kagent.api.v1.SessionVolume
-	5,  // 8: kagent.api.v1.SessionVolumeSource.mounts:type_name -> kagent.api.v1.SessionVolumeMount
-	29, // 9: kagent.api.v1.AgentProvenance.ref:type_name -> kagent.api.v1.ResourceReference
-	29, // 10: kagent.api.v1.CreateSessionRequest.agent:type_name -> kagent.api.v1.ResourceReference
-	3,  // 11: kagent.api.v1.CreateSessionRequest.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
-	2,  // 12: kagent.api.v1.CreateSessionResponse.session:type_name -> kagent.api.v1.Session
-	2,  // 13: kagent.api.v1.GetSessionResponse.session:type_name -> kagent.api.v1.Session
-	30, // 14: kagent.api.v1.ListSessionsRequest.page:type_name -> kagent.api.v1.PageRequest
-	29, // 15: kagent.api.v1.ListSessionsRequest.agent:type_name -> kagent.api.v1.ResourceReference
-	2,  // 16: kagent.api.v1.ListSessionsResponse.sessions:type_name -> kagent.api.v1.Session
-	31, // 17: kagent.api.v1.ListSessionsResponse.page:type_name -> kagent.api.v1.PageResponse
-	2,  // 18: kagent.api.v1.UpdateSessionNameResponse.session:type_name -> kagent.api.v1.Session
-	2,  // 19: kagent.api.v1.RevertSessionResponse.session:type_name -> kagent.api.v1.Session
-	2,  // 20: kagent.api.v1.DeleteSessionResponse.session:type_name -> kagent.api.v1.Session
-	28, // 21: kagent.api.v1.SessionShare.created_at:type_name -> google.protobuf.Timestamp
-	28, // 22: kagent.api.v1.SessionShare.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 23: kagent.api.v1.SessionShare.permission:type_name -> kagent.api.v1.SessionSharePermission
-	32, // 24: kagent.api.v1.CreateSessionShareRequest.ttl:type_name -> google.protobuf.Duration
-	0,  // 25: kagent.api.v1.CreateSessionShareRequest.permission:type_name -> kagent.api.v1.SessionSharePermission
-	19, // 26: kagent.api.v1.CreateSessionShareResponse.share:type_name -> kagent.api.v1.SessionShare
-	30, // 27: kagent.api.v1.ListSessionSharesRequest.page:type_name -> kagent.api.v1.PageRequest
-	19, // 28: kagent.api.v1.ListSessionSharesResponse.shares:type_name -> kagent.api.v1.SessionShare
-	31, // 29: kagent.api.v1.ListSessionSharesResponse.page:type_name -> kagent.api.v1.PageResponse
-	7,  // 30: kagent.api.v1.SessionService.CreateSession:input_type -> kagent.api.v1.CreateSessionRequest
-	9,  // 31: kagent.api.v1.SessionService.GetSession:input_type -> kagent.api.v1.GetSessionRequest
-	11, // 32: kagent.api.v1.SessionService.ListSessions:input_type -> kagent.api.v1.ListSessionsRequest
-	13, // 33: kagent.api.v1.SessionService.UpdateSessionName:input_type -> kagent.api.v1.UpdateSessionNameRequest
-	15, // 34: kagent.api.v1.SessionService.RevertSession:input_type -> kagent.api.v1.RevertSessionRequest
-	17, // 35: kagent.api.v1.SessionService.DeleteSession:input_type -> kagent.api.v1.DeleteSessionRequest
-	20, // 36: kagent.api.v1.SessionService.CreateSessionShare:input_type -> kagent.api.v1.CreateSessionShareRequest
-	22, // 37: kagent.api.v1.SessionService.ListSessionShares:input_type -> kagent.api.v1.ListSessionSharesRequest
-	24, // 38: kagent.api.v1.SessionService.RevokeSessionShare:input_type -> kagent.api.v1.RevokeSessionShareRequest
-	8,  // 39: kagent.api.v1.SessionService.CreateSession:output_type -> kagent.api.v1.CreateSessionResponse
-	10, // 40: kagent.api.v1.SessionService.GetSession:output_type -> kagent.api.v1.GetSessionResponse
-	12, // 41: kagent.api.v1.SessionService.ListSessions:output_type -> kagent.api.v1.ListSessionsResponse
-	14, // 42: kagent.api.v1.SessionService.UpdateSessionName:output_type -> kagent.api.v1.UpdateSessionNameResponse
-	16, // 43: kagent.api.v1.SessionService.RevertSession:output_type -> kagent.api.v1.RevertSessionResponse
-	18, // 44: kagent.api.v1.SessionService.DeleteSession:output_type -> kagent.api.v1.DeleteSessionResponse
-	21, // 45: kagent.api.v1.SessionService.CreateSessionShare:output_type -> kagent.api.v1.CreateSessionShareResponse
-	23, // 46: kagent.api.v1.SessionService.ListSessionShares:output_type -> kagent.api.v1.ListSessionSharesResponse
-	25, // 47: kagent.api.v1.SessionService.RevokeSessionShare:output_type -> kagent.api.v1.RevokeSessionShareResponse
-	39, // [39:48] is the sub-list for method output_type
-	30, // [30:39] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	29, // 4: kagent.api.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	29, // 5: kagent.api.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
+	4,  // 6: kagent.api.v1.Session.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
+	3,  // 7: kagent.api.v1.Session.tool_images:type_name -> kagent.api.v1.SessionToolImage
+	5,  // 8: kagent.api.v1.SessionVolumeSource.volume:type_name -> kagent.api.v1.SessionVolume
+	6,  // 9: kagent.api.v1.SessionVolumeSource.mounts:type_name -> kagent.api.v1.SessionVolumeMount
+	30, // 10: kagent.api.v1.AgentProvenance.ref:type_name -> kagent.api.v1.ResourceReference
+	30, // 11: kagent.api.v1.CreateSessionRequest.agent:type_name -> kagent.api.v1.ResourceReference
+	4,  // 12: kagent.api.v1.CreateSessionRequest.volume_source:type_name -> kagent.api.v1.SessionVolumeSource
+	3,  // 13: kagent.api.v1.CreateSessionRequest.tool_images:type_name -> kagent.api.v1.SessionToolImage
+	2,  // 14: kagent.api.v1.CreateSessionResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 15: kagent.api.v1.GetSessionResponse.session:type_name -> kagent.api.v1.Session
+	31, // 16: kagent.api.v1.ListSessionsRequest.page:type_name -> kagent.api.v1.PageRequest
+	30, // 17: kagent.api.v1.ListSessionsRequest.agent:type_name -> kagent.api.v1.ResourceReference
+	2,  // 18: kagent.api.v1.ListSessionsResponse.sessions:type_name -> kagent.api.v1.Session
+	32, // 19: kagent.api.v1.ListSessionsResponse.page:type_name -> kagent.api.v1.PageResponse
+	2,  // 20: kagent.api.v1.UpdateSessionNameResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 21: kagent.api.v1.RevertSessionResponse.session:type_name -> kagent.api.v1.Session
+	2,  // 22: kagent.api.v1.DeleteSessionResponse.session:type_name -> kagent.api.v1.Session
+	29, // 23: kagent.api.v1.SessionShare.created_at:type_name -> google.protobuf.Timestamp
+	29, // 24: kagent.api.v1.SessionShare.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 25: kagent.api.v1.SessionShare.permission:type_name -> kagent.api.v1.SessionSharePermission
+	33, // 26: kagent.api.v1.CreateSessionShareRequest.ttl:type_name -> google.protobuf.Duration
+	0,  // 27: kagent.api.v1.CreateSessionShareRequest.permission:type_name -> kagent.api.v1.SessionSharePermission
+	20, // 28: kagent.api.v1.CreateSessionShareResponse.share:type_name -> kagent.api.v1.SessionShare
+	31, // 29: kagent.api.v1.ListSessionSharesRequest.page:type_name -> kagent.api.v1.PageRequest
+	20, // 30: kagent.api.v1.ListSessionSharesResponse.shares:type_name -> kagent.api.v1.SessionShare
+	32, // 31: kagent.api.v1.ListSessionSharesResponse.page:type_name -> kagent.api.v1.PageResponse
+	8,  // 32: kagent.api.v1.SessionService.CreateSession:input_type -> kagent.api.v1.CreateSessionRequest
+	10, // 33: kagent.api.v1.SessionService.GetSession:input_type -> kagent.api.v1.GetSessionRequest
+	12, // 34: kagent.api.v1.SessionService.ListSessions:input_type -> kagent.api.v1.ListSessionsRequest
+	14, // 35: kagent.api.v1.SessionService.UpdateSessionName:input_type -> kagent.api.v1.UpdateSessionNameRequest
+	16, // 36: kagent.api.v1.SessionService.RevertSession:input_type -> kagent.api.v1.RevertSessionRequest
+	18, // 37: kagent.api.v1.SessionService.DeleteSession:input_type -> kagent.api.v1.DeleteSessionRequest
+	21, // 38: kagent.api.v1.SessionService.CreateSessionShare:input_type -> kagent.api.v1.CreateSessionShareRequest
+	23, // 39: kagent.api.v1.SessionService.ListSessionShares:input_type -> kagent.api.v1.ListSessionSharesRequest
+	25, // 40: kagent.api.v1.SessionService.RevokeSessionShare:input_type -> kagent.api.v1.RevokeSessionShareRequest
+	9,  // 41: kagent.api.v1.SessionService.CreateSession:output_type -> kagent.api.v1.CreateSessionResponse
+	11, // 42: kagent.api.v1.SessionService.GetSession:output_type -> kagent.api.v1.GetSessionResponse
+	13, // 43: kagent.api.v1.SessionService.ListSessions:output_type -> kagent.api.v1.ListSessionsResponse
+	15, // 44: kagent.api.v1.SessionService.UpdateSessionName:output_type -> kagent.api.v1.UpdateSessionNameResponse
+	17, // 45: kagent.api.v1.SessionService.RevertSession:output_type -> kagent.api.v1.RevertSessionResponse
+	19, // 46: kagent.api.v1.SessionService.DeleteSession:output_type -> kagent.api.v1.DeleteSessionResponse
+	22, // 47: kagent.api.v1.SessionService.CreateSessionShare:output_type -> kagent.api.v1.CreateSessionShareResponse
+	24, // 48: kagent.api.v1.SessionService.ListSessionShares:output_type -> kagent.api.v1.ListSessionSharesResponse
+	26, // 49: kagent.api.v1.SessionService.RevokeSessionShare:output_type -> kagent.api.v1.RevokeSessionShareResponse
+	41, // [41:50] is the sub-list for method output_type
+	32, // [32:41] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_kagent_api_v1_sessions_proto_init() }
@@ -1766,7 +1866,7 @@ func file_kagent_api_v1_sessions_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kagent_api_v1_sessions_proto_rawDesc), len(file_kagent_api_v1_sessions_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   25,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
