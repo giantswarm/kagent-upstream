@@ -136,6 +136,26 @@ func TestCreateLLM_AnthropicPromptCaching(t *testing.T) {
 	}
 }
 
+// TestCreateLLM_OllamaThink verifies the think switch of the config reaches the
+// Ollama model, which sends it as the chat request's think field.
+func TestCreateLLM_OllamaThink(t *testing.T) {
+	off := false
+	llm, err := CreateLLM(context.Background(), &configv1.ADKModelConfig{
+		Model:    "qwen3.5:2b",
+		Provider: &configv1.ADKModelConfig_Ollama{Ollama: &configv1.ADKOllama{Think: &off}},
+	})
+	if err != nil {
+		t.Fatalf("CreateLLM: %v", err)
+	}
+	om, ok := llm.(*models.OllamaModel)
+	if !ok {
+		t.Fatalf("model is %T, want *models.OllamaModel", llm)
+	}
+	if om.Config.Think == nil || *om.Config.Think {
+		t.Errorf("Config.Think = %v, want false", om.Config.Think)
+	}
+}
+
 // TestConfigDeserialization_AllTypes verifies every model type deserializes with
 // the correct model name preserved.
 func TestConfigDeserialization_AllTypes(t *testing.T) {

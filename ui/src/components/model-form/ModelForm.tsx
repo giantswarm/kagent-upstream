@@ -39,6 +39,7 @@ import {
 import type { OpenAIAPIFormat, OpenAIReasoningEffort } from "@/api/domain/models";
 import {
   authTypeForProvider,
+  BOOLEAN_PARAM_KEYS,
   supportsActorJWT,
   buildModelPayload,
   emptyModelDraft,
@@ -377,9 +378,23 @@ export function ModelForm({
               : ENUM_PARAMS[key]?.help
         }
       >
-        {ENUM_PARAMS[key] ? (
+        {BOOLEAN_PARAM_KEYS.has(key) ? (
           <Select
             data-testid={`model-param-${key}`}
+            aria-label={key}
+            placeholder="(optional) model default"
+            allowClear
+            value={value || undefined}
+            options={[
+              { value: "true", label: "On" },
+              { value: "false", label: "Off" },
+            ]}
+            onChange={(next?: string) => setParam(key, next ?? "")}
+          />
+        ) : ENUM_PARAMS[key] ? (
+          <Select
+            data-testid={`model-param-${key}`}
+            aria-label={key}
             placeholder={required ? `Choose ${key}` : `(optional) ${key}`}
             allowClear={!required}
             value={value || undefined}
@@ -389,6 +404,7 @@ export function ModelForm({
         ) : (
           <Input
             data-testid={`model-param-${key}`}
+            aria-label={key}
             placeholder={required ? `Enter ${key}` : `(optional) ${key}`}
             value={value}
             onChange={(event) => setParam(key, event.target.value)}

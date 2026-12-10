@@ -362,6 +362,7 @@ func translateModel(resolved *translator.ResolvedModelConfig) (*configv1.ADKMode
 			Headers: model.Spec.DefaultHeaders,
 			Provider: &configv1.ADKModelConfig_Ollama{Ollama: &configv1.ADKOllama{
 				Options: model.Spec.Ollama.Options,
+				Think:   model.Spec.Ollama.Think,
 			}},
 		}
 		// Populate shared transport settings.
