@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: fork-only
   refs: []
-  exit: 'class 6 fork-only, rides a2agateway-run-a-turn-a-share: the span''s end user differs from x-user-id only on a visitor''s turn through a writable share; upstream''s read-only shares have no visitor turns and its invocation span already names the trusted user (go/adk/pkg/a2a/server/tracing.go:85 on kagent-dev/kagent main 96c40300). First step: none. Test: the fork''s shared-turn e2e checks enduser.id names the visitor. Dependencies: a2agateway-run-a-turn-a-share. Exit: with that row. Re-check: at each re-pin. Owner: unassigned'
-depends_on: [a2agateway-run-a-turn-a-share, runtime-name-the-agent-and-the-user]
-verified: 2026-10-23
+  exit: 'leaves with writable shares: upstream''s shares are read-only (docs/architecture/a2a-transports.md), so upstream runs no turn whose sender is not the owner and its request span already names the trusted user. The row drops when writable shares move out of the fork (the share-modes follow-up, giantswarm/giantswarm#39847, e.g. a session manager on kagent''s public API), or earlier if kagent-dev/kagent#3327 lands and its per-turn event naming the verified sender is what traces are read for. Test: TestRuntimeDialerRunsASharedTurnInTheOwnersSession, TestRequestSpanNamesThePersonOfTheTurn; the S7 shared-turn check reads user.id on the runtime''s invoke_agent span. Re-check: at each re-pin. Owner: Quentin'
+depends_on: [a2agateway-run-a-turn-a-share]
+verified: 2026-12-10
 ---
 # fix(adk): name the person of the turn as the request span's end user
 
@@ -21,10 +21,12 @@ verified: 2026-10-23
 
 ## Reason
 
-the request span took `enduser.id` from `x-user-id`, which names the owner of the session; since a turn a session share authorizes runs in the owner's session (the row "run a shared turn in the instance owner's session" above), the traces of a collaborator's turn named the owner while its model usage named the visitor. The span now takes the person of the turn from `x-kagent-user` and keeps `x-user-id` only for a turn whose caller the gateway did not resolve
+a turn a writable share authorizes runs in the owner's session: the gateway sets `x-user-id` to the owner, whose conversation the runtime keys on, so the runtime's request span named the owner as `user.id` on a turn the share holder sent. On such a turn the gateway now forwards the holder it authenticated (the principal ID, the same form `x-user-id` carries) as `x-kagent-user` (`apia2a.UserHeader`), and the span takes the person of the turn from it; every other turn carries no `x-kagent-user` and the span keeps `x-user-id`. Only the request span reads it: authorization, credentials and usage do not. The Go ADK's own child spans and the Python runtime still name the owner, as on 1.x.
 
 ## History
 
 to file with "name the agent and the user on every model call", which brings `x-kagent-user` upstream, and the shared-turn row
 
 2026-10-20: decided in the fork-reduction review of theme T9 (findings comment of that date on the theme issue, internal): class 6, rides the writable-share row; nothing to file on its own.
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: the gateway part moved into this row, since `runtime-name-the-agent-and-the-user` is not re-seated with it, and `x-kagent-user` is now sent only on a share's turn instead of on every turn of a resolved caller. Exit tied to writable shares leaving the fork (decided with Quentin).
