@@ -30,6 +30,9 @@ import (
 const (
 	defaultPluginPackagesRoot = "/plugins"
 	defaultPluginDataRoot     = "/data/plugins"
+	// defaultPluginDurableRoot is on the durable /data of a Substrate actor,
+	// which outlives the actor's root filesystem.
+	defaultPluginDurableRoot = "/data/agent-plugins"
 )
 
 func main() {
@@ -82,6 +85,7 @@ func run(logLevel, host, port, configDir string) error {
 			Packages: defaultPluginPackagesRoot,
 			Skills:   config.DefaultSkillsRoot,
 			Data:     defaultPluginDataRoot,
+			Durable:  defaultPluginDurableRoot,
 		},
 	); err != nil {
 		return fmt.Errorf("materialize Agent Plugins: %w", err)
