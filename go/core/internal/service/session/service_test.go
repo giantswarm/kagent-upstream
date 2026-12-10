@@ -144,6 +144,10 @@ func (w serviceTestWorkflow) Delete(_ context.Context, session *apiv1.Session, _
 	return session, w.err
 }
 
+func (w serviceTestWorkflow) RepointQuiesced(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	return session, w.err
+}
+
 func serviceTestContext(userID string) context.Context {
 	return auth.AuthSessionTo(context.Background(), serviceTestSession{userID: userID})
 }

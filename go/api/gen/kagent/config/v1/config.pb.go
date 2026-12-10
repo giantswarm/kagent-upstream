@@ -1262,9 +1262,13 @@ type SessionsConfig struct {
 	// assigned upstream): the admission of a Session's workspace volume source.
 	// Absent, every create that names a volume source or carries an admission
 	// token is refused.
-	Admission     *SessionAdmissionConfig `protobuf:"bytes,10001,opt,name=admission,proto3" json:"admission,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Admission *SessionAdmissionConfig `protobuf:"bytes,10001,opt,name=admission,proto3" json:"admission,omitempty"`
+	// Giant Swarm line field: how often the controller moves the quiesced
+	// runtimes of sessions on a superseded revision onto their agent's current
+	// revision. A turn moves its own runtime regardless. Zero disables the sweep.
+	RevisionRepointInterval *durationpb.Duration `protobuf:"bytes,10002,opt,name=revision_repoint_interval,json=revisionRepointInterval,proto3" json:"revision_repoint_interval,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SessionsConfig) Reset() {
@@ -1335,6 +1339,13 @@ func (x *SessionsConfig) GetQuiescenceRecoveryInterval() *durationpb.Duration {
 func (x *SessionsConfig) GetAdmission() *SessionAdmissionConfig {
 	if x != nil {
 		return x.Admission
+	}
+	return nil
+}
+
+func (x *SessionsConfig) GetRevisionRepointInterval() *durationpb.Duration {
+	if x != nil {
+		return x.RevisionRepointInterval
 	}
 	return nil
 }
@@ -2387,7 +2398,7 @@ const file_kagent_config_v1_config_proto_rawDesc = "" +
 	"\x10actor_jwt_issuer\x18\x05 \x01(\tB\x1a\xbaH\x17r\x152\x10^https://[^/?#]+\x88\x01\x01H\x02R\x0eactorJwtIssuer\x88\x01\x01B\x0f\n" +
 	"\r_api_endpointB\r\n" +
 	"\v_router_urlB\x13\n" +
-	"\x11_actor_jwt_issuer\"\xee\x03\n" +
+	"\x11_actor_jwt_issuer\"\xd8\x04\n" +
 	"\x0eSessionsConfig\x12-\n" +
 	"\x12automatic_recovery\x18\x05 \x01(\bR\x11automaticRecovery\x12F\n" +
 	"\bidle_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
@@ -2398,7 +2409,9 @@ const file_kagent_config_v1_config_proto_rawDesc = "" +
 	"\"\x06\b\x84\xfa\x85\xae\"*\x00R\x12expirationInterval\x12m\n" +
 	"\x1cquiescence_recovery_interval\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
 	"\"\x06\b\x84\xfa\x85\xae\"*\x00R\x1aquiescenceRecoveryInterval\x12G\n" +
-	"\tadmission\x18\x91N \x01(\v2(.kagent.config.v1.SessionAdmissionConfigR\tadmission\"W\n" +
+	"\tadmission\x18\x91N \x01(\v2(.kagent.config.v1.SessionAdmissionConfigR\tadmission\x12h\n" +
+	"\x19revision_repoint_interval\x18\x92N \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
+	"\"\x06\b\x84\xfa\x85\xae\"2\x00R\x17revisionRepointInterval\"W\n" +
 	"\x16SessionAdmissionConfig\x12=\n" +
 	"\x03jwt\x18\x01 \x01(\v2+.kagent.config.v1.JWTSessionAdmissionConfigR\x03jwt\"\xa7\x01\n" +
 	"\x19JWTSessionAdmissionConfig\x12%\n" +
@@ -2588,29 +2601,30 @@ var file_kagent_config_v1_config_proto_depIdxs = []int32{
 	32, // 35: kagent.config.v1.SessionsConfig.expiration_interval:type_name -> google.protobuf.Duration
 	32, // 36: kagent.config.v1.SessionsConfig.quiescence_recovery_interval:type_name -> google.protobuf.Duration
 	18, // 37: kagent.config.v1.SessionsConfig.admission:type_name -> kagent.config.v1.SessionAdmissionConfig
-	19, // 38: kagent.config.v1.SessionAdmissionConfig.jwt:type_name -> kagent.config.v1.JWTSessionAdmissionConfig
-	32, // 39: kagent.config.v1.PushConfig.recovery_interval:type_name -> google.protobuf.Duration
-	32, // 40: kagent.config.v1.PushConfig.send_timeout:type_name -> google.protobuf.Duration
-	32, // 41: kagent.config.v1.SandboxConfig.default_ttl:type_name -> google.protobuf.Duration
-	32, // 42: kagent.config.v1.SandboxConfig.max_ttl:type_name -> google.protobuf.Duration
-	32, // 43: kagent.config.v1.SandboxConfig.expiration_interval:type_name -> google.protobuf.Duration
-	32, // 44: kagent.config.v1.ScheduledRunsConfig.poll_interval:type_name -> google.protobuf.Duration
-	32, // 45: kagent.config.v1.ScheduledRunsConfig.execution_interval:type_name -> google.protobuf.Duration
-	32, // 46: kagent.config.v1.RuntimeRevisionsConfig.gc_interval:type_name -> google.protobuf.Duration
-	27, // 47: kagent.config.v1.TelemetryConfig.traces:type_name -> kagent.config.v1.OTLPConfig
-	27, // 48: kagent.config.v1.TelemetryConfig.metrics:type_name -> kagent.config.v1.OTLPConfig
-	27, // 49: kagent.config.v1.TelemetryConfig.logs:type_name -> kagent.config.v1.OTLPConfig
-	31, // 50: kagent.config.v1.TelemetryConfig.resource_attributes:type_name -> kagent.config.v1.TelemetryConfig.ResourceAttributesEntry
-	32, // 51: kagent.config.v1.OTLPConfig.timeout:type_name -> google.protobuf.Duration
-	4,  // 52: kagent.config.v1.RuntimeDefaultsConfig.logging:type_name -> kagent.config.v1.LoggingConfig
-	26, // 53: kagent.config.v1.RuntimeDefaultsConfig.telemetry:type_name -> kagent.config.v1.TelemetryConfig
-	30, // 54: kagent.config.v1.RuntimeDefaultsConfig.token_propagation:type_name -> kagent.config.v1.TokenPropagationConfig
-	29, // 55: kagent.config.v1.RuntimeDefaultsConfig.builtin_tools:type_name -> kagent.config.v1.BuiltinToolsConfig
-	56, // [56:56] is the sub-list for method output_type
-	56, // [56:56] is the sub-list for method input_type
-	56, // [56:56] is the sub-list for extension type_name
-	56, // [56:56] is the sub-list for extension extendee
-	0,  // [0:56] is the sub-list for field type_name
+	32, // 38: kagent.config.v1.SessionsConfig.revision_repoint_interval:type_name -> google.protobuf.Duration
+	19, // 39: kagent.config.v1.SessionAdmissionConfig.jwt:type_name -> kagent.config.v1.JWTSessionAdmissionConfig
+	32, // 40: kagent.config.v1.PushConfig.recovery_interval:type_name -> google.protobuf.Duration
+	32, // 41: kagent.config.v1.PushConfig.send_timeout:type_name -> google.protobuf.Duration
+	32, // 42: kagent.config.v1.SandboxConfig.default_ttl:type_name -> google.protobuf.Duration
+	32, // 43: kagent.config.v1.SandboxConfig.max_ttl:type_name -> google.protobuf.Duration
+	32, // 44: kagent.config.v1.SandboxConfig.expiration_interval:type_name -> google.protobuf.Duration
+	32, // 45: kagent.config.v1.ScheduledRunsConfig.poll_interval:type_name -> google.protobuf.Duration
+	32, // 46: kagent.config.v1.ScheduledRunsConfig.execution_interval:type_name -> google.protobuf.Duration
+	32, // 47: kagent.config.v1.RuntimeRevisionsConfig.gc_interval:type_name -> google.protobuf.Duration
+	27, // 48: kagent.config.v1.TelemetryConfig.traces:type_name -> kagent.config.v1.OTLPConfig
+	27, // 49: kagent.config.v1.TelemetryConfig.metrics:type_name -> kagent.config.v1.OTLPConfig
+	27, // 50: kagent.config.v1.TelemetryConfig.logs:type_name -> kagent.config.v1.OTLPConfig
+	31, // 51: kagent.config.v1.TelemetryConfig.resource_attributes:type_name -> kagent.config.v1.TelemetryConfig.ResourceAttributesEntry
+	32, // 52: kagent.config.v1.OTLPConfig.timeout:type_name -> google.protobuf.Duration
+	4,  // 53: kagent.config.v1.RuntimeDefaultsConfig.logging:type_name -> kagent.config.v1.LoggingConfig
+	26, // 54: kagent.config.v1.RuntimeDefaultsConfig.telemetry:type_name -> kagent.config.v1.TelemetryConfig
+	30, // 55: kagent.config.v1.RuntimeDefaultsConfig.token_propagation:type_name -> kagent.config.v1.TokenPropagationConfig
+	29, // 56: kagent.config.v1.RuntimeDefaultsConfig.builtin_tools:type_name -> kagent.config.v1.BuiltinToolsConfig
+	57, // [57:57] is the sub-list for method output_type
+	57, // [57:57] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_kagent_config_v1_config_proto_init() }

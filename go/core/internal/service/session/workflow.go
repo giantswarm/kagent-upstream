@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
@@ -27,6 +29,8 @@ type workflowStore interface {
 	GetSessionForRuntime(context.Context, string, string) (*apiv1.Session, error)
 	GetSessionCheckpointSnapshot(context.Context, string, string) (*database.SessionTaskSnapshot, string, error)
 	GetRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error)
+	GetCurrentRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error)
+	RepointSession(context.Context, string, string, string) (*apiv1.Session, error)
 	BeginSessionOperation(context.Context, string, apiv1.RuntimeOperation, bool) (*database.SessionOperation, error)
 	ClaimSessionOperation(context.Context, string, uuid.UUID, uuid.UUID) (bool, error)
 	ReleaseRuntimeOperation(context.Context, string, uuid.UUID, uuid.UUID) error
@@ -36,6 +40,7 @@ type workflowStore interface {
 
 type actorClient interface {
 	substrate.LifecycleClient
+	RepointActor(context.Context, string, string, string, string) (*ateapipb.Actor, error)
 }
 
 // ActorWorkflow runs the imperative Substrate operations behind Session
@@ -296,4 +301,99 @@ func validActorIdentity(actor *ateapipb.Actor, revision *database.RuntimeRevisio
 	metadata, ref := actor.GetMetadata(), actor.GetActorTemplate()
 	return metadata.GetName() == name && metadata.GetAtespace() == revision.ActorTemplateAtespace && metadata.GetUid() != "" &&
 		ref.GetAtespace() == revision.ActorTemplateAtespace && ref.GetName() == revision.ActorTemplateName
+}
+
+// repointTarget returns the revision an Actor of revision moves to, or nil
+// when it stays: a revision rendered by an older release lacks configuration
+// the platform needs now, and once no session references it the runtime
+// revision GC collects it. The target is the agent's current revision in the
+// same atespace; an Actor never moves between atespaces.
+func (w *ActorWorkflow) repointTarget(ctx context.Context, revision *database.RuntimeRevision) (*database.RuntimeRevision, error) {
+	current, err := w.store.GetCurrentRuntimeRevision(ctx, revision.Revision)
+	switch {
+	case errors.Is(err, database.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("load current revision: %w", err)
+	case current.Revision == revision.Revision || current.ActorTemplateAtespace != revision.ActorTemplateAtespace:
+		return nil, nil
+	}
+	return current, nil
+}
+
+// repointActor moves a suspended Actor onto the ActorTemplate of target and
+// gives it that revision's egress policy; an Actor already on the template
+// keeps it. Substrate refuses, without effect, an Actor that is no longer
+// suspended and a template whose volumes or snapshot location differ, since
+// the Actor's data could not be restored onto it: that returns a nil Actor and
+// the Actor stays where it is.
+func (w *ActorWorkflow) repointActor(ctx context.Context, sessionID string, target *database.RuntimeRevision) (*ateapipb.Actor, error) {
+	atespace, name := target.ActorTemplateAtespace, substrate.ActorName(sessionID)
+	actor, err := w.actors.RepointActor(ctx, atespace, name, target.ActorTemplateAtespace, target.ActorTemplateName)
+	if status.Code(err) == codes.FailedPrecondition {
+		logging.FromContext(ctx).InfoContext(ctx, "the session stays on its prepared revision: Substrate refused the ActorTemplate of the revision it was moving to",
+			"session_id", sessionID, "revision", target.Revision, "reason", status.Convert(err).Message())
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("repoint Actor %s/%s to ActorTemplate %s: %w", atespace, name, target.ActorTemplateName, err)
+	}
+	if !validActorIdentity(actor, target, name) || actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
+		return nil, fmt.Errorf("repoint Actor %s/%s returned unexpected identity or state", atespace, name)
+	}
+	if err := w.actors.EnsureActorEgressPolicy(ctx, atespace, name, target.Revision); err != nil {
+		return nil, fmt.Errorf("apply Actor %s/%s egress policy of revision %s: %w", atespace, name, target.Revision, err)
+	}
+	return actor, nil
+}
+
+// RepointQuiesced moves the quiesced Actor of a READY session onto its agent's
+// current revision, before a turn wakes it or because nothing has for a while,
+// and returns the session as it then is. The caller keeps every turn of its
+// own off the session meanwhile: the gateway holds the turn's dispatch, the
+// sweep visits only settled sessions. A session whose Actor is current, live,
+// not its own, or refused by Substrate is returned unchanged. Two callers may
+// move the same Actor, the gateway before a turn and the sweep of superseded
+// revisions: the second finds the Actor moved and records what the first has
+// yet to. A lifecycle operation that claimed the session meanwhile wins: the
+// Actor goes back to the template of the revision the session records.
+func (w *ActorWorkflow) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	if session.GetState() != apiv1.RuntimeState_RUNTIME_STATE_READY || session.GetOperation() != apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE {
+		return session, nil
+	}
+	revision, err := w.store.GetRuntimeRevision(ctx, session.GetPreparedRevision())
+	if err != nil {
+		return nil, fmt.Errorf("load prepared revision: %w", err)
+	}
+	current, err := w.repointTarget(ctx, revision)
+	if err != nil || current == nil {
+		return session, err
+	}
+	atespace, name := revision.ActorTemplateAtespace, substrate.ActorName(session.GetId())
+	actor, err := w.actors.GetActor(ctx, atespace, name)
+	if err != nil {
+		return nil, fmt.Errorf("get Actor %s/%s: %w", atespace, name, err)
+	}
+	if actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED || (!validActorIdentity(actor, revision, name) && !validActorIdentity(actor, current, name)) {
+		return session, nil
+	}
+	if _, err := w.store.GetSessionForRuntime(ctx, session.GetId(), actor.GetMetadata().GetUid()); err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return session, nil
+		}
+		return nil, fmt.Errorf("verify runtime actor UID: %w", err)
+	}
+	repointed, err := w.repointActor(ctx, session.GetId(), current)
+	if err != nil || repointed == nil {
+		return session, err
+	}
+	updated, err := w.store.RepointSession(ctx, session.GetId(), revision.Revision, current.Revision)
+	if errors.Is(err, database.ErrConflict) && updated.GetPreparedRevision() == revision.Revision {
+		_, backErr := w.repointActor(ctx, session.GetId(), revision)
+		return nil, errors.Join(err, backErr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }

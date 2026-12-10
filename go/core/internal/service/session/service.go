@@ -43,6 +43,7 @@ type sessionWorkflow interface {
 	Create(context.Context, *apiv1.Session) (*apiv1.Session, error)
 	Revert(context.Context, *apiv1.Session) (*apiv1.Session, error)
 	Delete(context.Context, *apiv1.Session, bool) (*apiv1.Session, error)
+	RepointQuiesced(context.Context, *apiv1.Session) (*apiv1.Session, error)
 }
 
 type ListRequest struct {
@@ -559,4 +560,12 @@ func generateShareToken() (string, []byte, error) {
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	digest := sha256.Sum256([]byte(token))
 	return token, digest[:], nil
+}
+
+// RepointQuiesced moves the session's quiesced runtime onto its agent's current
+// revision when the agent has superseded the session's, and returns the session
+// as it then is. The caller holds the session's dispatch, so no turn wakes the
+// runtime meanwhile.
+func (s *Service) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	return s.workflow.RepointQuiesced(ctx, session)
 }

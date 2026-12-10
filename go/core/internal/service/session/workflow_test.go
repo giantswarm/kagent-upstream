@@ -176,7 +176,12 @@ type lifecycleTestStore struct {
 	revision *database.RuntimeRevision
 }
 
-func (s *lifecycleTestStore) GetRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error) {
+// GetRuntimeRevision answers the fixture's revision; another revision the
+// fixture's database knows, one a session moved to, is read from there.
+func (s *lifecycleTestStore) GetRuntimeRevision(ctx context.Context, revision string) (*database.RuntimeRevision, error) {
+	if s.Client != nil && s.revision.Revision != "" && revision != s.revision.Revision {
+		return s.Client.GetRuntimeRevision(ctx, revision)
+	}
 	return s.revision, nil
 }
 
@@ -189,6 +194,8 @@ type lifecycleTestActors struct {
 	policyActor    string
 	policyCalls    int
 	fencingTokens  []*ateapipb.FencingToken
+	repointErr     error
+	repointCalls   int
 }
 
 func actorKey(atespace, name string) string { return atespace + "/" + name }

@@ -286,6 +286,37 @@ again. Shares without an expiry are untouched. `kagent.session.share_expired` co
 the deleted shares (`kagent_session_share_expired_total`); a sweep that deleted any
 logs `deleted expired session shares` at debug level with `count`.
 
+## Superseded revisions
+
+A session is prepared on one runtime revision of its agent and its Actor runs
+on that revision's ActorTemplate. When the agent is re-rendered (a template
+change, a Harness change, a release that renders every template anew), the
+agent's current revision moves on and the session's does not: a revision
+rendered by an older release lacks what the platform needs now, and its
+ActorTemplate keeps what that release put there. A suspended Actor can be
+moved: Substrate's `UpdateActor` accepts another ActorTemplate while the Actor
+is suspended, as long as the volumes (other than system info and existing
+volumes) and the snapshot location stay the same, and the next wake restores
+the Actor's data onto the new template's golden snapshot. The workflow moves an
+Actor onto its agent's current revision in the same atespace, applies that
+revision's egress policy to it, and records the session as prepared on it, so
+the superseded revision loses its last reference and the runtime revision GC
+deletes it with its ActorTemplate.
+
+Two paths move an Actor. A turn moves it under its dispatch reservation,
+before the gateway dials the quiesced runtime. The controller leader's sweep
+moves it every `config.sessions.revisionRepointInterval` (5m by default, `0s`
+disables it): the sweep visits every READY session on a superseded revision
+whose runtime is settled (no turn reserved or running, no idle boundary
+pending, no lifecycle operation), so a conversation nobody writes to again
+does not keep the old revision alive. The turn's move and the sweep's may meet
+on one Actor: whichever comes second finds the Actor moved and records what
+the first has yet to. A lifecycle operation that claims the session meanwhile
+wins, and the Actor goes back to the template of the revision the session
+records. A template Substrate refuses is logged and the session stays on its
+revision; a running Actor is never moved. A turn whose move fails runs on the
+prepared revision, and the next turn tries again.
+
 ## Automatic quiescence
 
 The runtime stages a final task update and acknowledges it after native cleanup.

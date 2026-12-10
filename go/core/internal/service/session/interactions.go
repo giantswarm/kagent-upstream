@@ -717,3 +717,9 @@ func interactionError(ctx context.Context, err error) error {
 		return a2atype.ErrInternalError
 	}
 }
+
+// RepointQuiesced moves a resolved session's quiesced runtime onto its agent's
+// current revision before the turn the caller has reserved wakes it.
+func (s *InteractionService) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {
+	return s.sessions.RepointQuiesced(ctx, session)
+}

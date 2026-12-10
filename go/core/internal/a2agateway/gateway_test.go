@@ -46,6 +46,10 @@ func (gatewayTestAuthSession) Principal() auth.Principal {
 
 type gatewayTestStore struct {
 	*database.Client
+	// repointCalls counts the gateway's repoints before a turn; repointErr is
+	// what each answers.
+	repointCalls     int
+	repointErr       error
 	pushConfig       *a2atype.PushConfig
 	pushErr          error
 	pushSessionID    string
@@ -1051,4 +1055,30 @@ func TestGatewayUnusedStreamDoesNotReserveDispatch(t *testing.T) {
 	_ = gateway.SendStreamingMessage(gatewayTestContext(), gatewayTestRequest())
 	require.Zero(t, store.reserveCalls)
 	require.Nil(t, dialer.session)
+}
+
+func TestGatewayRepointsAQuiescedRuntimeBeforeTheTurnDialsIt(t *testing.T) {
+	for _, scenario := range []struct {
+		name       string
+		repointErr error
+	}{
+		{name: "moves"},
+		{name: "fails", repointErr: errors.New("substrate unavailable")},
+	} {
+		t.Run("Given the session's revision is superseded and the repoint "+scenario.name+", when a send starts, assert that the gateway repoints once and still dials the runtime", func(t *testing.T) {
+			for _, streaming := range []bool{false, true} {
+				store := &gatewayTestStore{session: gatewayTestSession(), repointErr: scenario.repointErr}
+				dialer := &gatewayTestDialer{client: gatewayTestClient(t, &gatewayTestRuntime{onSend: func() error { return a2atype.ErrInternalError }})}
+				gateway := newTestGateway(store, &gatewayTestAuthorizer{}, dialer, "")
+				if streaming {
+					for range gateway.SendStreamingMessage(gatewayTestContext(), gatewayTestRequest()) {
+					}
+				} else {
+					_, _ = gateway.SendMessage(gatewayTestContext(), gatewayTestRequest())
+				}
+				require.Equal(t, 1, store.repointCalls, "streaming=%v", streaming)
+				require.NotNil(t, dialer.session, "a failed repoint leaves the turn on the prepared revision")
+			}
+		})
+	}
 }
