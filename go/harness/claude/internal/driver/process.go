@@ -46,6 +46,10 @@ type ProcessConfig struct {
 	MaxStderrBytes         int
 	InterruptGrace         time.Duration
 	ApprovalBroker         *ApprovalBroker
+	// CallerCredentials receives the caller's bearer token of each turn and is
+	// cleared before the turn's outcome is returned, so a parked or suspended
+	// Actor holds none.
+	CallerCredentials *CredentialForwarder
 	// AwaitTelemetry holds each prompt until Claude Code telemetry has
 	// initialized.
 	AwaitTelemetry bool
@@ -156,6 +160,7 @@ func (d *ProcessDriver) Run(ctx context.Context, turn runtime.Turn, sink runtime
 }
 
 func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, sink runtime.EventSink, seed *DeferredTool) (outcome runtime.Outcome, returnErr error) {
+	defer d.bindCallerCredential(ctx)()
 	started := false
 	defer func() {
 		if !started && returnErr != nil {
@@ -434,12 +439,28 @@ func (d *ProcessDriver) consume(ctx context.Context, session *processSession, si
 	}
 }
 
-// Close releases the ephemeral permission and hook listener.
-func (d *ProcessDriver) Close() error {
-	if d.config.ApprovalBroker != nil {
-		return d.config.ApprovalBroker.Close()
+// bindCallerCredential hands the turn's caller token to the forwarder and
+// returns the function that clears it. The token lives in this process only
+// while a turn runs; a parked turn resumes with the token of the call that
+// resumes it.
+func (d *ProcessDriver) bindCallerCredential(ctx context.Context) func() {
+	if d.config.CallerCredentials == nil {
+		return func() {}
 	}
-	return nil
+	d.config.CallerCredentials.Bind(CallerCredential(ctx))
+	return d.config.CallerCredentials.Clear
+}
+
+// Close releases the ephemeral permission, hook and MCP forwarding listeners.
+func (d *ProcessDriver) Close() error {
+	var errs []error
+	if d.config.ApprovalBroker != nil {
+		errs = append(errs, d.config.ApprovalBroker.Close())
+	}
+	if d.config.CallerCredentials != nil {
+		errs = append(errs, d.config.CallerCredentials.Close())
+	}
+	return errors.Join(errs...)
 }
 
 // emitEvent translates a Claude event to a runtime event and emits it to the

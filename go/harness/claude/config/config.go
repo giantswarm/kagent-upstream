@@ -94,6 +94,11 @@ type MCPServer struct {
 	URL             string            `json:"url"`
 	Headers         map[string]string `json:"headers,omitempty"`
 	RequireApproval bool              `json:"require_approval,omitempty"`
+	// TokenPassthrough sends the caller's bearer token of each turn as the
+	// server's Authorization, the RemoteMCPServer tokenPassthrough contract.
+	// The harness fronts such a server with a loopback forwarder, so the
+	// token never enters Claude's configuration or environment.
+	TokenPassthrough bool `json:"token_passthrough,omitempty"`
 }
 
 // Agent is one compiler-owned local Claude subagent passed through --agents.

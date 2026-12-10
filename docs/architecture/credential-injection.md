@@ -95,9 +95,13 @@ prefix} in the revision. It rejects a client with no credential target (SAP AI
 Core), a client that shares its origin with an MCP server or model that did not
 opt in, and an explicit header that matches a target header.
 
-RemoteMCPServer passthrough is implemented only by the Go kagent runtime.
-Codex and Claude reject it at compilation, and the Python runtime fails at
-startup. A request without a caller token fails instead of connecting
+RemoteMCPServer passthrough is implemented by the Go kagent runtime and the
+Claude harness. Claude supports it on streamable HTTP servers only: the harness
+fronts each passthrough server with an authenticated loopback forwarder that
+sets the caller's bearer token of the running turn, so the token never enters
+Claude's configuration, environment or files, and the harness holds it only
+while the turn runs. Codex rejects it at compilation, and the Python runtime
+fails at startup. A request without a caller token fails instead of connecting
 anonymously. The runtime discovers tools on first use, because startup has no
 caller token. Controller discovery also has no caller token, so servers that
 require one should set the `kagent.dev/discovery: disabled` label. The runtime
@@ -118,9 +122,9 @@ operations compile the policy before they are issued, so a failure stops them
 before any lifecycle mutation. If a later compile or this validation fails, the
 actor gets no egress until a retry succeeds. Kagent never names a credential provider.
 
-This covers Go ADK MCP servers and models, OpenAI, Azure and Foundry memory
-embeddings, and Python OpenAI and Anthropic models. Python MCP, Claude and
-Codex still do not support passthrough.
+This covers Go ADK and Claude MCP servers, Go ADK models, OpenAI, Azure and
+Foundry memory embeddings, and Python OpenAI and Anthropic models. Python MCP,
+Claude models and Codex still do not support passthrough.
 
 ## Actor JWT authentication
 

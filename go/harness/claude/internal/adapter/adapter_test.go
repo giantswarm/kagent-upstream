@@ -354,3 +354,73 @@ func TestLargeSystemPromptIsDeliveredThroughFile(t *testing.T) {
 		t.Fatal("system prompt is still passed inline")
 	}
 }
+
+func TestNewFrontsTheServersThatPassTheCallerTokenThrough(t *testing.T) {
+	durableDir := filepath.Join(t.TempDir(), "data")
+	ephemeralDir := filepath.Join(t.TempDir(), "generated")
+	cfg := config.Production("claude-test", "help")
+	cfg.StrictVersion = false
+	cfg.MCPServers = map[string]config.MCPServer{
+		"tools":     {Type: "http", URL: "https://tools.example.com/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}, RequireApproval: true, TokenPassthrough: true},
+		"knowledge": {Type: "http", URL: "https://mcp.example.com/read", Headers: map[string]string{"X-Api-Key": "${KAGENT_CLAUDE_MCP_CREDENTIAL_ABC}"}},
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner, err := New(t.Context(), Input{
+		ConfigJSON: raw, Workspace: filepath.Join(durableDir, "workspace"), DurableDir: durableDir,
+		EphemeralDir: ephemeralDir, Environment: []string{"PATH=/bin"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runner.Close() })
+	contents, err := os.ReadFile(filepath.Join(ephemeralDir, "mcp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written struct {
+		Servers map[string]struct {
+			Type    string            `json:"type"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(contents, &written); err != nil {
+		t.Fatal(err)
+	}
+	tools := written.Servers["tools"]
+	if tools.Type != "http" || !strings.HasPrefix(tools.URL, "http://127.0.0.1:") || len(tools.Headers) != 1 || !strings.HasPrefix(tools.Headers["Authorization"], "Bearer ") {
+		t.Errorf("tools = %+v, want a loopback endpoint with only the loopback token", tools)
+	}
+	for _, leaked := range []string{"tools.example.com", "X-Toolset"} {
+		if strings.Contains(string(contents), leaked) {
+			t.Errorf("mcp.json carries passthrough server detail %q: %s", leaked, contents)
+		}
+	}
+	if knowledge := written.Servers["knowledge"]; knowledge.URL != "https://mcp.example.com/read" || knowledge.Headers["X-Api-Key"] != "${KAGENT_CLAUDE_MCP_CREDENTIAL_ABC}" {
+		t.Errorf("knowledge = %+v, want the server Claude reaches directly", knowledge)
+	}
+	if args := strings.Join(runner.Args(runtime.Turn{Prompt: "test"}), "\n"); !strings.Contains(args, "--permission-prompt-tool\nmcp__kagent_hitl__approve\n") {
+		t.Fatalf("the approval bridge is lost behind the forwarder: %s", args)
+	}
+}
+
+func TestNewRefusesToPassTheCallerTokenToAnSSEServer(t *testing.T) {
+	durableDir := filepath.Join(t.TempDir(), "data")
+	cfg := config.Production("claude-test", "help")
+	cfg.StrictVersion = false
+	cfg.MCPServers = map[string]config.MCPServer{"legacy": {Type: "sse", URL: "https://mcp.example.com/sse", TokenPassthrough: true}}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = New(t.Context(), Input{
+		ConfigJSON: raw, Workspace: filepath.Join(durableDir, "workspace"), DurableDir: durableDir,
+		EphemeralDir: filepath.Join(t.TempDir(), "generated"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "streamable HTTP") {
+		t.Fatalf("New() error = %v, want the SSE refusal", err)
+	}
+}

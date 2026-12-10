@@ -637,12 +637,27 @@ func testRuntimeDefaults() *configv1.RuntimeDefaultsConfig {
 	return &configv1.RuntimeDefaultsConfig{ControlPlaneUrl: new("http://kagent-controller.kagent:8083"), GatewayUrl: new("http://kagent-controller.kagent:8083"), Logging: &configv1.LoggingConfig{Level: new("info")}}
 }
 
-func TestCompileMCPRejectsTokenPassthrough(t *testing.T) {
+func TestCompileMCPPassesTheCallerTokenThroughOnStreamableHTTPOnly(t *testing.T) {
 	server := &v1alpha3.RemoteMCPServer{ObjectMeta: metav1.ObjectMeta{Name: "user"}, Spec: v1alpha3.RemoteMCPServerSpec{
 		URL: "https://mcp.example.com/mcp", TokenPassthrough: new(true),
 	}}
-	_, err := (&Compiler{}).compileMCP(t.Context(), "team", []translator.ResolvedMCPTool{{Server: server}})
-	if want := "Claude does not support RemoteMCPServer \"user\" tokenPassthrough"; err == nil || !strings.Contains(err.Error(), want) {
+	compiled, err := (&Compiler{}).compileMCP(t.Context(), "team", []translator.ResolvedMCPTool{{Server: server}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compiled.servers) != 1 {
+		t.Fatalf("servers = %#v", compiled.servers)
+	}
+	for _, got := range compiled.servers {
+		if !got.TokenPassthrough || got.Type != "http" {
+			t.Fatalf("server = %#v, want a streamable HTTP server that passes the caller token through", got)
+		}
+	}
+
+	sse := server.DeepCopy()
+	sse.Spec.Protocol = v1alpha3.RemoteMCPServerProtocolSse
+	_, err = (&Compiler{}).compileMCP(t.Context(), "team", []translator.ResolvedMCPTool{{Server: sse}})
+	if want := `Claude supports RemoteMCPServer "user" tokenPassthrough on streamable HTTP only`; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("expected %q, got %v", want, err)
 	}
 }

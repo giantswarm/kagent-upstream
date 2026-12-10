@@ -103,27 +103,41 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 	if err := utils.EnsurePrivateDir(input.EphemeralDir); err != nil {
 		return nil, fmt.Errorf("prepare ephemeral Claude settings directory: %w", err)
 	}
+	forwarder, err := frontPassthroughServers(&cfg)
+	if err != nil {
+		return nil, err
+	}
+	closeListeners := func(approvalBroker *driver.ApprovalBroker) {
+		if forwarder != nil {
+			_ = forwarder.Close()
+		}
+		if approvalBroker != nil {
+			_ = approvalBroker.Close()
+		}
+	}
 	// Keep large compiled instructions out of argv: Linux limits each argument
 	// to roughly 128 KiB, independently of the bootstrap bundle size limit.
 	var systemPromptPath string
 	if cfg.AppendSystemPrompt != "" {
 		systemPromptPath = filepath.Join(input.EphemeralDir, "system-prompt.txt")
 		if err := utils.ReplacePrivateFile(systemPromptPath, []byte(cfg.AppendSystemPrompt)); err != nil {
+			closeListeners(nil)
 			return nil, fmt.Errorf("materialize Claude system prompt: %w", err)
 		}
 	}
 	approvalBroker, err := driver.NewApprovalBroker(protectedServers, filepath.Join(input.DurableDir, "adapter"), cfg.MaxEventBytes)
 	if err != nil {
+		closeListeners(nil)
 		return nil, fmt.Errorf("start Claude approval broker: %w", err)
 	}
 	settingsJSON, settingsErr := approvalBroker.SettingsJSON()
 	if settingsErr != nil {
-		_ = approvalBroker.Close()
+		closeListeners(approvalBroker)
 		return nil, settingsErr
 	}
 	settingsPath := filepath.Join(input.EphemeralDir, "settings.json")
 	if err := utils.ReplacePrivateFile(settingsPath, settingsJSON); err != nil {
-		_ = approvalBroker.Close()
+		closeListeners(approvalBroker)
 		return nil, fmt.Errorf("materialize Claude approval settings: %w", err)
 	}
 	permissionPromptTool := "mcp__" + approvalMCPServerName + "__" + driver.ApprovalToolName
@@ -135,12 +149,12 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 	cfg.MCPServers = mcpServers
 	mcpJSON, err := cfg.MCPConfigJSON()
 	if err != nil {
-		_ = approvalBroker.Close()
+		closeListeners(approvalBroker)
 		return nil, err
 	}
 	mcpConfigPath := filepath.Join(input.EphemeralDir, "mcp.json")
 	if err := utils.ReplacePrivateFile(mcpConfigPath, mcpJSON); err != nil {
-		_ = approvalBroker.Close()
+		closeListeners(approvalBroker)
 		return nil, fmt.Errorf("materialize Claude MCP configuration: %w", err)
 	}
 
@@ -149,10 +163,44 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 		StrictVersion: cfg.StrictVersion, Workspace: input.Workspace, Model: cfg.Model,
 		AppendSystemPromptFile: systemPromptPath, AgentsJSON: agentsJSON, MCPConfigPath: mcpConfigPath,
 		SettingsPath: settingsPath, PermissionPromptTool: permissionPromptTool, ApprovalBroker: approvalBroker,
-		PluginDirs: pluginDirs, Environment: environment,
+		CallerCredentials: forwarder,
+		PluginDirs:        pluginDirs, Environment: environment,
 		MaxEventBytes: cfg.MaxEventBytes, MaxStderrBytes: cfg.MaxStderrBytes,
 		InterruptGrace: cfg.InterruptGrace(), AwaitTelemetry: awaitTelemetry,
 	}), nil
+}
+
+// frontPassthroughServers starts the credential forwarder for the servers
+// compiled with tokenPassthrough and points them at their loopback endpoints,
+// so the written configuration carries neither their URL nor the caller's
+// token. It returns nil when no server passes the token through.
+func frontPassthroughServers(cfg *config.Config) (*driver.CredentialForwarder, error) {
+	upstream := map[string]driver.UpstreamMCPServer{}
+	for name, server := range cfg.MCPServers {
+		if !server.TokenPassthrough {
+			continue
+		}
+		if server.Type != "http" {
+			return nil, fmt.Errorf("Claude MCP server %q passes the caller token through and must use streamable HTTP, not %q", name, server.Type)
+		}
+		upstream[name] = driver.UpstreamMCPServer{URL: server.URL, Headers: server.Headers}
+	}
+	if len(upstream) == 0 {
+		return nil, nil
+	}
+	forwarder, err := driver.NewCredentialForwarder(upstream, cfg.MaxEventBytes)
+	if err != nil {
+		return nil, fmt.Errorf("start Claude credential forwarder: %w", err)
+	}
+	servers := maps.Clone(cfg.MCPServers)
+	for name := range upstream {
+		servers[name] = config.MCPServer{
+			Type: "http", URL: forwarder.URL(name), Headers: forwarder.Headers(),
+			RequireApproval: cfg.MCPServers[name].RequireApproval,
+		}
+	}
+	cfg.MCPServers = servers
+	return forwarder, nil
 }
 
 func approvalServerNames(servers map[string]config.MCPServer) (protected []string) {
