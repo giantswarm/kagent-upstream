@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/kagent-dev/kagent/go/adk/pkg/auth"
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	"github.com/kagent-dev/kagent/go/pkg/tracing"
 )
 
@@ -79,9 +80,7 @@ func (i *invocationInterceptor) Before(ctx context.Context, callCtx *a2asrv.Call
 	attributes := make([]attribute.KeyValue, 0, len(i.static)+2)
 	attributes = append(attributes, attribute.String(tracing.AttributeMethod, method))
 	attributes = append(attributes, i.static...)
-	// The gateway authenticates the caller and replaces x-user-id before
-	// forwarding, so this is the only trusted identity on the private path.
-	if userID := auth.UserIDFromContext(ctx); userID != "" {
+	if userID := turnUser(ctx, callCtx); userID != "" {
 		attributes = append(attributes, attribute.String(tracing.AttributeUserID, userID))
 	}
 	ctx, invocation := tracing.StartInvocation(ctx, tracing.Tracer(invocationScope), i.name, i.flush, attributes...)
@@ -98,6 +97,20 @@ func (i *invocationInterceptor) Before(ctx context.Context, callCtx *a2asrv.Call
 		}
 	})
 	return ctx, nil, nil
+}
+
+// turnUser is the end user of the turn. The gateway authenticates the caller
+// and replaces x-user-id and x-kagent-user before forwarding, so these are the
+// only trusted identities on the private path. x-user-id names the session's
+// owner; on a turn a share authorizes, x-kagent-user names the holder who sent
+// it.
+func turnUser(ctx context.Context, callCtx *a2asrv.CallContext) string {
+	if meta := callCtx.ServiceParams(); meta != nil {
+		if vals, ok := meta.Get(apia2a.UserHeader); ok && len(vals) > 0 && vals[0] != "" {
+			return vals[0]
+		}
+	}
+	return auth.UserIDFromContext(ctx)
 }
 
 func (i *invocationInterceptor) After(ctx context.Context, callCtx *a2asrv.CallContext, response *a2asrv.Response) error {

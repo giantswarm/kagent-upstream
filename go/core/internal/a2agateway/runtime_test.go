@@ -107,14 +107,17 @@ func (visitorAuth) UpstreamAuth(req *http.Request, session auth.Session, _ strin
 	return auth.ForwardCredential(req, session)
 }
 
+// A shared turn runs under the owner's x-user-id and names the holder who
+// sent it in x-kagent-user; any other turn names its sender in x-user-id only.
 func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 	for _, test := range []struct {
-		name  string
-		share *auth.ShareContext
-		want  string
+		name       string
+		share      *auth.ShareContext
+		want       string
+		wantSender []string
 	}{
 		{name: "own turn", want: "visitor"},
-		{name: "share of the dialed Session", share: &auth.ShareContext{SessionID: "session", UserID: "owner", Writable: true}, want: "owner"},
+		{name: "share of the dialed Session", share: &auth.ShareContext{SessionID: "session", UserID: "owner", Writable: true}, want: "owner", wantSender: []string{"visitor"}},
 		{name: "share of another Session", share: &auth.ShareContext{SessionID: "other", UserID: "owner", Writable: true}, want: "visitor"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -147,6 +150,7 @@ func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 			require.Error(t, err)
 			md := <-received
 			require.Equal(t, []string{test.want}, md.Get("x-user-id"))
+			require.Equal(t, test.wantSender, md.Get(apia2a.UserHeader))
 		})
 	}
 }

@@ -29,3 +29,10 @@ const MirrorsDirectoryHeader = "x-kagent-mirrors-directory"
 // failed; an absent header fetches nothing. An entry that is not
 // <owner>/<repository> (ValidRepository) is reported, never fetched.
 const ChangedRepositoriesHeader = "x-kagent-changed-repositories"
+
+// UserHeader carries the person who sent the turn when that is not the
+// session's owner, which the controller's gateway forwards to the runtime on a
+// turn a writable share of the session authorizes: x-user-id names the owner,
+// whose conversation the runtime keys on, and this header the share holder,
+// as the gateway authenticated them. A turn without it was sent by the owner.
+const UserHeader = "x-kagent-user"
