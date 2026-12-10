@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(translator): the claude compiler accepts a ModelConfig with prompt caching on
 
@@ -26,3 +26,5 @@ the platform's default ModelConfig turns on `anthropic.promptCaching` with the 5
 ## History
 
 to file
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 already ignores the default 5m `cacheTTL` for Claude but still refuses `promptCaching: true` on Anthropic and Bedrock; the change and its tests apply as on the line.
