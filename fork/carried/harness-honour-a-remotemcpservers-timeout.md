@@ -11,7 +11,7 @@ upstream:
   refs: [kagent-dev/kagent#3258]
   exit: file
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-10
 ---
 # fix(harness): honour a RemoteMCPServer's timeout on the Claude and Codex harnesses
 
@@ -26,3 +26,5 @@ the agent chart renders the muster RemoteMCPServer with `spec.timeout: 180s` so 
 ## History
 
 to file — prepared in the fork: branch `upstream/harness-mcp-timeout`, on the pin `main@92dd6caa`, the Claude commit without the forwarder hunk (the forwarder is fork-only); no upstream issue or pull request found (`gh search prs/issues -R kagent-dev/kagent "claude timeout"`, "MCP timeout", 2026-10-13)
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 still drops `spec.timeout` on Claude and Codex with the warning. Claude config 5 -> 6 (it also carries the forwarder's `token_passthrough`), Codex config 3 -> 4; the forwarder keeps a fronted passthrough server's timeout.
