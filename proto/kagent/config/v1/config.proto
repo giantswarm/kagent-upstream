@@ -257,8 +257,9 @@ message SessionsConfig {
   // token is refused.
   SessionAdmissionConfig admission = 10001;
   // Giant Swarm line field: how often the controller moves the quiesced
-  // runtimes of sessions on a superseded revision onto their agent's current
-  // revision. A turn moves its own runtime regardless. Zero disables the sweep.
+  // runtimes of sessions converted from the line's 1.x schema onto their
+  // agent's current revision, the upgrade's one-time move. A turn moves its
+  // own runtime regardless. Zero disables the sweep.
   google.protobuf.Duration revision_repoint_interval = 10002 [(buf.validate.field).duration = {
     gte: {}
     lte: {seconds: 9223372036}

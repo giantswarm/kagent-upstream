@@ -22,7 +22,7 @@ type repointTestStore struct {
 	listings int
 }
 
-func (s *repointTestStore) ListSessionsOnSupersededRevisions(_ context.Context, afterID string, limit int) ([]*apiv1.Session, error) {
+func (s *repointTestStore) ListConvertedSessions(_ context.Context, afterID string, limit int) ([]*apiv1.Session, error) {
 	s.listings++
 	if s.err != nil {
 		return nil, s.err

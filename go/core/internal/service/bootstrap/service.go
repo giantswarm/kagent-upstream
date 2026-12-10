@@ -33,17 +33,24 @@ var (
 
 type Service struct {
 	verifier *substrate.ActorJWTVerifier
+	// sessions verifies a Session actor's runtime token. A Session converted
+	// from the line's 1.x schema holds no bundle when the upgrade moves it onto
+	// a revision of this release, and its egress carries only runtime
+	// authority, so it reads its first bundle with that token. Get serves it
+	// the bundle of its own template, as it serves a golden boot.
+	sessions *substrate.ActorJWTVerifier
 	store    store
 	backend  backend
 }
 
 func NewService(verifier *substrate.ActorJWTVerifier, store store, backend backend) *Service {
-	return &Service{verifier: verifier.ForAudience(contract.Audience), store: store, backend: backend}
+	return &Service{verifier: verifier.ForAudience(contract.Audience), sessions: verifier.ForAudience(substrate.RuntimeJWTAudience), store: store, backend: backend}
 }
 
 type actorKey struct{}
 
-// Authenticate grants only bootstrap identity; it never creates user or Session authority.
+// Authenticate grants only bootstrap identity, from a bootstrap token or a
+// Session actor's runtime token; it never creates user or Session authority.
 func (s *Service) Authenticate(ctx context.Context, headers http.Header) (context.Context, error) {
 	values := headers.Values("Authorization")
 	if len(values) != 1 {
@@ -55,7 +62,14 @@ func (s *Service) Authenticate(ctx context.Context, headers http.Header) (contex
 	}
 	actor, err := s.verifier.Verify(ctx, token)
 	if err != nil {
-		return ctx, serviceerrors.NewUnauthenticated("Invalid bootstrap credential", err)
+		session, sessionErr := s.sessions.Verify(ctx, token)
+		if sessionErr != nil {
+			return ctx, serviceerrors.NewUnauthenticated("Invalid bootstrap credential", errors.Join(err, sessionErr))
+		}
+		if _, idErr := session.SessionID(); idErr != nil {
+			return ctx, serviceerrors.NewUnauthenticated("Invalid bootstrap credential", idErr)
+		}
+		actor = session
 	}
 	return context.WithValue(ctx, actorKey{}, actor), nil
 }

@@ -20,23 +20,23 @@ import (
 const revisionRepointPage = 100
 
 type repointStore interface {
-	ListSessionsOnSupersededRevisions(context.Context, string, int) ([]*apiv1.Session, error)
+	ListConvertedSessions(context.Context, string, int) ([]*apiv1.Session, error)
 }
 
 type repointWorkflow interface {
 	RepointQuiesced(context.Context, *apiv1.Session) (*apiv1.Session, error)
 }
 
-// RevisionRepointWorker moves the quiesced runtimes of sessions whose revision
-// their agent has superseded onto the current one.
+// RevisionRepointWorker moves the quiesced runtimes of sessions converted
+// from the line's 1.x schema onto their agent's current revision: the
+// upgrade's one-time move. A converted session's runtime image speaks a
+// runtime API this release no longer serves, so it answers only once moved.
 //
-// A turn moves its own runtime before it wakes it, so a conversation that is
-// written to takes its agent's current revision by itself. A conversation
-// nobody writes to again keeps its revision pinned, and with it the
-// ActorTemplate rendered for it, with everything an older release put there:
-// the runtime revision GC collects a revision only once no session references
-// it. The sweep moves those runtimes while they are suspended, at the interval
-// the controller is given, through the same repoint a turn uses.
+// A turn moves its own runtime before it wakes it; the sweep moves the rest
+// while they are suspended, at the interval the controller is given, through
+// the same repoint, so the converted revisions lose their last references and
+// the runtime revision GC collects them. A session this release prepared keeps
+// its revision. Once no converted session is left, each sweep lists nothing.
 type RevisionRepointWorker struct {
 	store     repointStore
 	workflow  repointWorkflow
@@ -54,7 +54,7 @@ func NewRevisionRepointWorker(store repointStore, workflow repointWorkflow, inte
 		return nil, fmt.Errorf("revision repoint interval must be nonnegative")
 	}
 	repointed, err := otel.Meter("github.com/kagent-dev/kagent/go/core/internal/service/session").Int64Counter(
-		"kagent.session.runtime_repointed", metric.WithDescription("Session runtimes the revision sweep moved onto their agent's current revision."), metric.WithUnit("{session}"))
+		"kagent.session.runtime_repointed", metric.WithDescription("Converted session runtimes the sweep moved onto their agent's current revision."), metric.WithUnit("{session}"))
 	if err != nil {
 		return nil, fmt.Errorf("create revision repoint counter: %w", err)
 	}
@@ -81,17 +81,17 @@ func (w *RevisionRepointWorker) Start(ctx context.Context) error {
 	return nil
 }
 
-// sweep visits every settled session on a superseded revision once, by id, a
+// sweep visits every settled converted session once, by id, a
 // page at a time. A session the sweep could not move stays in the listing and
 // is visited again by the next sweep, never by this one.
 func (w *RevisionRepointWorker) sweep(ctx context.Context) {
 	afterID := ""
 	for ctx.Err() == nil {
 		listCtx, cancel := context.WithTimeout(ctx, time.Minute)
-		sessions, err := w.store.ListSessionsOnSupersededRevisions(listCtx, afterID, revisionRepointPage)
+		sessions, err := w.store.ListConvertedSessions(listCtx, afterID, revisionRepointPage)
 		cancel()
 		if err != nil {
-			logging.FromContext(ctx).ErrorContext(ctx, "list sessions on superseded revisions", "error", err)
+			logging.FromContext(ctx).ErrorContext(ctx, "list converted sessions", "error", err)
 			return
 		}
 		for _, session := range sessions {
@@ -116,7 +116,7 @@ func (w *RevisionRepointWorker) repoint(ctx context.Context, session *apiv1.Sess
 	moved, err := w.workflow.RepointQuiesced(ctx, session)
 	switch {
 	case errors.Is(err, database.ErrConflict):
-		logging.FromContext(ctx).DebugContext(ctx, "session left for its lifecycle operation; its runtime stays on the superseded revision for now",
+		logging.FromContext(ctx).DebugContext(ctx, "session left for its lifecycle operation; its runtime stays on its converted revision for now",
 			"session_id", session.GetId(), "revision", session.GetPreparedRevision())
 	case err != nil:
 		logging.FromContext(ctx).ErrorContext(ctx, "move the session runtime to its agent's current revision",
@@ -124,6 +124,6 @@ func (w *RevisionRepointWorker) repoint(ctx context.Context, session *apiv1.Sess
 	case moved.GetPreparedRevision() != session.GetPreparedRevision():
 		w.repointed.Add(ctx, 1)
 		logging.FromContext(ctx).InfoContext(ctx, "moved the session runtime to its agent's current revision",
-			"session_id", session.GetId(), "revision", moved.GetPreparedRevision(), "superseded_revision", session.GetPreparedRevision())
+			"session_id", session.GetId(), "revision", moved.GetPreparedRevision(), "converted_revision", session.GetPreparedRevision())
 	}
 }

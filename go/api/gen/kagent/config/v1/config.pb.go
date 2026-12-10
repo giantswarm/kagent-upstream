@@ -1264,8 +1264,9 @@ type SessionsConfig struct {
 	// token is refused.
 	Admission *SessionAdmissionConfig `protobuf:"bytes,10001,opt,name=admission,proto3" json:"admission,omitempty"`
 	// Giant Swarm line field: how often the controller moves the quiesced
-	// runtimes of sessions on a superseded revision onto their agent's current
-	// revision. A turn moves its own runtime regardless. Zero disables the sweep.
+	// runtimes of sessions converted from the line's 1.x schema onto their
+	// agent's current revision, the upgrade's one-time move. A turn moves its
+	// own runtime regardless. Zero disables the sweep.
 	RevisionRepointInterval *durationpb.Duration `protobuf:"bytes,10002,opt,name=revision_repoint_interval,json=revisionRepointInterval,proto3" json:"revision_repoint_interval,omitempty"`
 	// Giant Swarm line field: the repositories a Session's tool images may come
 	// from, matched by path segment ("registry.example.com/tools" admits

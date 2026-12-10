@@ -179,10 +179,10 @@ func (g *Gateway) sendStreamingMessage(ctx context.Context, agent types.Namespac
 	}
 }
 
-// repointQuiesced moves a runtime quiesced on a superseded revision onto its
-// agent's current one before the turn wakes it: a conversation started before
-// its agent was re-rendered by a newer release otherwise keeps the old
-// revision's configuration for good. The dispatch the caller holds keeps
+// repointQuiesced moves a runtime quiesced on a revision converted from the
+// line's 1.x schema onto its agent's current one before the turn wakes it: the
+// converted runtime image speaks a runtime API this release no longer serves.
+// A session this release prepared keeps its revision. The dispatch the caller holds keeps
 // lifecycle and idle work off the session meanwhile. A failed repoint is logged
 // and the turn runs on the prepared revision; the next turn tries again.
 func (g *Gateway) repointQuiesced(ctx context.Context, session *apiv1.Session) *apiv1.Session {

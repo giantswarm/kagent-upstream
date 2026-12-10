@@ -576,8 +576,8 @@ func generateShareToken() (string, []byte, error) {
 	return token, digest[:], nil
 }
 
-// RepointQuiesced moves the session's quiesced runtime onto its agent's current
-// revision when the agent has superseded the session's, and returns the session
+// RepointQuiesced moves the quiesced runtime of a session converted from the
+// line's 1.x schema onto its agent's current revision, and returns the session
 // as it then is. The caller holds the session's dispatch, so no turn wakes the
 // runtime meanwhile.
 func (s *Service) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {

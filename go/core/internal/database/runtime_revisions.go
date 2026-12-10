@@ -207,25 +207,31 @@ func (c *Client) GetRuntimeRevision(ctx context.Context, revision string) (*Runt
 	return toRuntimeRevision(row)
 }
 
-// GetCurrentRuntimeRevision returns the latest successful revision of the
-// agent a revision was prepared for: the same Agent identity, by UID, while it
-// is not retired. ErrNotFound means the agent has no current revision, or it
-// is being deleted.
-func (c *Client) GetCurrentRuntimeRevision(ctx context.Context, revision string) (*RuntimeRevision, error) {
+// GetConversionTarget returns the revision a session prepared on revision
+// moves to when revision was converted from the line's 1.x schema: the latest
+// successful revision of the same Agent identity, by UID, while it is not
+// retired, prepared by this release. A converted revision carries no bootstrap
+// bundle and every revision this release prepares does, so its runtime image
+// predates the runtime API this release serves. ErrNotFound means the session
+// stays: revision was prepared by this release, which pins a session to it, or
+// the Agent has no current revision of this release, or it is being deleted.
+func (c *Client) GetConversionTarget(ctx context.Context, revision string) (*RuntimeRevision, error) {
 	row, err := queryOne(ctx, c.db, `
 		SELECT r.revision, r.namespace, r.agent_name, r.agent_uid,
 		    r.source_snapshot, r.egress_destinations, r.token_passthrough_targets, r.credentials, r.actor_template_atespace, r.actor_template_name, r.actor_template_uid,
 		    r.actor_template_spec_digest, r.agent_card, r.deleted_at
 		FROM agent_runtime_revision prepared
+		JOIN agent_revision converted ON converted.revision = prepared.revision AND converted.bootstrap_bundle IS NULL
 		JOIN agent_definition p
 		  ON p.namespace = prepared.namespace
 		 AND p.agent_uid = prepared.agent_uid
 		 AND p.retired_at IS NULL
 		JOIN agent_runtime_revision r ON r.revision = p.latest_successful_revision AND r.deleted_at IS NULL
+		JOIN agent_revision target ON target.revision = r.revision AND target.bootstrap_bundle IS NOT NULL
 		WHERE prepared.revision = $1
 	`, pgx.RowToStructByName[runtimeRevisionRow], revision)
 	if err != nil {
-		return nil, fmt.Errorf("get current runtime revision of %s: %w", revision, notFoundOr(err))
+		return nil, fmt.Errorf("get conversion target of %s: %w", revision, notFoundOr(err))
 	}
 	return toRuntimeRevision(row)
 }

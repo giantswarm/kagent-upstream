@@ -29,7 +29,7 @@ type workflowStore interface {
 	GetSessionForRuntime(context.Context, string, string) (*apiv1.Session, error)
 	GetSessionCheckpointSnapshot(context.Context, string, string) (*database.SessionTaskSnapshot, string, error)
 	GetRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error)
-	GetCurrentRuntimeRevision(context.Context, string) (*database.RuntimeRevision, error)
+	GetConversionTarget(context.Context, string) (*database.RuntimeRevision, error)
 	RepointSession(context.Context, string, string, string) (*apiv1.Session, error)
 	BeginSessionOperation(context.Context, string, apiv1.RuntimeOperation, bool) (*database.SessionOperation, error)
 	ClaimSessionOperation(context.Context, string, uuid.UUID, uuid.UUID) (bool, error)
@@ -307,12 +307,13 @@ func validActorIdentity(actor *ateapipb.Actor, revision *database.RuntimeRevisio
 }
 
 // repointTarget returns the revision an Actor of revision moves to, or nil
-// when it stays: a revision rendered by an older release lacks configuration
-// the platform needs now, and once no session references it the runtime
-// revision GC collects it. The target is the agent's current revision in the
-// same atespace; an Actor never moves between atespaces.
+// when it stays. Only a revision converted from the line's 1.x schema moves:
+// its runtime image speaks a runtime API this release no longer serves, so its
+// session could not answer. The target is the agent's current revision of this
+// release in the same atespace (GetConversionTarget); an Actor never moves
+// between atespaces, and a session this release prepared keeps its revision.
 func (w *ActorWorkflow) repointTarget(ctx context.Context, revision *database.RuntimeRevision) (*database.RuntimeRevision, error) {
-	current, err := w.store.GetCurrentRuntimeRevision(ctx, revision.Revision)
+	current, err := w.store.GetConversionTarget(ctx, revision.Revision)
 	switch {
 	case errors.Is(err, database.ErrNotFound):
 		return nil, nil
@@ -350,14 +351,15 @@ func (w *ActorWorkflow) repointActor(ctx context.Context, sessionID string, targ
 	return actor, nil
 }
 
-// RepointQuiesced moves the quiesced Actor of a READY session onto its agent's
-// current revision, before a turn wakes it or because nothing has for a while,
-// and returns the session as it then is. The caller keeps every turn of its
-// own off the session meanwhile: the gateway holds the turn's dispatch, the
-// sweep visits only settled sessions. A session whose Actor is current, live,
-// not its own, or refused by Substrate is returned unchanged. Two callers may
-// move the same Actor, the gateway before a turn and the sweep of superseded
-// revisions: the second finds the Actor moved and records what the first has
+// RepointQuiesced moves the quiesced Actor of a READY session converted from
+// the line's 1.x schema onto its agent's current revision, before a turn wakes
+// it or because nothing has since the upgrade, and returns the session as it
+// then is. The caller keeps every turn of its own off the session meanwhile:
+// the gateway holds the turn's dispatch, the sweep visits only settled
+// sessions. A session this release prepared, or whose Actor is live, not its
+// own, or refused by Substrate, is returned unchanged. Two callers may move
+// the same Actor, the gateway before a turn and the sweep of converted
+// sessions: the second finds the Actor moved and records what the first has
 // yet to. A lifecycle operation that claimed the session meanwhile wins: the
 // Actor goes back to the template of the revision the session records.
 func (w *ActorWorkflow) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/kagent-dev/kagent/go/api/bootstrap"
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/substrate"
@@ -41,17 +43,21 @@ func (a *lifecycleTestActors) RepointActor(_ context.Context, atespace, name, te
 	return proto.CloneOf(actor), nil
 }
 
-// supersedingRevision re-renders the fixture's agent: revision-2, on another
-// ActorTemplate, becomes its current revision.
+// supersedingRevision re-renders the fixture's agent with this release: a
+// revision on another ActorTemplate, with its bootstrap bundle, becomes its
+// current revision. The fixture's revision-1 carries none, like a revision
+// converted from the line's 1.x schema.
 func supersedingRevision(t *testing.T, store *lifecycleTestStore) *database.RuntimeRevision {
 	t.Helper()
 	current := database.RuntimeRevision{
-		Revision: "revision-2", Namespace: "team-a", AgentName: "assistant", AgentUID: "template-uid",
+		Revision: strings.Repeat("2", 64), Namespace: "team-a", AgentName: "assistant", AgentUID: "template-uid",
 		SourceSnapshot: []byte("{}"), AgentCard: &a2apb.AgentCard{Name: "assistant"}, EgressDestinations: []string{"https://api.example"},
 		ActorTemplateAtespace: "team-a", ActorTemplateName: "assistant-kagent-revision-2", ActorTemplateUID: "actor-template-uid-2",
 	}
 	require.NoError(t, store.UpsertAgentDefinition(t.Context(), database.AgentDefinition{Namespace: "team-a", AgentName: "assistant", AgentUID: "template-uid", DesiredRevision: current.Revision}))
-	_, err := store.RecordRuntimeRevision(t.Context(), current, database.RecordRevisionOptions{Ready: true})
+	bundle, err := bootstrap.NewBundle(current.Revision, []byte(`{}`), []byte(`{}`))
+	require.NoError(t, err)
+	_, err = store.RecordRuntimeRevision(t.Context(), current, database.RecordRevisionOptions{Ready: true, Bootstrap: bundle})
 	require.NoError(t, err)
 	return &current
 }
@@ -95,6 +101,23 @@ func TestRepointQuiescedMovesASuspendedActorOntoTheCurrentRevision(t *testing.T)
 	stale, err := workflow.RepointQuiesced(t.Context(), session)
 	require.NoError(t, err)
 	require.Equal(t, current.Revision, stale.GetPreparedRevision())
+	require.Equal(t, 1, actors.repointCalls)
+
+	// Moved, the session is one of this release: a later re-render leaves it
+	// on its revision, as upstream pins every session.
+	newer := database.RuntimeRevision{
+		Revision: strings.Repeat("3", 64), Namespace: "team-a", AgentName: "assistant", AgentUID: "template-uid",
+		SourceSnapshot: []byte("{}"), AgentCard: &a2apb.AgentCard{Name: "assistant"}, EgressDestinations: []string{},
+		ActorTemplateAtespace: "team-a", ActorTemplateName: "assistant-kagent-revision-3", ActorTemplateUID: "actor-template-uid-3",
+	}
+	require.NoError(t, store.UpsertAgentDefinition(t.Context(), database.AgentDefinition{Namespace: "team-a", AgentName: "assistant", AgentUID: "template-uid", DesiredRevision: newer.Revision}))
+	bundle, err := bootstrap.NewBundle(newer.Revision, []byte(`{}`), []byte(`{}`))
+	require.NoError(t, err)
+	_, err = store.RecordRuntimeRevision(t.Context(), newer, database.RecordRevisionOptions{Ready: true, Bootstrap: bundle})
+	require.NoError(t, err)
+	pinned, err := workflow.RepointQuiesced(t.Context(), again)
+	require.NoError(t, err)
+	require.Equal(t, current.Revision, pinned.GetPreparedRevision())
 	require.Equal(t, 1, actors.repointCalls)
 }
 
