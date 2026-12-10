@@ -291,6 +291,14 @@ message SessionsConfig {
       }
     }
   }];
+  // Giant Swarm line field, upstream-ready as `stalled_turn_timeout` (number
+  // to be assigned upstream): how long a submitted or working turn may record
+  // no event before the controller ends it as failed, so the session takes its
+  // next message. Zero disables the sweep.
+  google.protobuf.Duration stalled_turn_timeout = 10005 [(buf.validate.field).duration = {
+    gte: {}
+    lte: {seconds: 9223372036}
+  }];
 }
 
 // SessionAdmissionConfig admits a Session volume source (Giant Swarm line).
