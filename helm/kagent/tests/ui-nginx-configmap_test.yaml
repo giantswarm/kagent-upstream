@@ -82,7 +82,16 @@ tests:
     asserts:
       - matchRegex:
           path: data["nginx.conf"]
-          pattern: 'server RELEASE-NAME-controller\.NAMESPACE\.svc\.cluster\.local:8083;'
+          pattern: 'zone kagent_backend 1m;\s+include /tmp/nginx/resolver\.conf;\s+server RELEASE-NAME-controller\.NAMESPACE\.svc\.cluster\.local:8083 resolve;'
+
+  - it: resolves the controller in the configured cluster domain
+    set:
+      global.clusterDomain: cluster.example
+      controller.service.ports.port: 9000
+    asserts:
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: 'server RELEASE-NAME-controller\.NAMESPACE\.svc\.cluster\.example:9000 resolve;'
 
   # ---------------------------------------------------------------------------
   # Static SPA serving

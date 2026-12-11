@@ -9,6 +9,20 @@ import (
 	"testing"
 )
 
+func TestNginxResolver(t *testing.T) {
+	for _, test := range []struct{ name, input, want string }{
+		{"pod DNS", "search agents.svc.cluster.example svc.cluster.example\n nameserver\t10.96.0.10 # cluster DNS\nnameserver fd00::a\n", "resolver 10.96.0.10:53 [fd00::a]:53 valid=10s;\n"},
+		{"no addresses", "# nameserver 1.2.3.4\noptions ndots:5\n", "resolver 127.0.0.1:53 valid=10s;\n"},
+		{"invalid entry", "nameserver\nnameserver invalid\nnameserver ::1\n", "resolver [::1]:53 valid=10s;\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := nginxResolver(test.input); got != test.want {
+				t.Fatalf("nginxResolver() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 // TestMatchesInitScript runs the shell entrypoint this program replaced against the
 // same environments and checks both write identical files and warnings.
 func TestMatchesInitScript(t *testing.T) {

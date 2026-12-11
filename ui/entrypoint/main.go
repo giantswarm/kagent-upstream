@@ -4,6 +4,8 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"regexp"
@@ -27,6 +29,12 @@ func main() {
 	}
 	must(os.MkdirAll("/tmp/kagent", 0o755))
 
+	resolvConf, err := os.ReadFile("/etc/resolv.conf")
+	if !os.IsNotExist(err) {
+		must(err)
+	}
+	must(os.WriteFile("/tmp/nginx/resolver.conf", []byte(nginxResolver(string(resolvConf))), 0o644))
+
 	config, basePath := render(os.Environ())
 	must(os.WriteFile("/tmp/kagent/env-config.js", []byte(config), 0o644))
 
@@ -38,6 +46,24 @@ func main() {
 	nginx, err := exec.LookPath("nginx")
 	must(err)
 	must(syscall.Exec(nginx, []string{"nginx", "-g", "daemon off;"}, os.Environ()))
+}
+
+// nginx's asynchronous resolver needs explicit server addresses.
+func nginxResolver(resolvConf string) string {
+	var servers []string
+	for line := range strings.SplitSeq(resolvConf, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		}
+		if addr, err := netip.ParseAddr(fields[1]); err == nil && addr.Zone() == "" {
+			servers = append(servers, net.JoinHostPort(addr.String(), "53"))
+		}
+	}
+	if len(servers) == 0 {
+		servers = []string{"127.0.0.1:53"}
+	}
+	return "resolver " + strings.Join(servers, " ") + " valid=10s;\n"
 }
 
 // render returns env-config.js for the given environment, and the validated base path.
