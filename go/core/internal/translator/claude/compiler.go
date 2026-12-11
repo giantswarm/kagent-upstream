@@ -83,7 +83,11 @@ func (c *Compiler) Compile(ctx context.Context, input *translator.HarnessInput) 
 	// Substrate v0.0.20 runs Actor processes as root even when the image declares
 	// a non-root USER. Claude otherwise rejects --dangerously-skip-permissions.
 
-	environment = append(environment, corev1.EnvVar{Name: claudeconfig.SandboxEnvName, Value: "1"})
+	environment = append(environment,
+		corev1.EnvVar{Name: claudeconfig.SandboxEnvName, Value: "1"},
+		corev1.EnvVar{Name: claudeconfig.AnthropicCustomHeadersEnvName, Value: fmt.Sprintf("%s: %s\n%s: %s",
+			apia2a.ModelAgentHeader, template.Name, apia2a.ModelAgentNamespaceHeader, template.Namespace)},
+	)
 
 	localAgents, err := c.compileLocalAgents(input.Root)
 	if err != nil {

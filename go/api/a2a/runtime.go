@@ -7,6 +7,13 @@ const RuntimeIdentityPath = "/run/kagent/identity/name"
 // DispatchHeader carries the gateway's attempt fence to the runtime TaskStore.
 const DispatchHeader = "x-kagent-dispatch-id"
 
+const (
+	ModelAgentHeader          = "x-kagent-agent"
+	ModelAgentNamespaceHeader = "x-kagent-agent-namespace"
+	// ReportingUsernameHeader carries the mapped human username on the private runtime hop.
+	ReportingUsernameHeader = "x-kagent-reporting-username"
+)
+
 // ModelSessionHeader identifies the routed Session for model usage reporting.
 const ModelSessionHeader = "x-kagent-agent-instance-id"
 

@@ -612,6 +612,22 @@ can retain a stale file identity and reject writes with `SQLITE_READONLY_DBMOVED
 Closing connections when returned to the pool keeps quiescent snapshots free of
 database handles; each later operation opens the current backing file.
 
+### Model usage reporting
+
+The Go ADK sends the root template name and namespace as `x-kagent-agent` and
+`x-kagent-agent-namespace` on model requests using its HTTP transport. For an
+inline template, the Agent supplies the name. The same identity applies to its
+shared subagents, compaction model and embeddings that use this transport.
+Claude sends these labels through its native custom headers. Codex configures
+them on the OpenAI and Bedrock providers.
+
+On a routed Go ADK turn, `x-kagent-agent-instance-id` identifies the routed
+Session. An authenticator can supply the human sender’s mapped username in
+`Principal.ReportingUsername` for the provider-facing `x-kagent-user` label.
+Machine and anonymous turns omit the person label. On a shared turn the
+runtime still keys its conversation on the owner, and the request span names
+the collaborator by principal ID.
+
 ## Runtime revision cleanup metrics
 
 GC uses the controller's shared OpenTelemetry provider and configured OTLP export.

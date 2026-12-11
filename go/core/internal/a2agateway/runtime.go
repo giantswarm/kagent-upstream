@@ -78,7 +78,9 @@ func (u *upstreamAuthInterceptor) Before(ctx context.Context, req *a2aclient.Req
 	if err != nil {
 		return ctx, nil, err
 	}
+	var reportingUsername string
 	if session, ok := auth.AuthSessionFrom(ctx); ok {
+		reportingUsername = session.Principal().ReportingUsername
 		if err := u.authenticator.UpstreamAuth(httpRequest, session, u.session.GetId()); err != nil {
 			return ctx, nil, err
 		}
@@ -98,6 +100,14 @@ func (u *upstreamAuthInterceptor) Before(ctx context.Context, req *a2aclient.Req
 		for _, value := range values {
 			req.ServiceParams.Append(key, value)
 		}
+	}
+	for key := range req.ServiceParams {
+		if strings.EqualFold(key, apia2a.ReportingUsernameHeader) {
+			delete(req.ServiceParams, key)
+		}
+	}
+	if reportingUsername != "" {
+		req.ServiceParams[apia2a.ReportingUsernameHeader] = []string{reportingUsername}
 	}
 	req.ServiceParams["ate-target-actor"] = []string{u.targetActor}
 	req.ServiceParams[apia2a.ModelSessionHeader] = []string{u.session.GetId()}

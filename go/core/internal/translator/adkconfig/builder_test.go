@@ -34,7 +34,7 @@ func TestBuildModelStreaming(t *testing.T) {
 			result, err := NewBuilder(krt.TestingDummyContext{}, collections).Build(t.Context(), &translator.HarnessInput{
 				Harness: &translator.HarnessConfiguration{Spec: v1alpha3.HarnessSpec{Kagent: &v1alpha3.KagentHarness{}}},
 				Root: &translator.AgentInput{
-					Template: &translator.TemplateConfiguration{}, ResolvedModelConfig: resolvedModel(t, collections, "agent"),
+					Template: &translator.TemplateConfiguration{Name: "source-template"}, ResolvedModelConfig: resolvedModel(t, collections, "agent"),
 				},
 			})
 			require.NoError(t, err)
@@ -44,6 +44,7 @@ func TestBuildModelStreaming(t *testing.T) {
 			require.NoError(t, err)
 			var config configv1.ADKConfig
 			require.NoError(t, runtimeconfig.Unmarshal(payload, &config))
+			require.Equal(t, "source-template", config.Agent.Name)
 			require.NotNil(t, config.Agent.Stream)
 			require.Equal(t, tc.want, config.Agent.GetStream())
 		})

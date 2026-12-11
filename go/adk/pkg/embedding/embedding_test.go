@@ -22,7 +22,7 @@ func TestEmbeddingHTTPClientTLS(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	// Without the TLS override the self-signed server must be rejected.
-	strict, err := embeddingHTTPClient(&configv1.ADKEmbeddingConfig{})
+	strict, err := embeddingHTTPClient(&configv1.ADKEmbeddingConfig{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestEmbeddingHTTPClientTLS(t *testing.T) {
 	}
 
 	insecure := true
-	client, err := embeddingHTTPClient(&configv1.ADKEmbeddingConfig{TlsInsecureSkipVerify: &insecure})
+	client, err := embeddingHTTPClient(&configv1.ADKEmbeddingConfig{TlsInsecureSkipVerify: &insecure}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +49,9 @@ func TestOpenAIProvider_UsesAPIKeyNotKagentToken(t *testing.T) {
 	var gotAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
+		if r.Header.Get("x-kagent-agent") != "assistant" || r.Header.Get("x-kagent-agent-namespace") != "team" {
+			t.Error("embedding request lost the root template identity")
+		}
 		if r.URL.Path != "/embeddings" {
 			t.Errorf("path = %q, want /embeddings", r.URL.Path)
 		}
@@ -84,6 +87,7 @@ func TestOpenAIProvider_UsesAPIKeyNotKagentToken(t *testing.T) {
 	_ = auth.NewHTTPClientWithToken(tokenSvc)
 
 	client, err := New(Config{
+		ModelAgentHeaders: map[string]string{"x-kagent-agent": "assistant", "x-kagent-agent-namespace": "team"},
 		EmbeddingConfig: &configv1.ADKEmbeddingConfig{
 			Provider: "openai",
 			Model:    "text-embedding-3-small",

@@ -88,6 +88,7 @@ func (c *Builder) Build(ctx context.Context, input *translator.HarnessInput) (*R
 			return nil, err
 		}
 	}
+	result.Config.Name = input.Root.Template.Name
 	// The Python runtime needs an async SQLite driver; the Go runtime accepts
 	// this URL and strips the driver before opening the same durable database.
 	result.Config.SessionDbUrl = "sqlite+aiosqlite:////data/sessions.db"

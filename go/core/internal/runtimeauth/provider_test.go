@@ -83,6 +83,7 @@ func TestSharedHTTPAuthenticationBindsActorsAndPreservesUserMode(t *testing.T) {
 			handler := auth.AuthnMiddleware(provider)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				session, ok := auth.AuthSessionFrom(r.Context())
 				require.True(t, ok)
+				require.Empty(t, session.Principal().ReportingUsername)
 				if r.Header.Get("Authorization") == token {
 					require.Equal(t, auth.Principal{ID: auth.PrincipalID("substrate-actor", "team-a/actor-uid"), RuntimeBinding: &auth.RuntimeBinding{SessionID: store.session.Id, CreatorID: "owner"}}, session.Principal())
 				}

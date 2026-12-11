@@ -45,6 +45,12 @@ func (a *ProxyAuthenticator) Authenticate(ctx context.Context, reqHeaders http.H
 
 	// Direct user call: identity comes from the OIDC JWT claims.
 	userID, _ := rawClaims[a.userIDClaim].(string)
+	reportingUsername := userID
+	if a.userIDClaim == "email" {
+		if verified, _ := rawClaims["email_verified"].(bool); !verified {
+			reportingUsername = ""
+		}
+	}
 	if userID == "" && a.userIDClaim != "sub" {
 		userID, _ = rawClaims["sub"].(string)
 	}
@@ -58,8 +64,9 @@ func (a *ProxyAuthenticator) Authenticate(ctx context.Context, reqHeaders http.H
 	issuer, _ := rawClaims["iss"].(string)
 	return &SimpleSession{
 		P: auth.Principal{
-			ID:     auth.PrincipalID("trusted-proxy:"+issuer, userID),
-			Claims: rawClaims,
+			ID:                auth.PrincipalID("trusted-proxy:"+issuer, userID),
+			Claims:            rawClaims,
+			ReportingUsername: reportingUsername,
 		},
 		bearerCredential: bearerCredential{authHeader: authHeader, expiresAt: expiresAt},
 	}, nil

@@ -37,6 +37,7 @@ func TestServiceAccountVerification(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, auth.PrincipalID("kubernetes:cluster-a", "sa-uid"), session.Principal().ID)
 	require.Nil(t, session.Principal().RuntimeBinding)
+	require.Empty(t, session.Principal().ReportingUsername)
 	for range 2 {
 		request := httptest.NewRequest(http.MethodGet, "http://upstream", nil)
 		require.NoError(t, p.UpstreamAuth(request, session, ""))
