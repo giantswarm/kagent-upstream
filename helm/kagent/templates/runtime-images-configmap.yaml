@@ -1,0 +1,23 @@
+{{- $catalog := include "kagent.builtinHarnessImages" . | mustFromJson }}
+{{- $images := list }}
+{{- with default $catalog.kagent .Values.harnesses.kagent.image }}
+{{- $images = append $images . }}
+{{- end }}
+{{- with $catalog.claude }}
+{{- $images = append $images . }}
+{{- end }}
+{{- range $entry := include "kagent.harnessEntries" . | mustFromJson }}
+{{- with default (get $catalog (default "claude" $entry.runtime)) $entry.image }}
+{{- $images = append $images . }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kagent.fullname" . }}-images
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kagent.labels" . | nindent 4 }}
+data:
+  substrate-values.yaml: |
+    {{- toYaml (dict "atelet" (dict "imageCache" (dict "pinnedImages" (uniq $images)))) | nindent 4 }}

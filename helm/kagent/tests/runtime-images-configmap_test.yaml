@@ -1,0 +1,61 @@
+suite: runtime images for the Substrate cache
+templates:
+  - runtime-images-configmap.yaml
+release:
+  namespace: flux-system
+tests:
+  - it: should publish an empty set when there are no runtime images
+    set:
+      fullnameOverride: kagent
+      namespaceOverride: runtimes
+    asserts:
+      - equal:
+          path: metadata.name
+          value: kagent-images
+      - equal:
+          path: metadata.namespace
+          value: flux-system
+      - equal:
+          path: data["substrate-values.yaml"]
+          value: |
+            atelet:
+              imageCache:
+                pinnedImages: []
+
+  - it: should use the release catalog mirror for Go ADK and Claude
+    set:
+      global.imageRegistry: mirror.example
+      config.harnessImages:
+        kagent: registry.example/team/golang-adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        claude: registry.example/team/claude@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        codex: registry.example/team/codex@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    asserts:
+      - equal:
+          path: data["substrate-values.yaml"]
+          value: |
+            atelet:
+              imageCache:
+                pinnedImages:
+                - mirror.example/team/golang-adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                - mirror.example/team/claude@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+  - it: should include the explicit images of named Harnesses once
+    set:
+      harnesses.kagent.image: local.example/adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      config.harnessImages.kagent: registry.example/adk@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      harnesses.additional:
+        - name: first
+          image: local.example/adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          snapshotLocation: s3://snapshots/team1
+        - name: second
+          image: local.example/tools@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          snapshotLocation: s3://snapshots/team2
+    asserts:
+      - equal:
+          path: data["substrate-values.yaml"]
+          value: |
+            atelet:
+              imageCache:
+                pinnedImages:
+                - local.example/adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                - local.example/tools@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
