@@ -157,34 +157,16 @@ jobs:
             auth=$(printf '%s:%s' "$ACR_GSOCI_USERNAME" "$ACR_GSOCI_PASSWORD" | base64 -w0)
             printf '{"auths":{"%s":{"auth":"%s"}}}' "$registry" "$auth" > ~/.docker/config.json
             chmod 600 ~/.docker/config.json
-            # Point the chart's defaults at the images published by this
-            # pipeline and record the version as appVersion. The tag has to be
-            # an explicit default: the chart falls back to .Chart.Version, which
-            # helm-controller extends with `+<digest>` — not a valid image tag.
-            # The runtime images are pinned by index digest as well (the image
-            # jobs have finished, so the indexes exist; resolved the way
-            # `record` does): a Harness accepts nothing but a digest, and the
-            # chart's own default Harness and its runtime-images ConfigMap
-            # render from these keys. The Substrate worker image is the
-            # Makefile's pin — the one Substrate the e2e cluster runs (ci.yaml
-            # reads it the same way). sed keeps the file's formatting (`helm
-            # show values` is documentation); the checks make a missed anchor
-            # fail the job instead of shipping upstream's defaults.
             digest() { oras manifest fetch --descriptor "$1" | jq -r .digest; }
-            adk_digest=$(digest "${registry}/${repo}/golang-adk:${VERSION}")
-            claude_digest=$(digest "${registry}/${repo}/claude-harness:${VERSION}")
-            codex_digest=$(digest "${registry}/${repo}/codex-harness:${VERSION}")
-            test -n "${adk_digest}" && test -n "${claude_digest}" && test -n "${codex_digest}"
+            metadata_dir=$(mktemp -d)
+            scripts/fork/runtime-image-metadata.sh "${registry}/${repo}" "$VERSION" "$metadata_dir"
             eval "$(make -s substrate-pin)"
             worker_registry="${SUBSTRATE_REPO#oci://}"
-            worker_image="${worker_registry%/helm}/ateom-gvisor:${SUBSTRATE_VERSION}"
+            worker_image="${worker_registry%/helm}/ateworker-gvisor:${SUBSTRATE_VERSION}"
             sed -i \
               -e "s|^tag: \"\"$|tag: \"${VERSION}\"|" \
               -e "s|^registry: \"ghcr.io\"$|registry: \"${registry}\"|" \
               -e "s|^\(\s*repository: \)kagent-dev/kagent/|\1${repo}/|" \
-              -e "/^  agentImage:$/,/^  [^ #]/ s|^    digest: \"\"$|    digest: \"${adk_digest}\"|" \
-              -e "/^  claudeHarness:$/,/^  [^ #]/ s|^    digest: \"\"$|    digest: \"${claude_digest}\"|" \
-              -e "/^  codexHarness:$/,/^  [^ #]/ s|^    digest: \"\"$|    digest: \"${codex_digest}\"|" \
               -e "s|^  workerImage: \"\"$|  workerImage: \"${worker_image}\"|" \
               helm/kagent/values.yaml
             if grep -q '^\s*repository: kagent-dev/kagent/' helm/kagent/values.yaml; then
@@ -195,23 +177,12 @@ jobs:
             stamped() { yq -e ".$1 == \"$2\"" helm/kagent/values.yaml >/dev/null || { echo "ERROR: $1 is not stamped with $2" >&2; exit 1; }; }
             stamped tag "${VERSION}"
             stamped registry "${registry}"
-            stamped controller.agentImage.digest "${adk_digest}"
-            stamped runtimeImages.claudeHarness.digest "${claude_digest}"
-            stamped runtimeImages.codexHarness.digest "${codex_digest}"
             stamped substrateWorkerPool.workerImage "${worker_image}"
             for chart in kagent kagent-crds; do
               printf 'appVersion: %s\n' "${VERSION}" >> "helm/${chart}/Chart-template.yaml"
             done
-            # The charts depend on nothing outside gsoci: upstream's ghcr.io
-            # subcharts (kmcp, kmcp-crds, kagent-tools) leave the templates and
-            # their conditions turn false; the file:// subchart grafana-mcp is
-            # pushed to gsoci at the same version and the HTTP one oauth2-proxy
-            # mirrored there, both before the dependency update pulls them, so a
-            # pulled chart builds its dependencies from gsoci alone.
             charts="oci://${registry}/${repo}/helm"
             scripts/fork/chart-gsoci-deps.sh --local-repo "${charts}" --mirror-list /tmp/.mirror helm/kagent helm/kagent-crds
-            make helm-tools
-            helm push "dist/grafana-mcp-${VERSION}.tgz" "${charts}"
             : > /tmp/.mirror_refs
             while read -r name version from; do
               mkdir -p "/tmp/.mirror-${name}"
@@ -223,10 +194,10 @@ jobs:
               done
             done < /tmp/.mirror
             # helm-publish pushes to $(HELM_REPO)/kagent/helm.
-            make helm-publish HELM_REPO="oci://${registry}/giantswarm"
+            make helm-publish RUNTIME_IMAGE_METADATA_DIR="$metadata_dir" RUNTIME_IMAGE_REPOSITORY="${registry}/${repo}" HELM_REPO="oci://${registry}/giantswarm"
             # The pushed charts, by digest, for the signing step.
             : > /tmp/.cosign_refs
-            for chart in grafana-mcp kagent-crds kagent; do
+            for chart in kagent-crds kagent; do
               ref="${registry}/${repo}/helm/${chart}"
               echo "${ref}@$(digest "${ref}:${VERSION}")" | tee -a /tmp/.cosign_refs
             done
@@ -278,9 +249,14 @@ jobs:
                 exit 1
               }
             }
-            check controller.agentImage.digest "${D[golang-adk]}" golang-adk
-            check runtimeImages.claudeHarness.digest "${D[claude-harness]}" claude-harness
-            check runtimeImages.codexHarness.digest "${D[codex-harness]}" codex-harness
+            helm pull "oci://${registry}/${repo}/helm/kagent" --version "$VERSION" --destination /tmp
+            tar -xOzf "/tmp/kagent-${VERSION}.tgz" kagent/files/builtin-harness-images.json |
+              jq -e --arg version "$VERSION" --arg repository "${registry}/${repo}" \
+                --arg adk "${D[golang-adk]}" --arg claude "${D[claude-harness]}" --arg codex "${D[codex-harness]}" '
+                .release == $version and
+                .kagent == ($repository + "/golang-adk@" + $adk) and
+                .claude == ($repository + "/claude-harness@" + $claude) and
+                .codex == ($repository + "/codex-harness@" + $codex)'
             check tag "${VERSION}" version
             check registry "${registry}" registry
             # The published charts' dependencies all come from gsoci: none from
@@ -345,7 +321,7 @@ jobs:
               echo
               echo "### Requires"
               echo
-              echo "- Substrate \`${SUBSTRATE_VERSION}\` of the Giant Swarm line (giantswarm/substrate \`v${SUBSTRATE_VERSION}\`): the \`kagent\` chart depends on \`substrate\` \`${SUBSTRATE_VERSION}\` from \`${SUBSTRATE_REPO}\` and runs the worker image \`${worker_registry%/helm}/ateom-gvisor:${SUBSTRATE_VERSION}\`; the controller speaks the ate-api contract of \`github.com/giantswarm/substrate ${SUBSTRATE_MODULE_VERSION}\`."
+              echo "- Substrate \`${SUBSTRATE_VERSION}\` of the Giant Swarm line (giantswarm/substrate \`v${SUBSTRATE_VERSION}\`): the chart runs the worker image \`${worker_registry%/helm}/ateworker-gvisor:${SUBSTRATE_VERSION}\`; the controller speaks the ate-api contract of \`github.com/giantswarm/substrate ${SUBSTRATE_MODULE_VERSION}\`."
             } > /tmp/requires.md
             cat /tmp/requires.md | tee -a /tmp/published.md
             export GH_TOKEN="$GITHUB_TOKEN" GH_REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
