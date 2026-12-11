@@ -7,6 +7,9 @@ const RuntimeIdentityPath = "/run/kagent/identity/name"
 // DispatchHeader carries the gateway's attempt fence to the runtime TaskStore.
 const DispatchHeader = "x-kagent-dispatch-id"
 
+// ModelSessionHeader identifies the routed Session for model usage reporting.
+const ModelSessionHeader = "x-kagent-agent-instance-id"
+
 // WorkingDirectoryHeader carries the directory the turn works in, which the
 // controller's gateway forwards to the runtime on every turn: the session's own
 // directory of its workspace volume, or a directory of its durable /data

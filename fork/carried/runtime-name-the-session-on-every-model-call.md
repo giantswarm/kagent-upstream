@@ -35,3 +35,8 @@ to file — prepared in the fork, after the row above it, whose upstream filing 
 
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: kagent-dev/kagent#3359 actorJwt (modelconfig_types.go:591) + kagent-dev/kagent#3362 (agent_identity.proto:11). The next landed re-pin removes this file
 - 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: ModelConfig.spec.actorJwt (kagent-dev/kagent#3359) names the session; API-key and Bedrock ModelConfigs get no identity from it, so the identity headers remain for them; to re-seat on v1.0.1
+
+The GA gateway supplies the routed Session ID as private A2A service metadata.
+The Go ADK model transport reads it from the call context. An embedding or
+model request outside the turn omits the header, including when a ModelConfig
+sets a default value. The platform listener still reads this header for pricing.
