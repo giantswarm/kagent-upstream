@@ -27,7 +27,7 @@ harness.
 - [x] Claude Code built-in tools
 - [x] Shared local subagents
 - [x] Standalone skills and plugin-provided skills
-- [x] Direct HTTP and SSE MCP servers with whole-server tool access
+- [x] Streamable HTTP MCP servers with binding-level tool selection, and SSE servers with whole-server access
 - [x] RemoteMCPServer `tokenPassthrough` on streamable HTTP servers, through a
   loopback forwarder that holds the caller's bearer token for one turn
 - [x] Human-in-the-loop MCP tool approval across DATA-only restart

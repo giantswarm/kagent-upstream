@@ -64,7 +64,7 @@ func callForwarder(t *testing.T, forwarder *CredentialForwarder, url string, aut
 func TestCredentialForwarderCarriesTheTurnCredentialOnly(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
 	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{
-		"tools": {URL: upstream.URL + "/mcp?tenant=test", Headers: map[string]string{
+		"tools": {TokenPassthrough: true, URL: upstream.URL + "/mcp?tenant=test", Headers: map[string]string{
 			"X-Toolset": "preset:read-only", "Authorization": "Bearer static-service",
 		}},
 	}, 1<<20)
@@ -111,7 +111,7 @@ func TestCredentialForwarderCarriesTheTurnCredentialOnly(t *testing.T) {
 
 func TestCredentialForwarderRejectsUnknownServersAndInputs(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestCredentialForwarderRejectsUnknownServersAndInputs(t *testing.T) {
 		"none":          {},
 		"relative URL":  {"tools": {URL: "/mcp"}},
 		"bad scheme":    {"tools": {URL: "ftp://mcp.example.com"}},
-		"name with '/'": {"a/b": {URL: upstream.URL}},
+		"name with '/'": {"a/b": {TokenPassthrough: true, URL: upstream.URL}},
 	} {
 		if _, err := NewCredentialForwarder(servers, 1<<20); err == nil {
 			t.Errorf("NewCredentialForwarder(%s) accepted invalid input", name)
@@ -149,7 +149,7 @@ func TestCredentialForwarderStreamsResponses(t *testing.T) {
 		_, _ = io.WriteString(response, "event: message\ndata: second\n\n")
 	}))
 	t.Cleanup(upstream.Close)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestCallerCredentialReadsTheA2ACall(t *testing.T) {
 
 func TestCredentialForwarderKeepsThePathAbsoluteForAPathlessUpstream(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
 	forwarder.Bind("Bearer person-token")
@@ -210,7 +210,7 @@ func TestCredentialForwarderKeepsThePathAbsoluteForAPathlessUpstream(t *testing.
 func TestCredentialForwarderForwardsTransportHeadersOnly(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
 	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{
-		"tools": {URL: upstream.URL + "/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}},
+		"tools": {TokenPassthrough: true, URL: upstream.URL + "/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}},
 	}, 1<<20)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
@@ -267,7 +267,7 @@ func TestCallerCredentialTakesABearerTokenOnly(t *testing.T) {
 
 func TestProcessDriverHoldsTheCallerTokenForOneTurn(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

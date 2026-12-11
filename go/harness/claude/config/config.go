@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 var agentNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 const (
-	Version = 6
+	Version = 7
 	// PinnedClaudeVersion is the Claude Code release the image installs. A bump
 	// must recheck the telemetry gate in the driver.
 	PinnedClaudeVersion                 = "2.1.285"
@@ -102,7 +103,8 @@ type MCPServer struct {
 	TokenPassthrough bool `json:"token_passthrough,omitempty"`
 	// TimeoutMillis is Claude's per-server tool-call budget. Zero leaves
 	// Claude's default; Claude ignores values below MinMCPTimeoutMillis.
-	TimeoutMillis int64 `json:"timeout_millis,omitempty"`
+	TimeoutMillis int64    `json:"timeout_millis,omitempty"`
+	Tools         []string `json:"tools,omitempty"`
 }
 
 // MinMCPTimeoutMillis is the smallest per-server timeout Claude Code honours.
@@ -156,8 +158,8 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("log_level must be debug, info, warn, or error")
 	}
-	if c.Version != Version {
-		return fmt.Errorf("unsupported config version %d (want %d)", c.Version, Version)
+	if c.Version != 6 && c.Version != Version {
+		return fmt.Errorf("unsupported config version %d (want 6 or %d)", c.Version, Version)
 	}
 	if strings.TrimSpace(c.ClaudeExecutable) == "" {
 		return fmt.Errorf("claude_executable is required")
@@ -199,6 +201,14 @@ func (c Config) Validate() error {
 		}
 		if server.TimeoutMillis != 0 && server.TimeoutMillis < MinMCPTimeoutMillis {
 			return fmt.Errorf("claude MCP server %q timeout must be at least %dms", name, MinMCPTimeoutMillis)
+		}
+		if len(server.Tools) != 0 && server.Type != "http" {
+			return fmt.Errorf("claude MCP server %q selects tools, which only a streamable HTTP server supports", name)
+		}
+		for i, tool := range server.Tools {
+			if strings.TrimSpace(tool) == "" || slices.Contains(server.Tools[:i], tool) {
+				return fmt.Errorf("claude MCP server %q tool selection requires unique non-empty names", name)
+			}
 		}
 	}
 	return nil

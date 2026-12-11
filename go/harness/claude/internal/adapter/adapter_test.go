@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/kagent-dev/kagent/go/api/agentplugin"
 	"github.com/kagent-dev/kagent/go/core/pkg/env"
@@ -425,12 +429,43 @@ func TestNewRefusesToPassTheCallerTokenToAnSSEServer(t *testing.T) {
 	}
 }
 
+func TestSelectedServerKeepsItsOwnAuthorization(t *testing.T) {
+	authorization := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		authorization <- request.Header.Get("Authorization")
+		response.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(upstream.Close)
+	cfg := config.Production("claude-test", "help")
+	cfg.MCPServers = map[string]config.MCPServer{
+		"selected": {Type: "http", URL: upstream.URL, Tools: []string{"read"}, Headers: map[string]string{
+			"Authorization": "${KAGENT_CLAUDE_MCP_CREDENTIAL_TEST}",
+		}},
+	}
+	_, err := frontMCPServers(&cfg, nil)
+	require.ErrorContains(t, err, "KAGENT_CLAUDE_MCP_CREDENTIAL_TEST")
+	forwarder, err := frontMCPServers(&cfg, []string{"KAGENT_CLAUDE_MCP_CREDENTIAL_TEST=gateway-placeholder"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = forwarder.Close() })
+	forwarder.Bind("Bearer caller")
+	server := cfg.MCPServers["selected"]
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL,
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read"}}`))
+	require.NoError(t, err)
+	request.Header.Set("Authorization", server.Headers["Authorization"])
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	defer func() { _ = response.Body.Close() }()
+	require.Equal(t, http.StatusAccepted, response.StatusCode)
+	require.Equal(t, "gateway-placeholder", <-authorization)
+}
+
 func TestFrontPassthroughServersKeepsServerSettings(t *testing.T) {
 	cfg := config.Production("claude-test", "help")
 	cfg.MCPServers = map[string]config.MCPServer{"tools": {
 		Type: "http", URL: "https://mcp.example.com/mcp", RequireApproval: true, TimeoutMillis: 180000, TokenPassthrough: true,
 	}}
-	forwarder, err := frontPassthroughServers(&cfg)
+	forwarder, err := frontMCPServers(&cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
