@@ -28,7 +28,7 @@ func sendRawPath(t *testing.T, forwarder *CredentialForwarder, path string) int 
 func TestCredentialForwarderRefusesPathsThatLeaveTheServer(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
 	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{
-		"tools": {URL: upstream.URL + "/mcp/tools"},
+		"tools": {TokenPassthrough: true, URL: upstream.URL + "/mcp/tools"},
 	}, 1<<20)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
