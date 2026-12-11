@@ -1,3 +1,6 @@
+> The Giant Swarm Agent Platform consumes the `giantswarm` branch. The fork follows upstream
+> `release/v1.0.x`. See [FORK.md](FORK.md) for the pin, carried changes and release process.
+
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kagent-dev/kagent/main/img/icon-dark.svg" alt="kagent" width="400">
