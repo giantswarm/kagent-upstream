@@ -145,8 +145,11 @@ func TestRuntimeRevisionLifecycle(t *testing.T) {
 		// so they cannot keep the runtime alive during the GC assertion below.
 		require.NoError(t, wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
 			created, err := sessions.CreateSession(ctx, request(templateName))
-			if status.Code(err) == codes.FailedPrecondition {
+			if status.Code(err) == codes.NotFound && status.Convert(err).Message() == fmt.Sprintf("Agent %s/%s not found", agent.Namespace, agent.Name) {
 				return true, nil
+			}
+			if status.Code(err) == codes.NotFound || status.Code(err) == codes.FailedPrecondition {
+				return false, nil
 			}
 			if err != nil {
 				return false, err
