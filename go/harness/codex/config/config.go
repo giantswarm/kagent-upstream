@@ -63,8 +63,9 @@ type OTLPExporter struct {
 }
 
 type Provider struct {
-	Name    string `json:"name"`
-	BaseURL string `json:"base_url,omitempty"`
+	HTTPHeaders map[string]string `json:"http_headers,omitempty"`
+	Name        string            `json:"name"`
+	BaseURL     string            `json:"base_url,omitempty"`
 }
 
 type Agent struct {

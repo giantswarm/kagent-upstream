@@ -6,3 +6,8 @@ const RuntimeIdentityPath = "/run/kagent/identity/name"
 
 // DispatchHeader carries the gateway's attempt fence to the runtime TaskStore.
 const DispatchHeader = "x-kagent-dispatch-id"
+
+const (
+	ModelAgentHeader          = "x-kagent-agent"
+	ModelAgentNamespaceHeader = "x-kagent-agent-namespace"
+)
