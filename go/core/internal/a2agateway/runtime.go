@@ -100,6 +100,7 @@ func (u *upstreamAuthInterceptor) Before(ctx context.Context, req *a2aclient.Req
 		}
 	}
 	req.ServiceParams["ate-target-actor"] = []string{u.targetActor}
+	req.ServiceParams[apia2a.ModelSessionHeader] = []string{u.session.GetId()}
 	req.ServiceParams[apia2a.WorkingDirectoryHeader] = []string{substrate.WorkingDirectory(u.session)}
 	// What the runtime sets the directory up from before the session's first
 	// turn: the mirrors its clones borrow from, and the repositories the
