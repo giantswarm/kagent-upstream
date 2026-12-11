@@ -172,3 +172,33 @@ func createWhenGone(ctx context.Context, kube ctrlclient.Client, object ctrlclie
 		return err == nil, err
 	})
 }
+
+// workspaceGrant signs a grant admitting the e2e caller to the fixture's
+// volume with the workspace layout's mounts, on the Agents of namespace kagent.
+func (f *workspaceFixture) workspaceGrant(t *testing.T) string {
+	t.Helper()
+	token, err := workspaceGrantSigner(t).SignGrant(workspaceGrantSubject, grant.Grant{
+		AgentNamespace: "kagent",
+		Volume:         grant.Volume{Driver: f.Volume.Driver, Handle: f.Volume.Handle},
+		Mounts:         []grant.Mount{{SubPath: "sessions/${SESSION_ID}"}, {SubPath: "mirrors", ReadOnly: true}},
+		Changed:        f.Changed,
+	}, workspaceGrantTTL)
+	require.NoError(t, err)
+	return token
+}
+
+// admit sets a create request's volume source to the workspace layout on the
+// fixture's volume, the Session's directory at /workspace and the mirrors
+// read-only at /mirrors, admitted with token.
+func (f *workspaceFixture) admit(token string) func(*apiv1.CreateSessionRequest) {
+	return func(request *apiv1.CreateSessionRequest) {
+		request.VolumeSource = &apiv1.SessionVolumeSource{
+			Volume: &apiv1.SessionVolume{CsiDriver: f.Volume.Driver, VolumeHandle: f.Volume.Handle},
+			Mounts: []*apiv1.SessionVolumeMount{
+				{SubPath: "sessions/${SESSION_ID}", MountPath: "/workspace"},
+				{SubPath: "mirrors", MountPath: "/mirrors", ReadOnly: true},
+			},
+		}
+		request.AdmissionToken = token
+	}
+}
