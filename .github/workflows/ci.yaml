@@ -216,6 +216,9 @@ jobs:
             namespacePolicies:
               - atespace: kagent
                 allowedNamespaces: [kagent, kagent-shared-models, kagent-shared-tools]
+              # Golden boots fetch private git sources in the reserved atespace.
+              - atespace: ate-golden
+                allowedNamespaces: [kagent]
           ateApi:
             extraArgs: [--template-resync-interval=250ms]
           EOF
@@ -251,6 +254,25 @@ jobs:
           ./go/core/bin/kagent-local --config "$RUNNER_TEMP/kagent-cli.yaml" install --namespace kagent
           kubectl rollout status deployment/kagent-controller -n kagent --timeout=120s
           kubectl wait --for=condition=Ready pod -l app.kubernetes.io/component=controller -n kagent --timeout=120s
+
+      - name: Have the egress gateway trust the per-run upstream CA
+        # The egress credential tests sign their HTTPS upstreams with this CA.
+        # Substrate's gateway validates upstreams against the system bundle at
+        # /etc/ssl/certs/ca-certificates.crt only, so the job mounts the
+        # runner's bundle plus this CA over that file.
+        run: |
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=kagent e2e egress upstream" \
+            -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+            -keyout "$RUNNER_TEMP/egress-ca.key" -out "$RUNNER_TEMP/egress-ca.crt"
+          cat /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/egress-ca.crt" > "$RUNNER_TEMP/egress-upstream-roots.pem"
+          kubectl create configmap kagent-e2e-egress-upstream-roots -n ate-system \
+            --from-file=ca-certificates.crt="$RUNNER_TEMP/egress-upstream-roots.pem"
+          deployment=$(kubectl get deployment -n ate-system -l app=atenet-egress -o name)
+          kubectl patch "$deployment" -n ate-system --type=json -p '[
+            {"op": "add", "path": "/spec/template/spec/volumes/-", "value": {"name": "e2e-upstream-roots", "configMap": {"name": "kagent-e2e-egress-upstream-roots"}}},
+            {"op": "add", "path": "/spec/template/spec/containers/0/volumeMounts/-", "value": {"name": "e2e-upstream-roots", "mountPath": "/etc/ssl/certs/ca-certificates.crt", "subPath": "ca-certificates.crt", "readOnly": true}}
+          ]'
+          kubectl rollout status "$deployment" -n ate-system --timeout=180s
 
       - name: Verify Substrate CLI access after install
         working-directory: go
@@ -328,6 +350,7 @@ jobs:
           make core/bin/kagent-local
           export KAGENT_E2E_CLI="$PWD/core/bin/kagent-local"
           export KAGENT_E2E_LOCAL_HOST=172.17.0.1
+          export KAGENT_E2E_EGRESS_CA_FILE="$RUNNER_TEMP/egress-ca.crt" KAGENT_E2E_EGRESS_CA_KEY_FILE="$RUNNER_TEMP/egress-ca.key"
           envsubst < core/test/e2e/manifests/tracing.yaml.tmpl | kubectl apply -f -
           # TestMain keeps the receiver alive for every runtime's response flush.
           export KAGENT_E2E_OTLP_LISTEN_ADDRESS=:14317
