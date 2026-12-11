@@ -26,3 +26,4 @@ the gVisor lane's NFS server pod is available before its nfsd answers (no readin
 ## History
 
 fork-only: the read-write-many NFS storage is the fork's workspace lane
+- 2026-12-11: re-seated as it was: Substrate's own Kind setup on the 2.0 line (`hack/setup-csi-nfs-kind.sh`) still waits only for the `nfs-server` rollout, with no readiness probe on nfsd, so the probe claim stays; the watch runs beside the per-pod controller logs of v1.0.1's e2e step, and its dump replaces the inline NFS lines of the failure dump
