@@ -2,9 +2,9 @@ name: CI Build
 
 on:
   push:
-    branches: [main, "release/**"]
+    branches: [main, "release/**", giantswarm, "sync/**"]
   pull_request:
-    branches: [main, "release/**"]
+    branches: [main, "release/**", giantswarm]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -29,6 +29,23 @@ env:
   BUILDX_BUILDER_NAME: kagent-builder-v0.23.0
   BUILDX_VERSION: v0.23.0
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/fork
+            .github/actions
+      - name: Classify the change
+        id: classify
+        uses: ./.github/actions/docs-only
   setup:
     runs-on: ubuntu-24.04
     outputs:
@@ -42,6 +59,8 @@ jobs:
           echo "key=${BRANCH_KEY}" >> $GITHUB_OUTPUT
           echo "::notice title=Cache Key::Branch: ${BRANCH_KEY}"
   test-e2e:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +70,7 @@ jobs:
       KIND_SANDBOX_CLASS: ${{ matrix.sandbox_class }}
       # Bound runtime concurrency separately from the runner's build capacity.
       E2E_PARALLEL: ${{ inputs.e2e_parallel || '4' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Checkout repository
@@ -84,12 +103,12 @@ jobs:
         # See https://github.com/openai/codex/issues/14919
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Setup Blacksmith Builder
-        uses: useblacksmith/setup-docker-builder@19215110ab936351210feebdfa5b440b4493e184 # v2.2.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          cache-key: kagent-e2e
-          platforms: linux/amd64
-          nofallback: true
+          name: ${{ env.BUILDX_BUILDER_NAME }}
+          version: ${{ env.BUILDX_VERSION }}
+          driver-opts: network=host
 
       - name: Set up Helm
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
@@ -111,8 +130,6 @@ jobs:
         env:
           OPENAI_API_KEY: fake
         run: |
-          # Reuse Blacksmith's persistent layers and Go cache mounts. The Makefile
-          # otherwise selects a fresh local builder, discarding that cache.
           BUILDX_BUILDER_NAME=$(docker buildx inspect | awk '$1 == "Name:" { print $2; exit }')
           test -n "$BUILDX_BUILDER_NAME"
           export BUILDX_BUILDER_NAME
@@ -329,6 +346,8 @@ jobs:
           sudo dmesg --ctime | grep -i -E 'nfs|rpc|lockd|blocked for more than' | tail -100 || true
 
   proto-check:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     name: Protobuf Contract Check
     runs-on: ubuntu-24.04
     steps:
@@ -350,6 +369,8 @@ jobs:
         run: make proto-breaking
 
   semconv-check:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     name: Telemetry Contract Check
     runs-on: ubuntu-24.04
     steps:
@@ -366,9 +387,11 @@ jobs:
   upgrade-tests:
     needs:
       - setup
+      - changes
+    if: needs.changes.outputs.docs_only != 'true'
     env:
       VERSION: v0.0.1-test
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -413,9 +436,11 @@ jobs:
   rolling-upgrade-tests:
     needs:
       - setup
+      - changes
+    if: needs.changes.outputs.docs_only != 'true'
     env:
       VERSION: v0.0.1-test
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -458,7 +483,9 @@ jobs:
           kubectl logs -n kagent deployment/kagent-controller || true
 
   go-unit-tests:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
     env:
       # Use the disk build cache restored below on every runner.
       GOCACHEPROG: ""
@@ -499,9 +526,11 @@ jobs:
         run: go test ./...
 
   helm-unit-tests:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     env:
       VERSION: v0.0.1-test
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -531,7 +560,9 @@ jobs:
           helm unittest helm/kagent
 
   ui-tests:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: write
@@ -585,6 +616,8 @@ jobs:
 
   # Build component images and the CLI for amd64 and arm64.
   build:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     env:
       VERSION: v0.0.1-test
     strategy:
@@ -597,7 +630,7 @@ jobs:
           - claude-harness
           - codex-harness
           - sandbox-guest
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     services:
       registry:
         image: registry:2
@@ -610,12 +643,12 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: linux/amd64,linux/arm64
-      - name: Setup Blacksmith Builder
-        uses: useblacksmith/setup-docker-builder@19215110ab936351210feebdfa5b440b4493e184 # v2.2.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          cache-key: kagent-build-${{ matrix.image }}
-          platforms: linux/amd64,linux/arm64
-          nofallback: true
+          name: ${{ env.BUILDX_BUILDER_NAME }}
+          version: ${{ env.BUILDX_VERSION }}
+          driver-opts: network=host
       - name: Run make build
         env:
           DOCKER_BUILD_ARGS: >-
@@ -631,6 +664,8 @@ jobs:
         working-directory: ./
 
   go-lint:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -647,9 +682,11 @@ jobs:
         run: make lint
 
   python-test:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     env:
       OPENAI_API_KEY: fake
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
@@ -676,6 +713,8 @@ jobs:
         run: make test
 
   python-lint:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -708,6 +747,8 @@ jobs:
           fi
 
   manifests-check:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -737,3 +778,30 @@ jobs:
             exit 1
           fi
           echo "✓ Controller manifests are up to date"
+
+  ci-ok:
+    if: always()
+    needs:
+      - changes
+      - setup
+      - test-e2e
+      - proto-check
+      - semconv-check
+      - upgrade-tests
+      - rolling-upgrade-tests
+      - go-unit-tests
+      - helm-unit-tests
+      - ui-tests
+      - build
+      - go-lint
+      - python-test
+      - python-lint
+      - manifests-check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '.changes.result == "success" and
+            (.changes.outputs.docs_only as $docs | all(.[]; .result == "success" or ($docs == "true" and .result == "skipped")))' <<< "$RESULTS"

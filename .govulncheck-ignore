@@ -1,0 +1,9 @@
+# GO-ID until=YYYY-MM-DD # <module@version>: why it cannot be fixed, what to track (FORK.md, "CI and security")
+GO-2025-3557 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Allocation of Resources Without Limits or Throttling", only ollama/api is imported, no symbols in the advisory
+GO-2025-3558 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Out-of-Bounds Read", only ollama/api is imported, no symbols in the advisory
+GO-2025-3559 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Divide By Zero", only ollama/api is imported, no symbols in the advisory
+GO-2025-3582 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Denial of Service via Null Pointer Dereference", kagent imports only the ollama/api client and the advisory names no symbols, so govulncheck matches the module
+GO-2025-3689 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Divide by Zero", only ollama/api is imported, no symbols in the advisory
+GO-2025-3695 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Server Vulnerable to Denial of Service", only ollama/api is imported, no symbols in the advisory
+GO-2025-3824 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "Cross-Domain Token Exposure", only ollama/api is imported, no symbols in the advisory
+GO-2025-4251 until=2027-03-14 # github.com/ollama/ollama@v0.40.13: no fixed version; "missing authentication enabling model management operations", only ollama/api is imported, no symbols in the advisory
