@@ -22,7 +22,7 @@ for chart in kagent kagent-crds; do
   printf 'apiVersion: v2\nname: %s\nversion: ${VERSION}\n' "${chart##*/}" > "$source_dir/$chart/Chart-template.yaml"
 done
 cp "$root/helm/kagent/values.yaml" "$source_dir/kagent/values.yaml"
-cp "$root/helm/kagent/templates/"*.tpl "$root/helm/kagent/templates/controller-configmap.yaml" "$source_dir/kagent/templates/"
+cp "$root/helm/kagent/templates/"*.tpl "$root/helm/kagent/templates/"{controller-configmap,runtime-images-configmap,harnesses}.yaml "$source_dir/kagent/templates/"
 printf 'stale catalog\n' > "$source_dir/kagent/files/builtin-harness-images.json"
 cp -R "$source_dir" "$scratch/source-before"
 for image in golang-adk claude-harness codex-harness; do
@@ -83,6 +83,17 @@ jq -e --arg digest "$digest" --arg config "$config_digest" --arg version "$versi
   .claude == "mirror.example/kagent-dev/kagent/claude-harness@" + $digest and
   .codex == "mirror.example/team/codex@" + $config
 ' "$scratch/rendered.json" >/dev/null
+
+check="named Codex Harness uses the same mirrored release digest as the image cache"
+helm --kubeconfig /dev/null template release "$archive" --set global.imageRegistry=mirror.example/ \
+  --set-string "config.harnessImages.codex=custom.example/team/codex@$config_digest" \
+  --set 'harnesses.additional[0].name=team-codex,harnesses.additional[0].runtime=codex,harnesses.additional[0].snapshotLocation=s3://snapshots/team' \
+  > "$scratch/with-codex.yaml"
+yq -e 'select(.kind == "Harness" and .metadata.name == "team-codex") | (.spec | has("codex")) and (.spec | has("workload") | not)' \
+  "$scratch/with-codex.yaml" >/dev/null
+yq -o=json 'select(.kind == "ConfigMap" and (.data | has("substrate-values.yaml"))) | .data["substrate-values.yaml"] | from_yaml | .atelet.imageCache.pinnedImages' \
+  "$scratch/with-codex.yaml" | jq -se --slurpfile images "$scratch/rendered.json" \
+    '. == [($images[0] | [.kagent, .claude, .codex])]' >/dev/null
 
 check="clear one image"
 render_images "$archive" --set-string config.harnessImages.codex=

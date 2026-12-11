@@ -26,3 +26,6 @@ the platform offers codex next to claude as a coding Harness an installation opt
 ## History
 
 fork-only: extends the fork's `harnesses[]` (row `feat(helm): harnesses renders further Harnesses beside the chart's own`), which upstream declined
+
+On the GA chart, a named Codex Harness selects the built-in release catalog through
+`harnesses.additional[].runtime`. Its resolved image is included in the Substrate cache values.
