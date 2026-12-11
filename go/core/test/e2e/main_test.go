@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
@@ -25,7 +26,7 @@ var suiteKubeScheme = runtime.NewScheme()
 
 func TestMain(m *testing.M) {
 	ctrl.SetLogger(logging.AsLogr(slog.Default()))
-	schemeBuilder := runtime.SchemeBuilder{corev1.AddToScheme, discoveryv1.AddToScheme, appsv1.AddToScheme, coordinationv1.AddToScheme, v1alpha3.AddToScheme}
+	schemeBuilder := runtime.SchemeBuilder{corev1.AddToScheme, discoveryv1.AddToScheme, appsv1.AddToScheme, batchv1.AddToScheme, coordinationv1.AddToScheme, v1alpha3.AddToScheme}
 	if err := schemeBuilder.AddToScheme(suiteKubeScheme); err != nil {
 		fmt.Fprintf(os.Stderr, "register Kubernetes APIs: %v\n", err)
 		os.Exit(1)
