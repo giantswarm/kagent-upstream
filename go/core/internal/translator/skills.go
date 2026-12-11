@@ -80,7 +80,7 @@ func (s *SkillCompilation) compileSource(source v1alpha3.ArtifactSource) (agentp
 		s.Images = append(s.Images, image)
 	}
 	if source.Git != nil {
-		result.Git = &agentplugin.GitSource{URL: source.Git.URL, Commit: source.Git.Commit}
+		result.Git = &agentplugin.GitSource{URL: source.Git.URL, Commit: source.Git.Commit, Authenticated: source.Git.CredentialRef != nil}
 	}
 	if source.Bucket != nil {
 		result.S3 = &agentplugin.S3Source{
@@ -112,4 +112,34 @@ func appendURLOrigin(destinations []string, rawURL string) []string {
 		return append(destinations, egress.Origin(parsed))
 	}
 	return destinations
+}
+
+func (c *Compiler) addPreparationSource(access *egress.Access, namespace string, source v1alpha3.ArtifactSource) error {
+	if source.Bucket != nil {
+		access.Destinations = appendURLOrigin(access.Destinations, source.Bucket.S3.Endpoint)
+	}
+	git := source.Git
+	if git == nil {
+		return nil
+	}
+	access.Destinations = appendURLOrigin(access.Destinations, git.URL)
+	ref := git.CredentialRef
+	if ref == nil {
+		return nil
+	}
+	u, err := url.Parse(git.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
+		return NewValidationError("credentialRef requires an absolute HTTPS URL without user information, query or fragment")
+	}
+	if ref.Name == "" || ref.Key == "" {
+		return NewValidationError("credentialRef requires a Secret name and key")
+	}
+	if err := ValidateSecretKey(c.ctx, c.collections, namespace, ref.Name, ref.Key); err != nil {
+		return err
+	}
+	access.Credentials = append(access.Credentials, egress.Credential{
+		Origin: egress.Origin(u), Header: "authorization", Prefix: "Basic ",
+		URI: "ate-secret://k8s.io/default/" + namespace + "/" + ref.Name + "/" + ref.Key,
+	})
+	return nil
 }

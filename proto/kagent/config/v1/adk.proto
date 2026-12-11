@@ -383,6 +383,7 @@ message ADKPluginSource {
 message ADKPluginGitSource {
   string url = 1;
   string commit = 2;
+  bool authenticated = 10001;
 }
 message ADKPluginS3Source {
   string endpoint = 1;

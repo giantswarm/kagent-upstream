@@ -1,6 +1,7 @@
 package skillsinit
 
 import (
+	"encoding/pem"
 	"fmt"
 	"net/http"
 	"net/http/cgi"
@@ -28,8 +29,37 @@ func TestMain(m *testing.M) {
 }
 
 func TestCloneGitCommitRejectsMutableRef(t *testing.T) {
-	err := CloneGitCommit("https://example.com/repository.git", "main", t.TempDir())
+	err := CloneGitCommit("https://example.com/repository.git", "main", t.TempDir(), false)
 	require.ErrorContains(t, err, "full SHA")
+}
+
+func TestCloneGitCommitAuthenticatesOnlySelectedSources(t *testing.T) {
+	repository := servedRepository(t)
+	for _, authenticated := range []bool{false, true} {
+		t.Run(fmt.Sprint(authenticated), func(t *testing.T) {
+			header := ""
+			if authenticated {
+				header = "Basic kagent-credential-injected"
+			}
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != header {
+					http.Error(w, "unexpected authorization", http.StatusForbidden)
+					return
+				}
+				repository.backend.ServeHTTP(w, r)
+			}))
+			t.Cleanup(server.Close)
+			trust := filepath.Join(t.TempDir(), "git-ca.pem")
+			require.NoError(t, os.WriteFile(trust, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
+			t.Setenv("GIT_SSL_CAINFO", trust)
+			destination := t.TempDir()
+			require.NoError(t, CloneGitCommit(server.URL+"/skill.git", repository.sha, destination, authenticated))
+			require.Equal(t, repository.sha, gitOut(t, destination, "rev-parse", "HEAD"))
+			config, err := os.ReadFile(filepath.Join(destination, ".git", "config"))
+			require.NoError(t, err)
+			require.NotContains(t, string(config), "extraHeader")
+		})
+	}
 }
 
 // TestCloneGitCommitRetriesATransientFailure guards the golden boot against a
@@ -51,7 +81,7 @@ func TestCloneGitCommitRetriesATransientFailure(t *testing.T) {
 	defer server.Close()
 
 	dest := filepath.Join(t.TempDir(), "dest")
-	require.NoError(t, CloneGitCommit(server.URL+"/skill.git", commit.sha, dest))
+	require.NoError(t, CloneGitCommit(server.URL+"/skill.git", commit.sha, dest, false))
 	got, err := os.ReadFile(filepath.Join(dest, "SKILL.md"))
 	require.NoError(t, err)
 	assert.Equal(t, "skill\n", string(got))
@@ -71,7 +101,7 @@ func TestCloneGitCommitFailsAtOnceOnAPermanentFailure(t *testing.T) {
 			defer server.Close()
 
 			start := time.Now()
-			err := CloneGitCommit(server.URL+"/skill.git", strings.Repeat("a", 40), filepath.Join(t.TempDir(), "dest"))
+			err := CloneGitCommit(server.URL+"/skill.git", strings.Repeat("a", 40), filepath.Join(t.TempDir(), "dest"), false)
 			require.Error(t, err)
 			assert.Less(t, time.Since(start), fetchBackoff)
 		})
@@ -120,7 +150,7 @@ func TestCloneGitCommitStopsRetryingOnceTheBudgetIsSpent(t *testing.T) {
 	}))
 	defer server.Close()
 
-	err := CloneGitCommit(server.URL+"/skill.git", strings.Repeat("a", 40), filepath.Join(t.TempDir(), "dest"))
+	err := CloneGitCommit(server.URL+"/skill.git", strings.Repeat("a", 40), filepath.Join(t.TempDir(), "dest"), false)
 	require.Error(t, err)
 	// Attempt 1, wait 400 ms, attempt 2; the 800 ms wait before attempt 3
 	// ends past the 1 s budget.
