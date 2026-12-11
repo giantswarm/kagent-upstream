@@ -182,6 +182,18 @@ range from 300 to 3600 seconds and default to 900 seconds. Actor JWT settings
 follow the same grant lifetimes as Secret credentials: model and MCP bindings
 are pinned in revisions, while EgressPolicy bindings update existing Actors.
 
+## Private Git skills and plugins
+
+A Git source in `skills` or `plugins` can set `credentialRef.name` and
+`credentialRef.key`. The Secret belongs to the template's namespace. Its key
+holds the base64 encoding of `username:token` for HTTP Basic authentication.
+Use an HTTPS repository URL and a full commit ID.
+
+The golden Actor's policy binds the Secret to the repository origin. Git sends
+a placeholder only for a source with a credential reference. All such sources
+on the same origin in an agent tree must select the same key. Session Actors
+receive their own egress policies. Workspace Git uses the session's own grant.
+
 ## Deferred API fields
 
 The source retains commented declarations for Harness and SandboxTemplate

@@ -171,9 +171,10 @@ func policyHeaders(policy *ateapipb.EgressPolicy) (map[policyHeaderKey]*ateapipb
 	return headers, nil
 }
 
-// bootstrapEgressPolicy grants golden initialization only bootstrap authority.
-func bootstrapEgressPolicy(atespace, controlPlaneURL string) (*ateapipb.EgressPolicyTemplate, error) {
-	policy, err := ActorEgressPolicy(atespace, []string{controlPlaneURL}, nil, controlPlaneURL)
+// bootstrapEgressPolicy grants the golden Actor access to its bundle and artifact sources.
+func bootstrapEgressPolicy(atespace, controlPlaneURL string, preparation egress.Access) (*ateapipb.EgressPolicyTemplate, error) {
+	destinations := append([]string{controlPlaneURL}, preparation.Destinations...)
+	policy, err := ActorEgressPolicy(atespace, destinations, preparation.Credentials, controlPlaneURL)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +184,9 @@ func bootstrapEgressPolicy(atespace, controlPlaneURL string) (*ateapipb.EgressPo
 			effects = rule.GetHttps().GetEffects()
 		}
 		for _, header := range effects.GetReplaceHeaders() {
-			header.ActorJwt.Audiences = []string{bootstrap.Audience}
+			if jwt := header.GetActorJwt(); jwt != nil {
+				jwt.Audiences = []string{bootstrap.Audience}
+			}
 		}
 	}
 	return &ateapipb.EgressPolicyTemplate{Rules: policy.Rules}, nil

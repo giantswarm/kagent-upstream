@@ -101,6 +101,26 @@ func TestConvertModelConfig(t *testing.T) {
 	require.Equal(t, map[string]any{testModelField: "x"}, off.Object.Object[testSpecField])
 }
 
+func TestConvertPreservesGitSourceCredentials(t *testing.T) {
+	source := map[string]any{"git": map[string]any{
+		"url": "https://forge.example/skills", "commit": strings.Repeat("a", 40),
+		"credentialRef": map[string]any{testNameField: "skill-auth", "key": "basic"},
+	}}
+	template := map[string]any{
+		"skills":  []any{map[string]any{testNameField: "review", "source": source}},
+		"plugins": []any{map[string]any{"source": source}},
+	}
+	agent, err := Convert(object(testAgentKind, testNamespace, "a", map[string]any{testTemplateField: template}))
+	require.NoError(t, err)
+	inline, found, err := unstructured.NestedMap(agent.Object.Object, testSpecField, testTemplateField, "inline")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, template, inline)
+	referenced, err := Convert(object("AgentTemplate", testNamespace, "review", template))
+	require.NoError(t, err)
+	require.Equal(t, template, referenced.Object.Object[testSpecField])
+}
+
 func testClient(t *testing.T, objects ...client.Object) client.WithWatch {
 	t.Helper()
 	scheme := runtime.NewScheme()
