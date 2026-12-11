@@ -21,7 +21,7 @@ verified: 2026-10-19
 
 ## Reason
 
-the e2e job read the controller log from the Deployment once the tests were over, which holds only the final pod; the tests that roll the controller (`withControllerEnv`, the sandbox restart) lost the log of every earlier pod, among them the window of every failure analysed for giantswarm/kagent-upstream#204. The job follows every controller pod from the moment it runs, one file per pod
+The e2e run replaces controller pods during tests. A Deployment log read after the run contains only the final pod, so the artifacts follow each controller pod from test start and keep a separate file per pod.
 
 ## History
 
