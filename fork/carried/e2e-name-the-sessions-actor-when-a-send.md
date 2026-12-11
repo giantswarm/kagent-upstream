@@ -26,3 +26,4 @@ verified: 2026-10-19
 ## History
 
 to file with `chore(e2e): run each send under the caller's context`, whose resend window it makes the caller's
+- 2026-12-11: re-seated on kagent v1.0.1's `sendMessageWithRetry`, which upstream already bounds with `wait.PollUntilContextTimeout` under the caller's context and whose `sendNotAccepted` upstream already has: the window becomes a parameter (`sendRetryWindow`, 30 s, by default), and a refusal still standing when the window ends is returned as it is instead of the poll's timeout, so `send` can name the Session's Actor (`ateapi/v1` `Actor.status`, its state and crash message)

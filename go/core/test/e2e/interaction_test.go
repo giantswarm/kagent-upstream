@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -27,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kagent-dev/mockllm"
 	"github.com/kagent-dev/mockmcp"
+	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -44,6 +46,7 @@ import (
 	kagenta2a "github.com/kagent-dev/kagent/go/api/a2a"
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
+	"github.com/kagent-dev/kagent/go/core/internal/substrate"
 	"github.com/kagent-dev/kagent/go/core/internal/translator"
 	kagentenv "github.com/kagent-dev/kagent/go/core/pkg/env"
 )
@@ -216,7 +219,7 @@ func sendResume(t *testing.T, fixture *interactionFixture, reply *a2atype.Messag
 		t.Fatalf("build resume request: %v", err)
 	}
 	request.Tenant = fixture.tenant
-	response, err := sendMessageWithRetry(fixture.ctx, fixture.client, request)
+	response, err := sendMessageWithRetry(fixture.ctx, sendRetryWindow, fixture.client, request)
 	if err != nil {
 		return nil, err
 	}
@@ -773,6 +776,9 @@ type interactionFixture struct {
 	sessionID   string
 	contextID   string
 	tenant      string
+	// retryWindow bounds the resends of a refused turn; zero is
+	// sendRetryWindow.
+	retryWindow time.Duration
 }
 
 type sharedInteractionFixture struct {
@@ -907,7 +913,14 @@ func (f *interactionFixture) send(t *testing.T, text string) (*a2atype.Message, 
 	message.ContextID = f.sessionID
 	request.Message.ContextId = f.sessionID
 	request.Tenant = f.tenant
-	response, err := sendMessageWithRetry(f.ctx, f.client, request)
+	window := f.retryWindow
+	if window == 0 {
+		window = sendRetryWindow
+	}
+	response, err := sendMessageWithRetry(f.ctx, window, f.client, request)
+	if sendNotAccepted(err) {
+		t.Fatalf("send A2A message: %v after %s; %s", err, window, f.actorReport())
+	}
 	if err != nil {
 		t.Fatalf("send A2A message: %v", err)
 	}
@@ -926,19 +939,30 @@ func (f *interactionFixture) send(t *testing.T, text string) (*a2atype.Message, 
 // quiescence claim or checkpoint can keep dispatch busy past its wait. Retry the
 // same input only when the gateway proves it was never accepted; a generic
 // transport error may hide accepted work and must not cause another execution.
-func sendMessageWithRetry(ctx context.Context, client a2apb.A2AServiceClient, request *a2apb.SendMessageRequest) (*a2apb.SendMessageResponse, error) {
+// A refusal that still stands when window ends is returned as it is.
+func sendMessageWithRetry(ctx context.Context, window time.Duration, client a2apb.A2AServiceClient, request *a2apb.SendMessageRequest) (*a2apb.SendMessageResponse, error) {
 	var response *a2apb.SendMessageResponse
+	var refused error
 	// Bound retries without shortening an accepted request's deadline.
-	err := wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 30*time.Second, true, func(context.Context) (bool, error) {
+	err := wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, window, true, func(context.Context) (bool, error) {
 		var err error
 		response, err = client.SendMessage(ctx, request)
+		refused = nil
 		if sendNotAccepted(err) {
+			refused = err
 			return false, nil
 		}
 		return err == nil, err
 	})
+	if err != nil && refused != nil && ctx.Err() == nil {
+		return nil, refused
+	}
 	return response, err
 }
+
+// sendRetryWindow bounds how long a send is repeated while the gateway proves
+// it did not accept it.
+const sendRetryWindow = 30 * time.Second
 
 func sendNotAccepted(err error) bool {
 	if status.Code(err) == codes.FailedPrecondition {
@@ -949,6 +973,33 @@ func sendNotAccepted(err error) bool {
 		}
 	}
 	return false
+}
+
+// actorReport is the state of the Session's Substrate Actor, which says why the
+// Session did not become available, such as a volume mount that timed out. It
+// reads under its own deadline: the fixture's may be spent.
+func (f *interactionFixture) actorReport() string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(f.ctx), 30*time.Second)
+	defer cancel()
+	name := substrate.ActorName(f.sessionID)
+	actor, err := findSubstrateActor(ctx, f.system, "", name)
+	if err != nil {
+		return fmt.Sprintf("Actor %s unreadable: %v", name, err)
+	}
+	return describeActor(name, actor)
+}
+
+// describeActor names the Actor's state and, after a crash, its crash message;
+// a nil actor is one Substrate does not have.
+func describeActor(name string, actor *ateapipb.Actor) string {
+	if actor == nil {
+		return "no Actor " + name
+	}
+	report := fmt.Sprintf("Actor %s %s", name, actor.GetStatus().GetState())
+	if crash := actor.GetStatus().GetCrash().GetMessage(); crash != "" {
+		report += ", crashed: " + crash
+	}
+	return report
 }
 
 func newMessageRequest(t *testing.T, text string) (*a2atype.Message, *a2apb.SendMessageRequest) {
