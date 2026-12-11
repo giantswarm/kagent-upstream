@@ -351,10 +351,17 @@ harnesses:
     enabled: false
 ```
 
-Each default Harness references `substrateWorkerPool.name` and omits
-`workload`, so it runs the release's built-in image for its runtime
-(`config.harnessImages`). Agent `spec.harnessRef` is namespace-local; Agents in
-other namespaces need their own Harness.
+Each default Harness uses `substrateWorkerPool.name` and the release image for
+its runtime. Set `harnesses.kagent.name` to preserve an existing Agent's
+Harness reference. Agents in other namespaces need their own Harness.
+
+Use `harnesses.additional` for named variants of the three built-in runtimes.
+Each entry takes a unique `name`, a `snapshotLocation` and an optional
+`runtime` (defaults to `claude`). Both default and named Harnesses accept
+`env`, `command`, `workerPoolRef` and a digest-pinned `image` override.
+Go ADK Harnesses also accept `compaction`. The chart publishes the runtime
+images for Substrate in the release namespace under the `substrate-values.yaml`
+key of the `<fullname>-images` ConfigMap.
 
 `kagent install` selects `gpt-5-mini` with `apiFormat: responses` for OpenAI,
 which the Codex runtime requires and the kagent runtime supports. It selects
