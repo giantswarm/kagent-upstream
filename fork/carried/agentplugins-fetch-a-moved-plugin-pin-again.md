@@ -5,15 +5,13 @@ theme: harness-variety
 category: bugfix
 status: carried
 commits:
-  - 'fix(agentplugins): fetch a moved plugin pin again instead of reusing the previous package'
   - 'fix(agentplugins): key package caches by artifact and fetch each artifact once'
-  - 'fix(agentplugins): try an artifact whose fetch failed once per start'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3503]
-  exit: kagent-dev/kagent#3503 merges; the re-pin drops the first two commits. The third depends on the durable copies of skills-retry-a-git-fetch-on-a-transient-network and is filed with them, or leaves with them
+  exit: Adopt kagent-dev/kagent#3503 when it lands. Retain the private source restore and durable fallback until upstream covers both.
 depends_on: [skills-retry-a-git-fetch-on-a-transient-network]
-verified: 2026-11-25
+verified: 2026-12-11
 ---
 # fix(agentplugins): fetch a moved plugin pin again instead of reusing the previous package
 
@@ -32,6 +30,8 @@ The second commit ports the rest of kagent-dev/kagent#3503: a package's cache en
 The third commit keeps a failed fetch from being repeated for every source of the same artifact within one start. The cache entry is published only after a successful fetch, so when an artifact cannot be fetched, each of its sources missed the entry and fetched again, each time spending the git fetch's retry budget of up to 15s on a transient network error before falling back to its durable copy: during a git outage an Agent with ten skills from one commit could spend up to about 150s this way, far past the 30s wakeup probe, although every skill had a durable copy. The first error is now returned to the artifact's other sources, which fall back to their durable copies or fail with it. The repetition needs this fork's durable fallback (`fetchOrDurableCopy`): kagent-dev/kagent#3503 returns the first fetch error and stops materializing, so upstream never fetches the artifact again.
 
 ## History
+
+2026-12-11. The GA replay combines the three cache changes in one commit. Mounted OCI directories use the upstream volume path. Private Git sources use the prepared package or its durable copy after restoration. Claude uses the consumed line's durable package directory.
 
 to file; filed upstream as kagent-dev/kagent#3503 on 2026-11-03
 2026-11-24: cache keyed by artifact and one fetch per artifact ported from #3503's head (6736528d5), after Agents with ten skills from one commit stopped starting on 1.33.0
