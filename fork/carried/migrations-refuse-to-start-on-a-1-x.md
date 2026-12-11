@@ -9,20 +9,20 @@ commits:
 upstream:
   outcome: fork-only
   refs: []
-  exit: 'folded at the conversion re-pin into the conversion''s stop-version check, which refuses any database other than a fork v1.20.0-v1.24.x one; drops with the conversion at the following re-pin'
+  exit: 'Retire with the conversion once every installation has crossed the required 1.x stop release.'
   class: 6
   destination: 'the conversion''s stop-version check; giantswarm/agent-platform validateKagentLineCrossing'
-  first_step: 'at the conversion re-pin, the conversion''s stop-version check refuses a database that is not core 1-7 with the remedy to step to 1.20.x first (giantswarm/kagent-upstream)'
+  first_step: 'The core precheck refuses the AgentInstance layout. The conversion has a separate release gate for Session databases.'
   source: 'giantswarm @ 44a6eda0c; PreCheck: new branch'
-  test: 'PreCheck unit test on a 1.x and a pre-1.20 database; agent-platform render test with a running controller below 1.20.0'
-  recheck: 'Substrate GA (agent-substrate/substrate#2004), fallback 2026-11-24, with the conversion re-pin'
+  test: 'TestAgentInstanceBaseline and TestConvertLineDatabase on PostgreSQL'
+  recheck: 'At pre-release review and the seeded upgrade from the required 1.x stop release.'
   owner: unassigned
   draft: ''
   decision: 'issuecomment-6301319662, amended issuecomment-6339634309'
   couplings: [compat-migrations]
   open_question: ''
 depends_on: []
-verified: 2026-10-21
+verified: 2026-12-11
 ---
 # fix(migrations): refuse to start on a 1.x database instead of migrating it
 
@@ -32,7 +32,7 @@ verified: 2026-10-21
 
 ## Reason
 
-every 1.x release recorded its baseline as core version 1, the version this tree's baseline carries too, so Goose took a 1.x database for current and the controller started on the `agent_instance` tables. The core source checks for that table before any migration or verification and fails startup with the remedy (`migrations.ErrLegacyBaseline`): a fresh database, the old one kept for retention. The line does not migrate the 1.x schema; each installation's cut-over starts on a fresh database on its existing CNPG cluster (decision of 2026-09-29: conversations, shares, scheduled-run executions and Slack thread bindings are not carried over)
+The AgentInstance-era releases recorded core version 1 under the same tracking table as the GA baseline. The core precheck and migration report recognize the old tables in the configured schema or their original public layout. An installation with that layout needs a fresh database and retains the old database. Later 1.x Session databases use the conversion in the giantswarm track.
 
 ## History
 

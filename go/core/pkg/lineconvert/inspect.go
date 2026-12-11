@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protowire"
+
+	"github.com/kagent-dev/kagent/go/core/pkg/migrations"
 )
 
 // Shape names the schema a database holds.
@@ -66,6 +68,9 @@ type querier interface {
 
 // Inspect reads the tables of schema.
 func Inspect(ctx context.Context, pool *pgxpool.Pool, schema string) (Report, error) {
+	if err := migrations.CheckLegacyBaseline(ctx, pool, schema); err != nil {
+		return Report{}, err
+	}
 	return inspect(ctx, pool, schema)
 }
 
