@@ -13,13 +13,16 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
+	kagentv1alpha3 "github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
 	"github.com/kagent-dev/kagent/go/core/pkg/auth"
+	"github.com/kagent-dev/kagent/go/pkg/logging"
 )
 
 const (
@@ -168,7 +171,7 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*ap
 		return nil, serviceerrors.NewFailedPrecondition("request_id belongs to a deleted Session", err)
 	}
 	if errors.Is(err, database.ErrNotFound) {
-		return nil, serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return nil, s.noReadyRevisionError(ctx, agent, err)
 	}
 	if err != nil {
 		return nil, serviceerrors.NewInternal("Failed to reserve Session", err)
@@ -582,4 +585,20 @@ func generateShareToken() (string, []byte, error) {
 // runtime meanwhile.
 func (s *Service) RepointQuiesced(ctx context.Context, session *apiv1.Session) (*apiv1.Session, error) {
 	return s.workflow.RepointQuiesced(ctx, session)
+}
+
+// The revision store has no ready entry for both a missing Agent and one still preparing.
+func (s *Service) noReadyRevisionError(ctx context.Context, agent *apiv1.ResourceReference, cause error) error {
+	if s.agents != nil {
+		current := &kagentv1alpha3.Agent{}
+		key := ctrlclient.ObjectKey{Namespace: agent.GetNamespace(), Name: agent.GetName()}
+		err := s.agents.Get(ctx, key, current)
+		switch {
+		case apierrors.IsNotFound(err), err == nil && !current.DeletionTimestamp.IsZero():
+			return serviceerrors.NewNotFound(fmt.Sprintf("Agent %s not found", key), cause)
+		case err != nil:
+			logging.FromContext(ctx).WarnContext(ctx, "read Agent after missing ready revision", "agent", key.String(), "error", err)
+		}
+	}
+	return serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", cause)
 }
