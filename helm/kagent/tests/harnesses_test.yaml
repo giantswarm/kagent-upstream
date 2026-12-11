@@ -167,3 +167,64 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'Harness "codex-default" supports compaction only with the kagent runtime'
+
+  - it: should render a named runtime with its own image and command when defaults are disabled
+    set:
+      harnesses.additional:
+        - name: claude-tools
+          image: registry.example/team/tools@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          command: [/tools/run]
+          displayName: Team tools
+          snapshotLocation: s3://snapshots/team
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.claude
+          value: {}
+      - equal:
+          path: spec.workload.command
+          value: [/tools/run]
+      - equal:
+          path: metadata.annotations["ui.giantswarm.io/display-name"]
+          value: Team tools
+
+  - it: should use the release image when an additional Codex Harness omits its image
+    set:
+      harnesses.additional:
+        - name: codex
+          runtime: codex
+          snapshotLocation: s3://snapshots/codex
+    asserts:
+      - exists:
+          path: spec.codex
+      - notExists:
+          path: spec.workload
+
+  - it: should reject an additional Harness that collides with an enabled default
+    set:
+      harnesses.enabled: true
+      harnesses.additional:
+        - name: kagent-default
+          snapshotLocation: s3://snapshots/team
+    asserts:
+      - failedTemplate:
+          errorMessage: 'duplicate Harness name "kagent-default"'
+
+  - it: should require a snapshot location for each additional Harness
+    set:
+      harnesses.additional:
+        - name: team
+    asserts:
+      - failedTemplate:
+          errorMessage: 'Harness "team" requires snapshotLocation'
+
+  - it: should reject a runtime outside the built-in catalog
+    set:
+      harnesses.additional:
+        - name: third-party
+          runtime: byo
+          snapshotLocation: s3://snapshots/team
+    asserts:
+      - failedTemplate:
+          errorMessage: 'Harness "third-party" runtime must be kagent, claude or codex'
