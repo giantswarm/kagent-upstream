@@ -69,6 +69,17 @@ jq -e --arg digest "$digest" --arg version "$version" '
 cp "$scratch/rendered.json" "$scratch/defaults.json"
 diff -r "$scratch/source-before" "$source_dir"
 
+check="long release versions produce valid chart and version labels"
+mkdir "$scratch/long-version"
+tar -xzf "$archive" -C "$scratch/long-version"
+for prefix in 47 54; do
+  long_version="1.0.0-$(printf '%0*d' "$prefix" 0)a-.0+build"
+  VERSION="$long_version" yq -i '.version = strenv(VERSION)' "$scratch/long-version/kagent/Chart.yaml"
+  helm --kubeconfig /dev/null template release "$scratch/long-version/kagent" --show-only templates/runtime-images-configmap.yaml \
+    | yq -o=json '.metadata.labels' \
+    | jq -se 'length == 1 and (.[0] | [."helm.sh/chart", ."app.kubernetes.io/version"] | all(length <= 63 and test("^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$")))' >/dev/null
+done
+
 check="override one image"
 render_images "$archive" --set-string "config.harnessImages.codex=custom.example/team/codex@$config_digest"
 jq -e --slurpfile defaults "$scratch/defaults.json" --arg config "$config_digest" \
