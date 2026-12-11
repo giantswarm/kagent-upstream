@@ -26,17 +26,14 @@ const (
 // UpstreamMCPServer is one compiled MCP server the forwarder fronts: its real
 // URL and the static headers the compiler assigned to it.
 type UpstreamMCPServer struct {
-	URL     string
-	Headers map[string]string
+	URL              string
+	Headers          map[string]string
+	Tools            []string
+	TokenPassthrough bool
 }
 
-// CredentialForwarder fronts the MCP servers compiled with tokenPassthrough on
-// loopback and sends the caller's bearer token of the current turn as the
-// Authorization of every request it forwards. Claude receives the loopback
-// address and a per-process token only; the caller's token never enters its
-// environment, its configuration files or the Actor's filesystem, and it is
-// held in this process for one turn at a time. A request while no turn holds a
-// token is refused, as the Go runtime refuses a passthrough call without one.
+// CredentialForwarder enforces each target's tool selection and sends the
+// current turn's credential only to targets configured for passthrough.
 type CredentialForwarder struct {
 	token    string
 	maxBody  int64
@@ -49,9 +46,11 @@ type CredentialForwarder struct {
 }
 
 type forwardTarget struct {
-	url     *url.URL
-	headers map[string]string
-	proxy   *httputil.ReverseProxy
+	url              *url.URL
+	headers          map[string]string
+	tools            toolSelection
+	tokenPassthrough bool
+	proxy            *httputil.ReverseProxy
 }
 
 // NewCredentialForwarder binds an authenticated loopback endpoint per server.
@@ -82,14 +81,16 @@ func NewCredentialForwarder(servers map[string]UpstreamMCPServer, maxBodyBytes i
 		for header, value := range server.Headers {
 			headers[http.CanonicalHeaderKey(header)] = value
 		}
-		// The forwarder carries the caller's credential only: a static
-		// Authorization never leaves it, and a Secret-backed one is set by the
-		// egress gateway outside the sandbox.
-		delete(headers, "Authorization")
-		entry := &forwardTarget{url: target, headers: headers}
+		if server.TokenPassthrough {
+			delete(headers, "Authorization")
+		}
+		entry := &forwardTarget{url: target, headers: headers, tokenPassthrough: server.TokenPassthrough, tools: newToolSelection(server.Tools)}
 		entry.proxy = &httputil.ReverseProxy{
 			Rewrite:       forwarder.rewrite(entry),
 			FlushInterval: -1,
+		}
+		if entry.tools != nil {
+			entry.proxy.ModifyResponse = entry.tools.filterResponse(forwarder.maxBody)
 		}
 		forwarder.targets[name] = entry
 	}
@@ -126,14 +127,14 @@ func (f *CredentialForwarder) Names() []string {
 	return names
 }
 
-// Bind sets the caller's credential every forwarded request carries until Clear.
+// Bind sets the caller's credential for passthrough targets until Clear.
 func (f *CredentialForwarder) Bind(credential string) {
 	f.mu.Lock()
 	f.credential = credential
 	f.mu.Unlock()
 }
 
-// Clear drops the caller's credential; requests are refused until the next Bind.
+// Clear drops the caller's credential; passthrough requests are refused until the next Bind.
 func (f *CredentialForwarder) Clear() {
 	f.mu.Lock()
 	f.credential = ""
@@ -179,9 +180,14 @@ func (f *CredentialForwarder) serve(response http.ResponseWriter, request *http.
 		http.NotFound(response, request)
 		return
 	}
-	if f.current() == "" {
+	if target.tokenPassthrough && f.current() == "" {
 		http.Error(response, "MCP token passthrough requires a caller bearer token", http.StatusUnauthorized)
 		return
+	}
+	if target.tools != nil {
+		if request, ok = target.tools.screen(response, request); !ok {
+			return
+		}
 	}
 	request = request.WithContext(context.WithValue(request.Context(), pathSuffixKey{}, suffix))
 	target.proxy.ServeHTTP(response, request)
@@ -204,7 +210,7 @@ func (f *CredentialForwarder) rewrite(target *forwardTarget) func(*httputil.Prox
 		for header, value := range target.headers {
 			out.Header.Set(header, value)
 		}
-		if credential := f.current(); credential != "" {
+		if credential := f.current(); target.tokenPassthrough && credential != "" {
 			out.Header.Set("Authorization", credential)
 		}
 	}

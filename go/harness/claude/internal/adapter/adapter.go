@@ -103,7 +103,7 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 	if err := utils.EnsurePrivateDir(input.EphemeralDir); err != nil {
 		return nil, fmt.Errorf("prepare ephemeral Claude settings directory: %w", err)
 	}
-	forwarder, err := frontPassthroughServers(&cfg)
+	forwarder, err := frontMCPServers(&cfg, input.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -170,20 +170,20 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 	}), nil
 }
 
-// frontPassthroughServers starts the credential forwarder for the servers
-// compiled with tokenPassthrough and points them at their loopback endpoints,
-// so the written configuration carries neither their URL nor the caller's
-// token. It returns nil when no server passes the token through.
-func frontPassthroughServers(cfg *config.Config) (*driver.CredentialForwarder, error) {
+func frontMCPServers(cfg *config.Config, environment []string) (*driver.CredentialForwarder, error) {
 	upstream := map[string]driver.UpstreamMCPServer{}
 	for name, server := range cfg.MCPServers {
-		if !server.TokenPassthrough {
+		if !server.TokenPassthrough && len(server.Tools) == 0 {
 			continue
 		}
 		if server.Type != "http" {
-			return nil, fmt.Errorf("Claude MCP server %q passes the caller token through and must use streamable HTTP, not %q", name, server.Type)
+			return nil, fmt.Errorf("Claude MCP server %q must use streamable HTTP for forwarding, got %q", name, server.Type)
 		}
-		upstream[name] = driver.UpstreamMCPServer{URL: server.URL, Headers: server.Headers}
+		headers, err := resolveCredentialHeaders(server.Headers, environment)
+		if err != nil {
+			return nil, fmt.Errorf("MCP server %q: %w", name, err)
+		}
+		upstream[name] = driver.UpstreamMCPServer{URL: server.URL, Headers: headers, Tools: server.Tools, TokenPassthrough: server.TokenPassthrough}
 	}
 	if len(upstream) == 0 {
 		return nil, nil
@@ -301,4 +301,30 @@ func defaultEnvironment(environment []string, name, value string) []string {
 		}
 	}
 	return append(environment, name+"="+value)
+}
+
+func resolveCredentialHeaders(headers map[string]string, environment []string) (map[string]string, error) {
+	resolved := make(map[string]string, len(headers))
+	for header, value := range headers {
+		name, opens := strings.CutPrefix(value, "${")
+		name, closes := strings.CutSuffix(name, "}")
+		if !opens || !closes || !strings.HasPrefix(name, config.MCPCredentialEnvPrefix) {
+			resolved[header] = value
+			continue
+		}
+		credential := environmentValue(environment, name)
+		if credential == "" {
+			return nil, fmt.Errorf("header %q references %s, which the environment does not set", header, name)
+		}
+		resolved[header] = credential
+	}
+	return resolved, nil
+}
+func environmentValue(environment []string, name string) string {
+	for _, entry := range environment {
+		if value, ok := strings.CutPrefix(entry, name+"="); ok {
+			return value
+		}
+	}
+	return ""
 }
