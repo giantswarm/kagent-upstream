@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#2818, kagent-dev/kagent#3018]
-  exit: 'with #3018'
+  exit: 'Remove when upstream Claude enforces the binding for both tool listing and invocation, or a tested replacement enforces the same contract. The credential forwarder alone in #3018 does not provide selection.'
 depends_on: [harness-forward-the-callers-credential-on-mcp-calls]
-verified: 2026-10-19
+verified: 2026-12-11
 ---
 # fix(harness): enforce MCP tool selections on the Claude harness
 
@@ -26,3 +26,5 @@ the agent chart renders each agent's muster RemoteMCPServer with tool discovery 
 ## History
 
 to file — the defect is kagent-dev/kagent#2818 (open, no pull request: `gh search prs -R kagent-dev/kagent "claude tool selection"`, 2026-10-13); the enforcement builds on the fork-only credential forwarder (upstream main's Claude harness has none; it rides on kagent-dev/kagent#3018), so the upstream filing waits on that pull request
+
+The GA adapter filters selected streamable HTTP servers independently of tokenPassthrough. Upstream closed #2818 as a Claude limitation.
