@@ -497,6 +497,8 @@ harnesses:
   # -- Render `kagent-default`, a Harness for the kagent runtime.
   kagent:
     enabled: true
+    # -- Context compaction for all Agents using this Harness (Harness.spec.kagent.compaction).
+    compaction: {}
   # -- Render `codex-default`, a Harness for the Codex runtime.
   codex:
     enabled: true

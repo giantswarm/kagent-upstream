@@ -17,7 +17,16 @@ metadata:
   labels:
     {{- include "kagent.labels" $ | nindent 4 }}
 spec:
+  {{- with $entry.compaction }}
+  {{- if ne $adapter "kagent" }}
+  {{- fail (printf "Harness %q supports compaction only with the kagent runtime" $name) }}
+  {{- end }}
+  kagent:
+    compaction:
+      {{- toYaml . | nindent 6 }}
+  {{- else }}
   {{ $adapter }}: {}
+  {{- end }}
   {{- with $entry.image }}
   {{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" .) }}
   {{- fail (printf "Harness %q needs a digest-pinned image" $name) }}
