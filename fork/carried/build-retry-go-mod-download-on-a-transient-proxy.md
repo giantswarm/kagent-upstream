@@ -39,3 +39,4 @@ none — CI of the fork line (the image builds of this repository's pipeline), n
 2026-10-20: placed by the T16 ci-publish-infra theme review (the decision comment is `upstream.decision` on the theme issue): upstream PR, folded into kagent-dev/kagent#3167 with the Alpine retry; upstream's `go mod download` (`go/Dockerfile:17-19` at `96c40300`) runs under a BuildKit cache mount, so the failure is a cold-cache one.
 
 2026-10-23: folded into kagent-dev/kagent#3167 as its second commit.
+- 2026-12-11: re-seated on kagent v1.0.1, which dropped the separate `go mod download` step (modules download inside `go build`): the step comes back, in the loop, after `COPY go.mod go.sum` in `go/Dockerfile`, `go/harness/claude` and `go/harness/codex`, so `go build` finds the modules in the same cache mount. A retry around `go build` was not taken: it would compile a genuine build error three times. kagent-dev/kagent#3167 was closed by the stale bot on 2026-11-13, unreviewed
