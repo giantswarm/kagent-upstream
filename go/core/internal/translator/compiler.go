@@ -13,6 +13,7 @@ import (
 
 	configv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/config/v1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
+	"github.com/kagent-dev/kagent/go/core/internal/egress"
 )
 
 // Compiler resolves public API objects into a complete, immutable runtime
@@ -64,10 +65,11 @@ type resolvedTemplateBinding struct {
 // HarnessInput contains the Kubernetes inputs needed by a harness compiler.
 type HarnessInput struct {
 	// AgentName is the runnable identity, independent of inline or referenced inputs.
-	AgentName    string
-	Harness      *HarnessConfiguration
-	Root         *AgentInput
-	OutputSchema *ResolvedOutputSchema
+	AgentName         string
+	Harness           *HarnessConfiguration
+	Root              *AgentInput
+	OutputSchema      *ResolvedOutputSchema
+	preparationAccess egress.Access
 }
 
 // AgentInput contains resolved Kubernetes inputs for one agent.
@@ -173,6 +175,7 @@ func (c *Compiler) compileConfiguration(ctx context.Context, agent *v1alpha3.Age
 		return nil, &WorkerPoolNotFoundError{WorkerPool: workerKey}
 	}
 	result.AgentName = agent.Name
+	result.PreparationAccess = input.preparationAccess
 	result.Image = image
 	result.CPU = c.settings.GetCpu()
 	result.Memory = c.settings.GetMemory()
@@ -259,9 +262,20 @@ func (c *Compiler) resolveTree(ctx context.Context, harness *HarnessConfiguratio
 }
 
 func (c *Compiler) buildInputs(ctx context.Context, tree *resolvedTemplateTree) (*HarnessInput, error) {
+	var preparation egress.Access
 	var build func(*resolvedTemplate) (*AgentInput, error)
 	build = func(agent *resolvedTemplate) (*AgentInput, error) {
 		template := agent.Template
+		for _, skill := range template.Spec.Skills {
+			if err := c.addPreparationSource(&preparation, template.Namespace, skill.Source); err != nil {
+				return nil, fmt.Errorf("skill %q: %w", skill.Name, err)
+			}
+		}
+		for i, plugin := range template.Spec.Plugins {
+			if err := c.addPreparationSource(&preparation, template.Namespace, plugin.Source); err != nil {
+				return nil, fmt.Errorf("plugin %d: %w", i, err)
+			}
+		}
 		input := &AgentInput{Template: template}
 		if template.Spec.ModelConfig != nil {
 			resolved, err := ResolveModelReference(c.ctx, c.collections, template.Namespace, *template.Spec.ModelConfig)
@@ -335,5 +349,9 @@ func (c *Compiler) buildInputs(ctx context.Context, tree *resolvedTemplateTree) 
 	if outputSchema != nil && harnessType(tree.Harness) != HarnessTypeKagent {
 		return nil, NewValidationError("Harness runtime %q does not support structured output", harnessType(tree.Harness))
 	}
-	return &HarnessInput{Harness: tree.Harness, Root: root, OutputSchema: outputSchema}, nil
+	preparation, err = egress.CanonicalAccess(preparation.Destinations, preparation.Credentials, nil)
+	if err != nil {
+		return nil, NewValidationError("artifact preparation: %v", err)
+	}
+	return &HarnessInput{Harness: tree.Harness, Root: root, OutputSchema: outputSchema, preparationAccess: preparation}, nil
 }

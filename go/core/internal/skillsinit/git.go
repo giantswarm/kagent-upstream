@@ -14,7 +14,7 @@ var immutableGitCommit = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$
 
 // CloneGitCommit fetches only one immutable commit instead of cloning the
 // repository's complete history.
-func CloneGitCommit(url, commit, destination string) error {
+func CloneGitCommit(url, commit, destination string, authenticated bool) error {
 	if !immutableGitCommit.MatchString(commit) {
 		return fmt.Errorf("git commit must be a full SHA")
 	}
@@ -27,7 +27,11 @@ func CloneGitCommit(url, commit, destination string) error {
 	if err := runGitIn(destination, "remote", "add", "origin", url); err != nil {
 		return err
 	}
-	if err := runGitRetrying(destination, "fetch", "--depth", "1", "origin", commit); err != nil {
+	args := []string{"fetch", "--depth", "1", "origin", commit}
+	if authenticated {
+		args = append([]string{"-c", "http." + url + ".extraHeader=Authorization: Basic kagent-credential-injected"}, args...)
+	}
+	if err := runGitRetrying(destination, args...); err != nil {
 		return err
 	}
 	return runGitIn(destination, "checkout", "--detach", "FETCH_HEAD")
@@ -83,10 +87,10 @@ func runGitRetrying(dir string, args ...string) error {
 			return err
 		}
 		if time.Now().Add(wait).After(deadline) {
-			fmt.Fprintf(os.Stderr, "git %s failed on a transient network error (attempt %d of %d); the %s retry budget is spent\n", args[0], attempt, fetchAttempts, fetchBudget)
+			fmt.Fprintf(os.Stderr, "git fetch failed on a transient network error (attempt %d of %d); the %s retry budget is spent\n", attempt, fetchAttempts, fetchBudget)
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "git %s failed on a transient network error (attempt %d of %d), retrying in %s\n", args[0], attempt, fetchAttempts, wait)
+		fmt.Fprintf(os.Stderr, "git fetch failed on a transient network error (attempt %d of %d), retrying in %s\n", attempt, fetchAttempts, wait)
 		time.Sleep(wait)
 		wait *= 2
 	}

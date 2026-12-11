@@ -33,8 +33,9 @@ type Source struct {
 
 // GitSource identifies one immutable Git commit.
 type GitSource struct {
-	URL    string `json:"url"`
-	Commit string `json:"commit"`
+	URL           string `json:"url"`
+	Commit        string `json:"commit"`
+	Authenticated bool   `json:"authenticated,omitempty"`
 }
 
 // S3Source identifies one immutable S3 object version.

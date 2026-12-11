@@ -75,6 +75,8 @@ type Revision struct {
 	Provenance json.RawMessage
 	// Credentials contains references resolved by the egress gateway.
 	Credentials []egress.Credential
+	// PreparationAccess is installed only on the golden Actor.
+	PreparationAccess egress.Access
 	// TokenPassthroughTargets reserve their origins against Secret credentials.
 	TokenPassthroughTargets []egresspolicy.GatewayTarget
 	// EgressDestinations is the HTTP(S) origin allowlist required by this revision.
@@ -126,6 +128,7 @@ func (r *Revision) Digest() (RevisionID, error) {
 		WorkerPoolName          string                       `json:"workerPoolName"`
 		SnapshotLocation        string                       `json:"snapshotLocation"`
 		Credentials             []egress.Credential          `json:"credentials,omitempty"`
+		PreparationAccess       egress.Access                `json:"preparationAccess,omitzero"`
 		TokenPassthroughTargets []egresspolicy.GatewayTarget `json:"tokenPassthroughTargets,omitempty"`
 		EgressDestinations      []string                     `json:"egressDestinations"`
 		SandboxClass            atev1.SandboxClass           `json:"sandboxClass"`
@@ -138,9 +141,10 @@ func (r *Revision) Digest() (RevisionID, error) {
 		AgentName: r.AgentName, AgentUID: r.AgentUID, Namespace: r.Namespace,
 		CPU: r.CPU, Memory: r.Memory,
 		Image: r.Image, Command: r.Command, Args: r.Args, Environment: r.Environment, ConfigJSON: r.ConfigJSON,
-		SkillImages:    r.SkillImages,
-		ToolImages:     r.ToolImages,
-		WorkerPoolName: r.WorkerPoolName, SnapshotLocation: r.SnapshotLocation,
+		SkillImages:       r.SkillImages,
+		PreparationAccess: r.PreparationAccess,
+		ToolImages:        r.ToolImages,
+		WorkerPoolName:    r.WorkerPoolName, SnapshotLocation: r.SnapshotLocation,
 		TokenPassthroughTargets: r.TokenPassthroughTargets, Credentials: r.Credentials, EgressDestinations: r.EgressDestinations,
 		SandboxClass: sandboxClass, WorkerPoolNamespace: r.Namespace,
 	})

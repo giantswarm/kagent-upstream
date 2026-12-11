@@ -75,6 +75,30 @@ func TestConfigurationCRDValidation(t *testing.T) {
 
 	t.Run("model discovery configuration", func(t *testing.T) { testModelDiscoveryValidation(t, cl, namespace) })
 	t.Run("Actor JWT credentials", func(t *testing.T) { testActorJWTValidation(t, cl, namespace) })
+	t.Run("private Git source references", func(t *testing.T) {
+		ref := &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "source-auth"}, Key: "basic"}
+		git := &GitArtifact{URL: "https://forge.example/skills", Commit: strings.Repeat("a", 40), CredentialRef: ref}
+		template := validAgentTemplate(namespace, "private-git", nil)
+		template.Spec.Skills = []AgentTemplateSkill{{Name: "review", Source: ArtifactSource{Git: git}}}
+		template.Spec.Plugins = []PluginBundle{{Source: ArtifactSource{Git: git}}}
+		agent := &Agent{ObjectMeta: template.ObjectMeta, Spec: AgentSpec{
+			HarnessRef: corev1.LocalObjectReference{Name: "runner"}, Template: AgentTemplateSource{Inline: &template.Spec},
+		}}
+		require.NoError(t, cl.Create(t.Context(), agent))
+		require.NoError(t, cl.Create(t.Context(), template))
+		var storedAgent Agent
+		var storedTemplate AgentTemplate
+		require.NoError(t, cl.Get(t.Context(), ctrlclient.ObjectKeyFromObject(agent), &storedAgent))
+		require.NoError(t, cl.Get(t.Context(), ctrlclient.ObjectKeyFromObject(template), &storedTemplate))
+		for _, spec := range []*AgentTemplateSpec{storedAgent.Spec.Template.Inline, &storedTemplate.Spec} {
+			require.Equal(t, ref, spec.Skills[0].Source.Git.CredentialRef)
+			require.Equal(t, ref, spec.Plugins[0].Source.Git.CredentialRef)
+		}
+		storedTemplate.Spec.Plugins[0].Source.Git.URL = "http://forge.example/skills"
+		require.ErrorContains(t, cl.Update(t.Context(), &storedTemplate), "credentialRef requires an https URL")
+		storedAgent.Spec.Template.Inline.Skills[0].Source.Git.CredentialRef.Key = ""
+		require.ErrorContains(t, cl.Update(t.Context(), &storedAgent), "credentialRef name and key must not be empty")
+	})
 	t.Run("cross namespace references survive admission", func(t *testing.T) {
 		for _, ref := range []ObjectReference{{Name: "model"}, {Name: "model", Namespace: namespace}, {Name: "model", Namespace: "shared"}} {
 			template := &AgentTemplate{ObjectMeta: metav1.ObjectMeta{GenerateName: "shared-", Namespace: namespace}, Spec: AgentTemplateSpec{

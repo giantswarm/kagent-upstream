@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/kagent-dev/kagent/go/api/bootstrap"
+	"github.com/kagent-dev/kagent/go/core/internal/egress"
 	"github.com/kagent-dev/kagent/go/core/internal/translator"
 )
 
@@ -270,7 +271,7 @@ func TestActorResources(t *testing.T) {
 }
 
 func TestGoldenEgressPolicyIsPartOfTemplateIdentity(t *testing.T) {
-	policy, err := bootstrapEgressPolicy("team-a", "https://controller.example")
+	policy, err := bootstrapEgressPolicy("team-a", "https://controller.example", egress.Access{})
 	require.NoError(t, err)
 	original := &ateapipb.ActorTemplate{GoldenEgressPolicy: policy}
 	for _, scenario := range []struct {
