@@ -13,14 +13,14 @@ upstream:
   class: 4
   destination: 'kagent-dev/kagent: an issue first (the change is over the 100-line threshold of CONTRIBUTING.md:79), then a pull request; facts in the fork-ledger upstream fact sheet ci-publish-infra'
   first_step: 'kagent-dev/kagent#3484 reviewed and merged'
-  source: 'upstream/telemetry-deps-2@6ca1fc98c on kagent-dev/kagent main 692964d30: the carried commit re-cut with the six requirements of kagent-dev/kagent#3442'
+  source: 'kagent-dev/kagent#3484 head dec9a060b (three commits, squashed here): the carried commit re-cut with the six requirements of kagent-dev/kagent#3442, the GenAI registry built into a Weaver package'
   test: 'after make semconv-deps, make semconv-verify passes with github.com unreachable; upstream main makes 17 remote Weaver fetches per make semconv-verify'
-  recheck: '2026-11-17 (kagent-dev/kagent#3484''s review)'
+  recheck: '2026-12-11 (kagent-dev/kagent#3484 still open)'
   owner: unassigned
   draft: issuecomment-6301360735
   decision: issuecomment-6301358702
 depends_on: []
-verified: 2026-11-02
+verified: 2026-12-11
 ---
 # ci(telemetry): fetch the contract's upstream sources once at their pins
 
@@ -43,3 +43,5 @@ to file — prepared in the fork: branch `upstream/telemetry-deps` (mirror `main
 2026-10-30: krisztianfekete confirmed kagent-dev/kagent#3442 with six requirements: pin the core registry by commit and compare the checkout with the pin; refuse a GenAI registry whose core dependency names another release; prove offline after the fetch; `live-check.sh` fetches the deps itself; the deps inside the repository for the Weaver container; the fetch script in the cache key.
 
 2026-11-02: filed as kagent-dev/kagent#3484 by fiunchinho from `upstream/telemetry-deps-2` (`6ca1fc98c`, +175/-10), the carried commit re-cut on upstream `main` `692964d30` with the six requirements: every pin is a commit, the core pin declares the tag the GenAI registry names and the fetch checks that the tag still names the commit, CI runs `semconv-verify` with the Weaver container on `--network none`, `actions/cache` is SHA-pinned and keyed on `versions.env` and `deps.sh`; the stray conflict marker the carried commit left in `.gitignore` is gone. The outcome stays open on the PR.
+
+2026-12-11: re-seated on the GA base `ef9b671e` from kagent-dev/kagent#3484 at `dec9a060b` instead of the consumed fork commit, so the exit is the plain drop once the pull request merges. The GenAI registry is now a Weaver package (no manifest rewrite), every pin is a commit, `live-check.sh` fetches the sources itself, and the e2e job caches `telemetry/deps`. After `make semconv-deps`, `make semconv-verify` exits 0 with the Weaver container on `--network none` and a dead host proxy, and leaves no drift.
