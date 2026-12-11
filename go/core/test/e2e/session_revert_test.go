@@ -91,7 +91,10 @@ func crashDuringTurn(t *testing.T, harness testHarness, target string) *crashedT
 	var turnCtx context.Context
 	turnCtx, crash.stopTurn = context.WithCancel(fixture.ctx)
 	t.Cleanup(crash.stopTurn)
-	go func() { _, err := sendMessageWithRetry(turnCtx, fixture.client, turn); crash.turnDone <- err }()
+	go func() {
+		_, err := sendMessageWithRetry(turnCtx, sendRetryWindow, fixture.client, turn)
+		crash.turnDone <- err
+	}()
 	select {
 	case <-blocked:
 	case <-time.After(time.Minute):
@@ -193,7 +196,7 @@ func TestSessionSendRecoversCrashedRuntime(t *testing.T) {
 		crash := crashDuringTurn(t, harness, target)
 		_, next := newMessageRequest(t, "What is 2+2?")
 		next.Tenant, next.Message.ContextId = crash.fixture.tenant, crash.fixture.sessionID
-		answered, err := sendMessageWithRetry(crash.fixture.ctx, crash.fixture.client, next)
+		answered, err := sendMessageWithRetry(crash.fixture.ctx, sendRetryWindow, crash.fixture.client, next)
 		require.NoError(t, err, "the send recovers the crashed runtime and reaches the restored one")
 		answer, err := pbconv.FromProtoSendMessageResponse(answered)
 		require.NoError(t, err)

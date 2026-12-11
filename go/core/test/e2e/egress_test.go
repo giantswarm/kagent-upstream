@@ -309,7 +309,7 @@ func runEgressSkill(t *testing.T, fixture *interactionFixture, model *modelRecor
 		}
 	})
 	go func() {
-		r, err := sendMessageWithRetry(ctx, fixture.client, request)
+		r, err := sendMessageWithRetry(ctx, sendRetryWindow, fixture.client, request)
 		done <- egressInvocationResult{r, err}
 	}()
 	return func() *a2atype.Task {
