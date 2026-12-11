@@ -352,6 +352,26 @@ func gitRepositoryOf(path string) string {
 	return path[:end+len(".git")]
 }
 
+// head returns the commit main of repository points at.
+func (f *gitFixture) head(t *testing.T, repository string) string {
+	t.Helper()
+	return strings.TrimSpace(runFixtureGit(t, filepath.Join(f.repositories, filepath.FromSlash(repository)), "rev-parse", "main"))
+}
+
+// push commits path with content on top of main of repository, as a push to
+// the forge would, and returns the new head.
+func (f *gitFixture) push(t *testing.T, repository, path, content string) string {
+	t.Helper()
+	bare, work := filepath.Join(f.repositories, filepath.FromSlash(repository)), t.TempDir()
+	runFixtureGit(t, work, "clone", "--quiet", bare, ".")
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(work, filepath.FromSlash(path))), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(work, filepath.FromSlash(path)), []byte(content), 0o644))
+	runFixtureGit(t, work, "add", ".")
+	runFixtureGit(t, work, "-c", "user.name=kagent e2e", "-c", "user.email=e2e@kagent.dev", "commit", "--quiet", "--message", "Change "+path)
+	runFixtureGit(t, work, "push", "--quiet", "origin", "HEAD:main")
+	return f.head(t, repository)
+}
+
 func (f *gitFixture) received(repository string) []mockmcp.RecordedRequest {
 	return f.recorders[repository].Requests()
 }
