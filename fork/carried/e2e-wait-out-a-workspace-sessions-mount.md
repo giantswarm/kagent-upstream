@@ -26,3 +26,4 @@ verified: 2026-10-19
 ## History
 
 to file with the Session volume source series it serves
+- 2026-12-11: re-seated as it was for the workspace fixture and `session_workspace_test.go`, on the fixture `retryWindow` of `chore(e2e): name the Session's Actor when a send stays refused`; the `claude_workspace_test.go` hunk returns with that test (`harness-claude-in-its-session-directory-changed`). The NFS server it reports on is Substrate's Kind setup's (`deployment/nfs-server`, label `app: nfs-server`, namespace `default`)
