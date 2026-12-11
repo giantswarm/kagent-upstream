@@ -17,11 +17,12 @@ import (
 // Credential binds a provider reference to an exact destination and HTTP header.
 // Values are fetched by the gateway and never enter a runtime revision.
 type Credential struct {
-	Origin   string    `json:"origin"`
-	Header   string    `json:"header"`
-	Prefix   string    `json:"prefix,omitempty"`
-	URI      string    `json:"uri,omitempty"`
-	ActorJWT *ActorJWT `json:"actorJwt,omitempty"`
+	Origin     string    `json:"origin"`
+	PathPrefix string    `json:"pathPrefix,omitempty"`
+	Header     string    `json:"header"`
+	Prefix     string    `json:"prefix,omitempty"`
+	URI        string    `json:"uri,omitempty"`
+	ActorJWT   *ActorJWT `json:"actorJwt,omitempty"`
 }
 
 // ActorJWT stores the resolved gateway token request without credential bytes.
@@ -32,7 +33,7 @@ type ActorJWT struct {
 
 // Equal compares complete credential sources, including Actor token claims.
 func (c Credential) Equal(other Credential) bool {
-	if c.Origin != other.Origin || c.Header != other.Header || c.Prefix != other.Prefix || c.URI != other.URI {
+	if c.Origin != other.Origin || c.Header != other.Header || c.Prefix != other.Prefix || c.URI != other.URI || c.PathPrefix != other.PathPrefix {
 		return false
 	}
 	if c.ActorJWT == nil || other.ActorJWT == nil {
@@ -89,6 +90,9 @@ func CanonicalCredentials(bindings []Credential) ([]Credential, error) {
 		if !validCredentialHeader(c.Header) || !httpguts.ValidHeaderFieldValue(c.Prefix) {
 			return nil, fmt.Errorf("invalid credential injection header %q", c.Header)
 		}
+		if c.PathPrefix != "" && !validPathPrefix(c.PathPrefix) {
+			return nil, fmt.Errorf("invalid credential path prefix %q", c.PathPrefix)
+		}
 		if (c.URI == "") == (c.ActorJWT == nil) {
 			return nil, fmt.Errorf("credential requires exactly one Secret or Actor token source")
 		}
@@ -103,11 +107,11 @@ func CanonicalCredentials(bindings []Credential) ([]Credential, error) {
 		}
 	}
 	slices.SortFunc(result, func(a, b Credential) int {
-		return strings.Compare(a.Origin+"\x00"+a.Header, b.Origin+"\x00"+b.Header)
+		return strings.Compare(a.Origin+"\x00"+a.Header+"\x00"+a.PathPrefix, b.Origin+"\x00"+b.Header+"\x00"+b.PathPrefix)
 	})
 	for i := 1; i < len(result); i++ {
 		a, b := result[i-1], result[i]
-		if a.Origin == b.Origin && a.Header == b.Header && !a.Equal(b) {
+		if a.Origin == b.Origin && a.Header == b.Header && a.PathPrefix == b.PathPrefix && !a.Equal(b) {
 			return nil, fmt.Errorf("conflicting credentials for %s header %s", a.Origin, a.Header)
 		}
 	}
@@ -120,6 +124,19 @@ func CanonicalCredentials(bindings []Credential) ([]Credential, error) {
 		}
 	}
 	return result, nil
+}
+
+func validPathPrefix(prefix string) bool {
+	const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/"
+	if len(prefix) > 1024 || !strings.HasPrefix(prefix, "/") || strings.Contains(prefix, "//") || strings.ContainsFunc(prefix, func(r rune) bool { return !strings.ContainsRune(characters, r) }) {
+		return false
+	}
+	for segment := range strings.SplitSeq(prefix, "/") {
+		if segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func validateActorJWT(source *ActorJWT) error {
