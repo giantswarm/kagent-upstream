@@ -145,3 +145,25 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'Harness "kagent-default" needs a digest-pinned image'
+
+  - it: should apply context compaction to the selected Go ADK Harness
+    set:
+      harnesses.enabled: true
+      harnesses.kagent.compaction:
+        tokenThreshold: 600000
+        eventRetentionSize: 4
+    documentSelector:
+      path: metadata.name
+      value: kagent-default
+    asserts:
+      - equal:
+          path: spec.kagent.compaction
+          value: {tokenThreshold: 600000, eventRetentionSize: 4}
+
+  - it: should reject Go ADK compaction on a native Harness
+    set:
+      harnesses.enabled: true
+      harnesses.codex.compaction: {compactionInterval: 8}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'Harness "codex-default" supports compaction only with the kagent runtime'
