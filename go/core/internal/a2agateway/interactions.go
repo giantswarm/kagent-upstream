@@ -92,10 +92,8 @@ func (g *Gateway) sendMessage(ctx context.Context, agent types.NamespacedName, r
 		// The gRPC SDK maps proxy connection failures to A2A InternalError.
 		// Preserve explicit protocol rejections, including unwrapped sentinels.
 		if ctx.Err() == nil && a2atype.ErrorReason(err) == a2atype.ErrorReason(a2atype.ErrInternalError) {
-			if task, readErr := g.interactions.GetTaskByMessage(ctx, agent, req.Message); readErr == nil {
-				if recovered, recoverErr := recoverBoundary(g.interactions.GetSendResult(ctx, agent, req.Message, task.ID, historyLength)); recovered != nil || recoverErr != nil {
-					return recovered, recoverErr
-				}
+			if recovered, recoverErr := recoverBoundary(g.interactions.RecoverAcceptedSend(ctx, agent, req.Message, historyLength)); recovered != nil || recoverErr != nil {
+				return recovered, recoverErr
 			}
 		}
 		return nil, err
@@ -274,18 +272,16 @@ func (g *Gateway) observe(ctx context.Context, agent types.NamespacedName, sessi
 		}
 		// Finish can race a subscription attach or stop the runtime stream.
 		// Recover only durable public state; an incomplete stream is an error.
-		if message != nil && ctx.Err() == nil {
-			// A continuation's previous waiting boundary is not its response.
-			task, err := g.interactions.GetTaskByMessage(ctx, agent, message)
-			if err == nil {
-				taskID = task.ID
-			} else {
-				taskID = ""
-			}
-		}
-		if taskID != "" && ctx.Err() == nil && (streamErr == nil || a2atype.ErrorReason(streamErr) == a2atype.ErrorReason(a2atype.ErrInternalError) || (message == nil && errors.Is(streamErr, a2atype.ErrTaskNotFound))) {
+		if ctx.Err() == nil && (streamErr == nil || a2atype.ErrorReason(streamErr) == a2atype.ErrorReason(a2atype.ErrInternalError) || (message == nil && errors.Is(streamErr, a2atype.ErrTaskNotFound))) {
 			_ = closeRuntime()
-			if task, err := recoverBoundary(readResult()); task != nil || err != nil {
+			var task *a2atype.Task
+			var err error
+			if message != nil {
+				task, err = g.interactions.RecoverAcceptedSend(ctx, agent, message, historyLength)
+			} else if taskID != "" {
+				task, err = readResult()
+			}
+			if task, err := recoverBoundary(task, err); task != nil || err != nil {
 				yield(task, err)
 				return
 			}
@@ -300,7 +296,7 @@ func (g *Gateway) observe(ctx context.Context, agent types.NamespacedName, sessi
 // recoverBoundary recovers only a published waiting or terminal result after
 // losing an actor connection. A running task must not look completed.
 func recoverBoundary(task *a2atype.Task, err error) (*a2atype.Task, error) {
-	if err == nil && isQuiescent(task.Status.State) {
+	if err == nil && task != nil && isQuiescent(task.Status.State) {
 		return task, nil
 	}
 	if err != nil && !errors.Is(err, a2atype.ErrTaskNotFound) {
