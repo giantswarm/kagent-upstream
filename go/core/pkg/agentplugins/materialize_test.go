@@ -91,7 +91,7 @@ func TestFetchSourceReusesExistingMaterialization(t *testing.T) {
 
 	root, err := fetchSource(context.Background(), agentplugin.Source{Git: &agentplugin.GitSource{
 		URL: "does-not-exist", Commit: strings.Repeat("a", 40),
-	}, Path: "selected"}, destination, "SKILL.md")
+	}, Path: "selected"}, destination, fetchArtifact, "SKILL.md")
 	if err != nil {
 		t.Fatalf("fetchSource() redownloaded existing materialization: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestFetchSourceDoesNotReuseIncompleteMaterialization(t *testing.T) {
 
 	_, err := fetchSource(context.Background(), agentplugin.Source{Git: &agentplugin.GitSource{
 		URL: "does-not-exist", Commit: strings.Repeat("a", 40),
-	}}, destination, "SKILL.md")
+	}}, destination, fetchArtifact, "SKILL.md")
 	if err == nil {
 		t.Fatal("fetchSource() reused incomplete materialization")
 	}
@@ -113,26 +113,17 @@ func TestFetchSourceDoesNotReuseIncompleteMaterialization(t *testing.T) {
 
 func TestMaterializeCopiesSelectionsWithoutLoadingPluginMCP(t *testing.T) {
 	root := t.TempDir()
-	pluginRoot := filepath.Join(root, "plugins", "plugin-0")
-	if err := os.MkdirAll(filepath.Join(pluginRoot, "skills", "review"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
+	repository, commit := commitFiles(t, map[string]string{
 		"plugin.json":            `{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"acme.test"}`,
 		"mcp.json":               `{"$schema":"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json","mcpServers":{"local":{"type":"stdio","command":"server"}}}`,
 		"skills/review/SKILL.md": "# Review",
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(pluginRoot, filepath.FromSlash(name)), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	paths := Paths{
 		Packages: filepath.Join(root, "plugins"),
 		Skills:   filepath.Join(root, "skills"),
 	}
 	resources := agentplugin.Resources{Plugins: []agentplugin.Bundle{{
-		Source: agentplugin.Source{Git: &agentplugin.GitSource{URL: "unused", Commit: strings.Repeat("a", 40)}},
+		Source: agentplugin.Source{Git: &agentplugin.GitSource{URL: repository, Commit: commit}},
 		Skills: []string{"review"},
 	}}}
 	if _, err := Materialize(context.Background(), resources, paths); err != nil {
@@ -474,5 +465,42 @@ func TestMaterializeDoesNotFallBackToAnotherVersion(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(durable, durableSourcesDir))
 	if err != nil || len(entries) != 1 || entries[0].Name() != durableKey(resources.Skills[0].Source) {
 		t.Fatalf("durable copies after the newer start = %v, %v", entries, err)
+	}
+}
+
+func TestMaterializeRefetchesAPackageOfAnotherSource(t *testing.T) {
+	repository, first := commitFiles(t, map[string]string{
+		"plugin.json":            `{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"acme.test"}`,
+		"skills/review/SKILL.md": "# First",
+	})
+	if err := os.WriteFile(filepath.Join(repository, "skills", "review", "SKILL.md"), []byte("# Second"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commit := exec.Command("git", "-C", repository, "commit", "-qam", "second")
+	if output, err := commit.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, output)
+	}
+	head, err := exec.Command("git", "-C", repository, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := strings.TrimSpace(string(head))
+	pinned := func(commit string) agentplugin.Resources {
+		return agentplugin.Resources{Plugins: []agentplugin.Bundle{{
+			Source: agentplugin.Source{Git: &agentplugin.GitSource{URL: repository, Commit: commit}}, Skills: []string{"review"},
+		}}}
+	}
+	root := t.TempDir()
+	paths := Paths{Packages: filepath.Join(root, "packages"), Skills: filepath.Join(root, "skills")}
+	if _, err := Materialize(context.Background(), pinned(first), paths); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Materialize(context.Background(), pinned(second), paths); err != nil {
+		t.Fatal(err)
+	}
+
+	if content, err := os.ReadFile(filepath.Join(paths.Skills, "review", "SKILL.md")); err != nil || string(content) != "# Second" {
+		t.Fatalf("skill after the pin moved = %q, %v; want the new commit's", content, err)
 	}
 }

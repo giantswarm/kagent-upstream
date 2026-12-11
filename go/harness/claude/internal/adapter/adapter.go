@@ -66,7 +66,7 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 			return nil, fmt.Errorf("prepare generated Claude skills directory: %w", err)
 		}
 		materialized, err := agentplugins.Materialize(ctx, *cfg.SkillResources, agentplugins.Paths{
-			Packages: filepath.Join(claudeDir, "packages"),
+			Packages: filepath.Join(input.DurableDir, "generated", "packages"),
 			Skills:   skillsDir,
 		})
 		if err != nil {
