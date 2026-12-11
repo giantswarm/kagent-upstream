@@ -12,7 +12,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 ignore_file="${root}/.govulncheck-ignore"
 cd "${root}/go"
 
-go run golang.org/x/vuln/cmd/govulncheck@latest -format json ./... > govulncheck.json
+go tool govulncheck -format json ./... > govulncheck.json
 
 # Findings with a call trace are reached from the module's own code; the rest
 # (imported or required only) is informational, as in govulncheck's own verdict.
