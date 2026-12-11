@@ -12,7 +12,7 @@ upstream:
   refs: []
   exit: 'class 5 upstream PR from branch upstream/deleted-agent-not-found (two DCO-signed commits on kagent-dev/kagent main 22f04933): opened by a person, then linked here. Exit: merged; the re-pin past it keeps only the two toolset sites and the reader merge below. Re-check: 2026-12-16'
 depends_on: [session-refuse-a-share-on-a-session-whose-harness-runs-code, sessions-mount-the-tool-images-a]
-verified: 2026-12-02
+verified: 2026-12-11
 ---
 # fix(session): answer NotFound when a Session is created for a missing or deleted Agent
 
@@ -29,3 +29,5 @@ Two parts are the line's, not upstream's. The two toolset sites exist only on th
 ## History
 
 to file — prepared in the fork: branch `upstream/deleted-agent-not-found` (two commits on kagent-dev/kagent `main` at `22f04933`, DCO-signed, no fork references: the session service's optional `WithAgentReader`, wired with `manager.GetAPIReader()`, and the metadata read the agent identity service does for a gone Agent); no upstream issue or pull request found for "ready prepared revision", "deleted agent session" or "CreateSession" (2026-12-02). At the re-pin onto an upstream `main` that has it, upstream's `WithAgentReader` and the line's (added by the share check) are one option: keep one, keep the line's cached reader for the Harness checks, and keep the toolset sites
+
+The GA create path checks the Agent after a missing ordinary revision, a missing toolset base or a lost toolset reservation. The deletion e2e waits for the Agent-specific NotFound.
