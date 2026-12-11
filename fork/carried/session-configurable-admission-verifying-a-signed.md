@@ -6,6 +6,7 @@ category: feature
 status: carried
 commits:
   - 'feat(session): configurable admission verifying a signed grant'
+  - 'chore(e2e): refuse an expired, another person''s and another volume''s grant'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3153, kagent-dev/kagent#3155, kagent-dev/kagent#3156, giantswarm/kagent-upstream#770]
@@ -34,3 +35,4 @@ kagent-dev/kagent#3153 merged 2026-10-13 (`16e63ca5`) is the configuration schem
 kagent-dev/kagent#3155 and #3156 were closed upstream unmerged on 2026-10-20: upstream's maintainers prefer Substrate's shared volumes to a per-Session volume reference, and the work returns once agent-substrate/substrate#2567 lands. The upstream-ready commit stays prepared as branch `upstream/session-volume-admission-2` (`5d3f43d1`) with its e2e on `upstream/session-admission-e2e` (`3dfdc7086`); it is reshaped onto Substrate's shared-volume API before a human files it again.
 - 2026-12-08: re-seated on kagent v1.0.1 as one commit: configured by `config.sessions.admission.jwt` (SessionsConfig field 10001) instead of `KAGENT_SESSION_ADMISSION_JWT_*`, keys through upstream's jwx `AutoRefresh` instead of the line's own key set, and the fixes of the 1.x row folded in (keys that never answer are Unavailable, the refusal logged on the controller's logger, the `owner/repository` rule for changed entries, the Agent namespace check and the https requirement with a running controller on a refused URL, the last two from their own rows). A grant's `providers` grant nothing: a Session's egress credentials are the person's own (the re-pin's git-as-the-person decision). Its e2e commits return with the workspace e2e rows
 - 2026-12-08: `test(e2e): wait for the admission's grant keys before signing grants` returns with the workspace e2e rows, like the row's other e2e commits
+- 2026-12-11: its e2e re-seated as `chore(e2e): refuse an expired, another person's and another volume's grant`, with `test(e2e): wait for the admission's grant keys before signing grants` and `test(e2e): retry a Session create while the grant keys are unavailable` folded in: the lane sets `config.sessions.admission.jwt` with `allowHttp` for the in-cluster Service the suite's signer serves its JWKS behind, and the key wait also waits out a key set the admission fetched before the signer served (`signed by an unknown key` until its next refetch)
