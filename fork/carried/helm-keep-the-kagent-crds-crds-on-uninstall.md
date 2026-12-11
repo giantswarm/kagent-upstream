@@ -6,13 +6,12 @@ category: bugfix
 status: carried
 commits:
   - 'fix(helm): keep the kagent-crds CRDs on uninstall (helm.sh/resource-policy: keep)'
-  - 'fix(helm): keep the Agent and SandboxTemplate CRDs on uninstall like the rest of the chart'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3206]
   exit: file
 depends_on: []
-verified: 2026-10-20
+verified: 2026-12-11
 ---
 # fix(helm): keep the kagent-crds CRDs on uninstall (helm.sh/resource-policy: keep)
 
@@ -29,3 +28,5 @@ the `kagent-crds` chart ships the CRDs as plain templates (no `crds/` directory)
 to file — prepared in the fork: branch `upstream/kagent-crds-resource-policy-keep`
 
 kagent-dev/kagent#3206 merged 2026-10-14 (`e7d18cde`) generates the CRDs into the chart and adds no `helm.sh/resource-policy: keep` (none on upstream `main` on 2026-10-20), so it stays in `refs` as related work and the outcome stays to-file.
+
+On GA the marker covers all eight types, including EgressPolicy. The retention suite checks every generated api.kagent.dev CRD in the chart.
