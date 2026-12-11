@@ -79,6 +79,11 @@ export async function expectTurnFinished(page: Page, turn: SentTurn): Promise<vo
   ).toHaveCount(0);
 }
 
+export async function expectTranscriptSettled(page: Page): Promise<void> {
+  await expect(page.getByTestId("chat-transcript")).toBeVisible();
+  await expect(page.getByTestId("chat-mermaid-pending")).toHaveCount(0);
+}
+
 /** Sends a message and waits out the turn it starts, asserting nothing in between. */
 export async function sendAndAwaitTurn(page: Page, text: string): Promise<void> {
   await expectTurnFinished(page, await sendMessage(page, text));

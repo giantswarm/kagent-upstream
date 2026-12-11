@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test";
 import { agentChat, instances } from "../../helpers/app";
+import { expectTranscriptSettled } from "../../helpers/chat";
 
 /**
  * A turn that does not finish the way it should.
@@ -47,6 +48,7 @@ test("chat: a failed turn is reported and can be retried", async ({ page }) => {
   });
 
   await test.step("4. retrying resends and clears the previous failure", async () => {
+    await expectTranscriptSettled(page);
     await page.getByRole("button", { name: "Retry" }).click();
     // Still the failing scenario, so it fails again — the point is that the
     // retry ran at all, and that the page did not double up the user's message.

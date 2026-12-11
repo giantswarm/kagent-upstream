@@ -1,7 +1,7 @@
 import { test, expect } from "../../fixtures/test";
 import { agentChat, instances } from "../../helpers/app";
 import { pressOnce } from "../../helpers/resource";
-import { sendAndAwaitTurn } from "../../helpers/chat";
+import { expectTranscriptSettled, sendAndAwaitTurn } from "../../helpers/chat";
 
 /** The menu that is actually on screen: antd leaves a closed dropdown mounted. */
 const openMenu = (page: import("@playwright/test").Page) =>
@@ -18,6 +18,7 @@ async function openSnapshot(
   page: import("@playwright/test").Page,
   divider: import("@playwright/test").Locator,
 ) {
+  await expectTranscriptSettled(page);
   await divider.locator('[data-testid^="chat-checkpoint-open-"]').click();
   await expect(page.getByTestId("snapshot-details-body")).toBeVisible();
 }
@@ -74,6 +75,7 @@ test("chat: the mark names itself, carries its controls, and opens its record", 
   await page.goto(agentChat(instances.ready));
   await expect(dividers(page)).toHaveCount(1, { timeout: 30_000 });
 
+  await expectTranscriptSettled(page);
   const line = dividers(page).first();
   const id = ((await line.getAttribute("data-testid")) ?? "").replace(
     "chat-checkpoint-mark-",
