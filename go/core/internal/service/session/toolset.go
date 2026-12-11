@@ -248,7 +248,7 @@ func (s *Service) prepareSessionToolset(ctx context.Context, agent *apiv1.Resour
 	}
 	base, err := s.toolImages.store.GetLatestAgentRevision(ctx, agent.GetNamespace(), agent.GetName())
 	if errors.Is(err, database.ErrNotFound) {
-		return "", serviceerrors.NewFailedPrecondition("Agent does not have a ready prepared revision", err)
+		return "", s.noReadyRevisionError(ctx, agent, err)
 	}
 	if err != nil {
 		return "", serviceerrors.NewInternal("Failed to read the Agent's prepared revision", err)
@@ -256,6 +256,9 @@ func (s *Service) prepareSessionToolset(ctx context.Context, agent *apiv1.Resour
 	ctx, cancel := context.WithTimeout(ctx, toolsetPreparationTimeout)
 	defer cancel()
 	revision, _, err := s.toolImages.prepare(ctx, base, toolset, true)
+	if errors.Is(err, database.ErrNotFound) && serviceerrors.CodeOf(err) == serviceerrors.CodeFailedPrecondition {
+		return "", s.noReadyRevisionError(ctx, agent, err)
+	}
 	if err != nil {
 		return "", err
 	}

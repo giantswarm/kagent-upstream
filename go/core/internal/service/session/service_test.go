@@ -13,8 +13,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
+	kagentv1alpha3 "github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"github.com/kagent-dev/kagent/go/core/internal/database"
 	authimpl "github.com/kagent-dev/kagent/go/core/internal/httpserver/auth"
 	"github.com/kagent-dev/kagent/go/core/internal/service/serviceerrors"
@@ -924,4 +929,68 @@ func TestTheSessionReaderReadsAnySessionAndItsTombstone(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, store.records, "a person reads only their own Sessions")
 	require.Equal(t, "alice", store.getCreator)
+}
+
+func TestServiceCreateWithoutAReadyRevision(t *testing.T) {
+	agent := &apiv1.ResourceReference{Namespace: "team-a", Name: "assistant"}
+	existing := &kagentv1alpha3.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: agent.Namespace, Name: agent.Name}}
+	deleting := existing.DeepCopy()
+	deletionStarted := metav1.Now()
+	deleting.DeletionTimestamp = &deletionStarted
+	// The fake client keeps a deleting object only while a finalizer holds it.
+	deleting.Finalizers = []string{"example.com/hold"}
+	for _, state := range []struct {
+		given    string
+		agents   []ctrlclient.Object
+		noReader bool
+		answer   string
+		wantCode serviceerrors.Code
+	}{
+		{given: "no Agent", answer: "NotFound", wantCode: serviceerrors.CodeNotFound},
+		{given: "an Agent being deleted", agents: []ctrlclient.Object{deleting}, answer: "NotFound", wantCode: serviceerrors.CodeNotFound},
+		{given: "an Agent without a ready revision", agents: []ctrlclient.Object{existing}, answer: "FailedPrecondition", wantCode: serviceerrors.CodeFailedPrecondition},
+		{given: "no Agent reader", noReader: true, answer: "FailedPrecondition", wantCode: serviceerrors.CodeFailedPrecondition},
+	} {
+		for _, withTools := range []bool{false, true} {
+			t.Run(fmt.Sprintf("Given %s, when creating a session with tool images %t, assert that the answer is %s", state.given, withTools, state.answer), func(t *testing.T) {
+				request := CreateRequest{Agent: agent, RequestID: "request-1"}
+				var options []Option
+				if !state.noReader {
+					scheme := runtime.NewScheme()
+					require.NoError(t, kagentv1alpha3.AddToScheme(scheme))
+					options = append(options, WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).WithObjects(state.agents...).Build()))
+				}
+				if withTools {
+					request.ToolImages = []*apiv1.SessionToolImage{goToolImage()}
+					options = append(options, WithToolImages(toolsetPolicy(t, missingToolsetRevision{}, nil)))
+				}
+				service := NewService(&serviceTestStore{createErr: database.ErrNotFound}, serviceTestAuthorizer{}, serviceTestWorkflow{}, options...)
+				_, err := service.CreateSession(serviceTestContext("alice"), request)
+				require.Equal(t, state.wantCode, serviceerrors.CodeOf(err))
+			})
+		}
+	}
+}
+
+type missingToolsetRevision struct{ toolsetStore }
+
+func (missingToolsetRevision) GetLatestAgentRevision(context.Context, string, string) (*database.RuntimeRevision, error) {
+	return nil, database.ErrNotFound
+}
+
+type missingToolsetReservation struct{ toolsetStore }
+
+func (missingToolsetReservation) ReserveToolsetRevision(context.Context, database.RuntimeRevision) error {
+	return database.ErrNotFound
+}
+
+func TestDeletedAgentDuringToolsetReservation(t *testing.T) {
+	store, templates, _ := toolsetFixture(t)
+	scheme := runtime.NewScheme()
+	require.NoError(t, kagentv1alpha3.AddToScheme(scheme))
+	service := NewService(store, serviceTestAuthorizer{}, serviceTestWorkflow{},
+		WithToolImages(toolsetPolicy(t, missingToolsetReservation{store}, templates)),
+		WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).Build()))
+	_, err := createToolsetSession(t, service, goToolImage())
+	requireServiceCode(t, err, serviceerrors.CodeNotFound)
 }
