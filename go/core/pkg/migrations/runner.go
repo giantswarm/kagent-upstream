@@ -66,6 +66,9 @@ func BuiltinSourcesInSchema(vectorEnabled bool, schema, vectorSchema string) []S
 		TrackingTable: coreTrackingTable,
 		FS:            FS,
 		Dir:           "core",
+		PreCheck: func(ctx context.Context, pool *pgxpool.Pool) error {
+			return CheckLegacyBaseline(ctx, pool, schema)
+		},
 	}}
 	if vectorEnabled {
 		sources[0].VectorSchema = vectorSchema
