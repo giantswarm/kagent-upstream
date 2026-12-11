@@ -26,3 +26,4 @@ the hosted runners spend up to 16 minutes on the setup before the e2e tests star
 ## History
 
 fork-only: upstream's Blacksmith runners finish the setup in time for its 30/40 pair
+- 2026-12-11: re-seated on kagent v1.0.1 with the job's bound moved instead of go test's: upstream's `Run e2e tests` step alone takes 11 to 18 minutes on `release/v1.0.x` (gVisor and microVM lanes, before the fork's NFS lane and tests), so `-timeout=30m` stays and `timeout-minutes` goes from 40 to 50 (up to 16 minutes of setup, the 30 of go test, and the dump and upload)

@@ -71,7 +71,10 @@ jobs:
       # Bound runtime concurrency separately from the runner's build capacity.
       E2E_PARALLEL: ${{ inputs.e2e_parallel || '4' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The setup before the tests takes up to 16 minutes on hosted runners, and
+    # go test's own -timeout (30m) must fire before this one, so a test that
+    # hangs still prints its goroutine dump and the logs upload.
+    timeout-minutes: 50
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
