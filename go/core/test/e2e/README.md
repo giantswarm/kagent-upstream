@@ -203,6 +203,15 @@ atelet:
     - --localhost-registry-replacement=kind-registry:5000
 ```
 
+The egress credential tests also need a CA that the egress gateway trusts on
+upstream HTTPS. Substrate's gateway validates upstreams against
+`/etc/ssl/certs/ca-certificates.crt` only, so create a CA, mount the system
+bundle plus its certificate over that file in the `atenet-egress` Deployment,
+and export `KAGENT_E2E_EGRESS_CA_FILE` and `KAGENT_E2E_EGRESS_CA_KEY_FILE` with
+the paths of its certificate and key, as the CI job does on every run. Golden
+boots fetch git sources in atespace `ate-golden`, so its credential provider
+policy must allow namespace `kagent`, next to the `kagent` atespace's.
+
 ```bash
 KAGENT_E2E_RUNTIME_IMAGE=<registry>/kagent-dev/kagent/golang-adk@sha256:<digest> \
 KAGENT_E2E_BYO_IMAGE=<registry>/kagent-dev/kagent/byo-a2a@sha256:<digest> \
@@ -244,6 +253,20 @@ OTLP endpoints as `http://e2e-otlp.kagent.svc.cluster.local:14317` and apply
 reachable IPv4 address. Its Service and EndpointSlice route to the receiver.
 `TestMCPInteraction` starts `mockmcp` on the same reachable host, registers it
 as a `RemoteMCPServer`, and verifies an actual `tools/call` request.
+
+`TestMCPCredentialDelivery` and `TestGitArtifactCredentialDelivery` prove the
+egress credential contract through Substrate's egress gateway: a
+`RemoteMCPServer` `headersFrom` `Authorization` on every harness, and git skill
+and plugin sources with a `credentialRef`. A client sends its binding's header
+carrying a placeholder, and the gateway replaces the value with the Secret's.
+The gateway replaces only a header the request carries, so each test records
+what its upstream received and requires the Secret value on every request and
+the placeholder on none; a client that sends no header fails. The git upstream
+is `git http-backend` on the test host (which needs `git`), served over HTTPS
+under a cluster Service name the binding matches, with a certificate from the
+CA above. A Session's sandbox then requests the same source: the gateway must
+replace no header of its requests, since the credential binds the golden boot
+only.
 
 `TestSessionContextCompaction` clones the `kagent` Harness into one whose
 `spec.kagent.compaction` fires a sliding window after two turns, with a
