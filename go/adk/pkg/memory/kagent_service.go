@@ -37,7 +37,8 @@ type Config struct {
 	// TTLDays is the TTL for memory entries in days (0 uses server default of 15)
 	TTLDays int64
 	// EmbeddingConfig for generating embeddings (optional but recommended)
-	EmbeddingConfig *configv1.ADKEmbeddingConfig
+	EmbeddingConfig   *configv1.ADKEmbeddingConfig
+	ModelAgentHeaders map[string]string
 	// Model for session summarization (optional)
 	Model adkmodel.LLM
 }
@@ -52,7 +53,8 @@ func New(cfg Config) (*KagentMemoryService, error) {
 		return nil, fmt.Errorf("embedding config is required")
 	}
 	embClient, err := embedding.New(embedding.Config{
-		EmbeddingConfig: cfg.EmbeddingConfig,
+		EmbeddingConfig:   cfg.EmbeddingConfig,
+		ModelAgentHeaders: cfg.ModelAgentHeaders,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding client: %w", err)

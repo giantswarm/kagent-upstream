@@ -174,9 +174,10 @@ func run(logLevel, host, port, configDir string) error {
 	var memoryService *kagentmemory.KagentMemoryService
 	if agentConfig.Memory != nil {
 		memSvc, err := kagentmemory.New(kagentmemory.Config{
-			ControllerClient: controllerClient,
-			TTLDays:          agentConfig.Memory.TtlDays,
-			EmbeddingConfig:  agentConfig.Memory.Embedding,
+			ControllerClient:  controllerClient,
+			TTLDays:           agentConfig.Memory.TtlDays,
+			EmbeddingConfig:   agentConfig.Memory.Embedding,
+			ModelAgentHeaders: config.ModelAgentHeaders(compiled),
 		})
 		if err != nil {
 			return fmt.Errorf("create memory service: %w", err)

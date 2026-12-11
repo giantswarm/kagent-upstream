@@ -134,6 +134,9 @@ func TestCompileProviderCredentials(t *testing.T) {
 				}
 				gotEnvironment[variable.Name] = variable.Value
 			}
+			if got := gotEnvironment[claudeconfig.AnthropicCustomHeadersEnvName]; got != "x-kagent-agent: assistant\nx-kagent-agent-namespace: test" {
+				t.Fatalf("Claude model headers = %q", got)
+			}
 			for name, value := range tt.wantEnv {
 				if gotEnvironment[name] != value {
 					t.Errorf("environment[%s] = %q, want %q", name, gotEnvironment[name], value)
@@ -194,12 +197,13 @@ func TestCompileRejectsProviderOwnedHarnessEnvironment(t *testing.T) {
 		APIKeySecret: "model-auth", APIKeySecretKey: "api-key",
 	}
 	input, reader := testInput(t, model, map[string][]byte{"api-key": []byte("secret")})
-	value := "http://mock.example.com"
-	input.Harness.Spec.Env = []v1alpha3.RuntimeEnvVar{{Name: claudeconfig.AnthropicBaseURLEnvName, Value: value}}
-	_, err := NewCompiler(krt.TestingDummyContext{}, reader, testRuntimeDefaults()).Compile(context.Background(), input)
-	var validation *translator.ValidationError
-	if !errors.As(err, &validation) {
-		t.Fatalf("Compile() error = %v, want validation error", err)
+	for _, name := range []string{claudeconfig.AnthropicBaseURLEnvName, claudeconfig.AnthropicCustomHeadersEnvName} {
+		input.Harness.Spec.Env = []v1alpha3.RuntimeEnvVar{{Name: name, Value: "override"}}
+		_, err := NewCompiler(krt.TestingDummyContext{}, reader, testRuntimeDefaults()).Compile(t.Context(), input)
+		var validation *translator.ValidationError
+		if !errors.As(err, &validation) {
+			t.Fatalf("Compile() with Harness env %s = %v, want validation error", name, err)
+		}
 	}
 }
 

@@ -23,6 +23,29 @@ func createTestJWT(claims map[string]any) string {
 	return header + "." + payloadB64 + "." + signature
 }
 
+func TestProxyReportingUsername(t *testing.T) {
+	for _, test := range []struct {
+		name, claim, want string
+		claims            map[string]any
+	}{
+		{"verified email", "email", "sender@example.test", map[string]any{"email": "sender@example.test", "email_verified": true}},
+		{"unverified email", "email", "", map[string]any{"email": "sender@example.test", "email_verified": false}},
+		{"missing mapped claim", "email", "", map[string]any{"sub": "principal-subject"}},
+		{"mapped username", "preferred_username", "sender", map[string]any{"preferred_username": "sender"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			token := createTestJWT(test.claims)
+			session, err := authimpl.NewProxyAuthenticator(test.claim).Authenticate(t.Context(), http.Header{"Authorization": {"Bearer " + token}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := session.Principal().ReportingUsername; got != test.want {
+				t.Errorf("reporting username = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestProxyAuthenticator_Authenticate(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -44,7 +44,8 @@ type Client struct {
 
 // Config for creating an embedding client.
 type Config struct {
-	EmbeddingConfig *configv1.ADKEmbeddingConfig
+	EmbeddingConfig   *configv1.ADKEmbeddingConfig
+	ModelAgentHeaders map[string]string
 }
 
 // New creates a new embedding client.
@@ -55,7 +56,7 @@ func New(cfg Config) (*Client, error) {
 	if cfg.EmbeddingConfig.Model == "" {
 		return nil, fmt.Errorf("embedding model is required")
 	}
-	p, err := newProvider(cfg.EmbeddingConfig)
+	p, err := newProvider(cfg.EmbeddingConfig, cfg.ModelAgentHeaders)
 	if err != nil {
 		return nil, err
 	}
@@ -65,20 +66,20 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
-func newProvider(cfg *configv1.ADKEmbeddingConfig) (provider, error) {
+func newProvider(cfg *configv1.ADKEmbeddingConfig, headers map[string]string) (provider, error) {
 	switch cfg.Provider {
 	case "azure_openai":
-		return newAzureOpenAIProvider(cfg, nil)
+		return newAzureOpenAIProvider(cfg, nil, headers)
 	case "ollama":
-		return newOllamaProvider(cfg)
+		return newOllamaProvider(cfg, headers)
 	case "gemini", "vertex_ai":
 		return &geminiProvider{config: cfg}, nil
 	case "bedrock":
 		return &bedrockProvider{config: cfg}, nil
 	case "foundry":
-		return newFoundryProvider(cfg, nil)
+		return newFoundryProvider(cfg, nil, headers)
 	default: // "openai", "", and unknown providers
-		return newOpenAIProvider(cfg)
+		return newOpenAIProvider(cfg, headers)
 	}
 }
 
@@ -98,9 +99,9 @@ type openAIProvider struct {
 	client openai.Client
 }
 
-func newOpenAIProvider(cfg *configv1.ADKEmbeddingConfig) (*openAIProvider, error) {
+func newOpenAIProvider(cfg *configv1.ADKEmbeddingConfig, headers map[string]string) (*openAIProvider, error) {
 	apiKey := env.OpenAIAPIKey.Get()
-	httpClient, err := embeddingHTTPClient(cfg)
+	httpClient, err := embeddingHTTPClient(cfg, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +165,7 @@ type azureOpenAIProvider struct {
 
 // newAzureOpenAIProvider builds an Azure OpenAI embedding provider. Tests can
 // inject a credential with cred; a nil cred uses the default Azure credential.
-func newAzureOpenAIProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.TokenCredential) (*azureOpenAIProvider, error) {
+func newAzureOpenAIProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.TokenCredential, headers map[string]string) (*azureOpenAIProvider, error) {
 	apiVersion := cfg.ApiVersion
 	if apiVersion == "" {
 		apiVersion = env.OpenAIAPIVersion.Get()
@@ -188,7 +189,7 @@ func newAzureOpenAIProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.Token
 	if deployment == "" {
 		deployment = cfg.Model
 	}
-	httpClient, err := embeddingHTTPClient(cfg)
+	httpClient, err := embeddingHTTPClient(cfg, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +234,7 @@ type ollamaProvider struct {
 	client *api.Client
 }
 
-func newOllamaProvider(cfg *configv1.ADKEmbeddingConfig) (*ollamaProvider, error) {
+func newOllamaProvider(cfg *configv1.ADKEmbeddingConfig, headers map[string]string) (*ollamaProvider, error) {
 	host := cfg.BaseUrl
 	if host == "" {
 		host = env.OllamaAPIBase.Get()
@@ -246,7 +247,7 @@ func newOllamaProvider(cfg *configv1.ADKEmbeddingConfig) (*ollamaProvider, error
 	if err != nil {
 		return nil, fmt.Errorf("invalid Ollama host URL %q: %w", host, err)
 	}
-	httpClient, err := embeddingHTTPClient(cfg)
+	httpClient, err := embeddingHTTPClient(cfg, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -373,9 +374,10 @@ type bedrockEmbeddingResponse struct {
 	Embedding []float32 `json:"embedding"`
 }
 
-func embeddingHTTPClient(cfg *configv1.ADKEmbeddingConfig) (*http.Client, error) {
+func embeddingHTTPClient(cfg *configv1.ADKEmbeddingConfig, headers map[string]string) (*http.Client, error) {
 	timeout := 5 * time.Minute
 	return models.BuildHTTPClient(models.TransportConfig{
+		Headers:               headers,
 		TLSInsecureSkipVerify: cfg.TlsInsecureSkipVerify,
 		TLSCACertPath:         cfg.TlsCaCertPath,
 		TLSDisableSystemCAs:   cfg.TlsDisableSystemCas,
@@ -435,7 +437,7 @@ type foundryProvider struct {
 
 // newFoundryProvider builds a Foundry embedding provider. Tests can inject a
 // credential with cred; a nil cred uses the default Azure credential.
-func newFoundryProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.TokenCredential) (*foundryProvider, error) {
+func newFoundryProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.TokenCredential, headers map[string]string) (*foundryProvider, error) {
 	deployment := cfg.Deployment
 	if deployment == "" {
 		deployment = cfg.Model
@@ -447,7 +449,7 @@ func newFoundryProvider(cfg *configv1.ADKEmbeddingConfig, cred azureai.TokenCred
 	if deployment == "" {
 		return nil, fmt.Errorf("deployment is required for Foundry embeddings")
 	}
-	httpClient, err := embeddingHTTPClient(cfg)
+	httpClient, err := embeddingHTTPClient(cfg, headers)
 	if err != nil {
 		return nil, err
 	}
