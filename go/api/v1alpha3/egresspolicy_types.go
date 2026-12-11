@@ -66,6 +66,7 @@ type EgressAuthentication struct {
 // +genclient
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:path=egresspolicies,singular=egresspolicy,scope=Namespaced,categories=kagent
+// +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
 
 // EgressPolicy is a reusable grant of additional network access. Workloads in its
 // namespace select it explicitly; changes update their existing runtime Actors.

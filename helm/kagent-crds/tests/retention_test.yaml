@@ -1,0 +1,9 @@
+suite: CRD retention
+templates:
+  - templates/api.kagent.dev_*.yaml
+tests:
+  - it: keeps each API and its resources when the release is uninstalled
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
