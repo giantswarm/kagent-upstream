@@ -12,6 +12,14 @@ ARG BUILD_PACKAGE=core/cmd/controller/main.go
 WORKDIR /workspace
 # Copy the Go module manifests
 COPY go.mod go.sum .
+# go mod download retries a transient proxy error; a missing module still fails on the third attempt.
+RUN --mount=type=cache,target=/root/go/pkg/mod,rw \
+    --mount=type=cache,target=/root/.cache/go-build,rw \
+    for attempt in 1 2 3; do \
+        go mod download && break; \
+        status=$?; [ "$attempt" -lt 3 ] || exit "$status"; \
+        echo "go mod download failed (attempt $attempt of 3), retrying in 5s" >&2; sleep 5; \
+    done
 # Copy all source
 COPY api/ api/
 COPY core/ core/
