@@ -18,7 +18,7 @@ import (
 
 const (
 	Version            = 4
-	PinnedCodexVersion = "0.161.0"
+	PinnedCodexVersion = "0.174.0"
 )
 
 var nativeNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
