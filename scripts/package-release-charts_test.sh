@@ -39,7 +39,7 @@ release() {
 render_images() {
   local archive="$1"
   shift
-  helm template release "$archive" --show-only templates/controller-configmap.yaml "$@" > "$scratch/rendered.yaml"
+  helm --kubeconfig /dev/null template release "$archive" --show-only templates/controller-configmap.yaml "$@" > "$scratch/rendered.yaml"
   yq -o=json '.data["controller.yaml"] | from_yaml | .harnessImages' \
     "$scratch/rendered.yaml" > "$scratch/rendered.json"
 }
@@ -191,15 +191,38 @@ for runtime in docker podman; do
   done
 done
 
-check="publish action writes metadata to the artifact upload path"
-for image in golang-adk claude-harness codex-harness; do
-  rm "$metadata_dir/$image.json"
-  PATH="$scratch/bin:$PATH" CI=true AWK=awk RUNNER_TEMP="$metadata_dir" IMAGE="$image" \
-    VERSION="$version" DOCKER_BUILDER='docker buildx build' \
-    bash -c 'cd "$1"; eval "$2"' _ "$root" \
-    "$(yq '.runs.steps[] | select(.name == "Build and push image") | .run' "$root/.github/actions/publish-image/action.yaml")" > "$scratch/command.log" 2>&1
-  jq -e '.["containerimage.digest"] | startswith("sha256:")' "$metadata_dir/$image.json" >/dev/null
-done
+check="CircleCI packages the three published multi-architecture images"
+cat > "$scratch/bin/oras" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1 $2 $3" == "manifest fetch --descriptor" ]]
+case "$4" in
+  "$FIXTURE_REPO/golang-adk:$FIXTURE_VERSION") char=a ;;
+  "$FIXTURE_REPO/claude-harness:$FIXTURE_VERSION") char=b ;;
+  "$FIXTURE_REPO/codex-harness:$FIXTURE_VERSION") char=c ;;
+  *) exit 1 ;;
+esac
+jq -n --arg char "$char" --arg mediaType "${FIXTURE_MEDIA_TYPE:-application/vnd.oci.image.index.v1+json}" \
+  '{mediaType: $mediaType, digest: ("sha256:" + ($char * 64))}'
+EOF
+chmod +x "$scratch/bin/oras"
+repository=registry.example/team/kagent
+if PATH="$scratch/bin:$PATH" FIXTURE_REPO="$repository" FIXTURE_VERSION="$version" \
+  FIXTURE_MEDIA_TYPE=application/vnd.oci.image.manifest.v1+json \
+  "$root/scripts/fork/runtime-image-metadata.sh" "$repository" "$version" "$metadata_dir"; then
+  echo 'Expected single-platform runtime metadata to be rejected' >&2
+  exit 1
+fi
+PATH="$scratch/bin:$PATH" FIXTURE_REPO="$repository" FIXTURE_VERSION="$version" \
+  "$root/scripts/fork/runtime-image-metadata.sh" "$repository" "$version" "$metadata_dir"
+release helm-release RUNTIME_IMAGE_REPOSITORY="$repository"
+render_images "$archive"
+jq -e --arg repo "$repository" --arg version "$version" '
+  .release == $version and
+  .kagent == ($repo + "/golang-adk@sha256:" + ("a" * 64)) and
+  .claude == ($repo + "/claude-harness@sha256:" + ("b" * 64)) and
+  .codex == ($repo + "/codex-harness@sha256:" + ("c" * 64))
+' "$scratch/rendered.json" >/dev/null
 
 check="dry-run chart install does not build images"
 PATH="$scratch/bin:$PATH" release -n helm-test-install
