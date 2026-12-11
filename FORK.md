@@ -565,6 +565,8 @@ have and the script does not list.
   belongs to the agent-platform charts, not to this line.
 - Never commit to `main` (the mirror), `sync/**` or `ledger`.
 
+The GA bash tool inherits the Actor environment. Provider credentials are injected at egress and the runtime reads the bootstrap bundle from disk. This retires `fix(adk): run bash tool commands on an allowlisted environment`, `feat(harness): preserve declared shell environment values` and `fix(adk): keep accepted shell environment fields literal`. Per-turn Git authorship remains a separate carry.
+
 ## Ledger
 
 Machine-written, on the `ledger` branch: [`builds.md`](../../blob/ledger/builds.md) — one row per published

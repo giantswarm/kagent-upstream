@@ -12,7 +12,7 @@ upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3014]
   exit: 'upstream provides authenticated per-turn git identity; forge CLI configuration is platform-owned and no longer implemented by the runtime'
-depends_on: [adk-run-bash-tool-commands-on-an-allowlisted, runtime-name-the-agent-and-the-user]
+depends_on: [runtime-name-the-agent-and-the-user]
 verified: 2026-11-20
 ---
 # feat(adk): run bash tool commands as the person of the turn
