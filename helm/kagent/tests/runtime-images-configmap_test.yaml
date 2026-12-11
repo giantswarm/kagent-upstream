@@ -59,3 +59,9 @@ tests:
                 pinnedImages:
                 - local.example/adk@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 - local.example/tools@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+
+  - it: should notify Flux when only the runtime images change
+    asserts:
+      - equal:
+          path: metadata.labels["reconcile.fluxcd.io/watch"]
+          value: Enabled

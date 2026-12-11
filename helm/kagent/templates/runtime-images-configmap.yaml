@@ -17,6 +17,7 @@ metadata:
   name: {{ include "kagent.fullname" . }}-images
   namespace: {{ .Release.Namespace }}
   labels:
+    reconcile.fluxcd.io/watch: Enabled
     {{- include "kagent.labels" . | nindent 4 }}
 data:
   substrate-values.yaml: |
