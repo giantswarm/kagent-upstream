@@ -10,11 +10,14 @@ import (
 
 	a2atype "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/kagent-dev/mockllm"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/metadata"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 )
@@ -38,6 +41,10 @@ func TestE2EClaudeMockBuiltinToolEvents(t *testing.T) {
 	assertToolEvents(t, streamed.toolEvents, "Bash", "Read")
 	persisted := getTask(t, fixture, streamed.taskID)
 	assertToolEvents(t, taskToolEvents(persisted), "Bash", "Read")
+	usage, ok := apia2a.UsageFromMetadata(persisted.Metadata)
+	require.True(t, ok, "completed Claude task is missing token usage")
+	require.Positive(t, usage.InputTokens)
+	require.Positive(t, usage.OutputTokens)
 }
 
 func TestE2EClaudeMockLocalSubagentRouting(t *testing.T) {
@@ -167,16 +174,24 @@ func assertNoClaudeChildSession(t *testing.T, fixture *interactionFixture, child
 func TestE2EClaudeMockWholeServerMCP(t *testing.T) {
 	t.Parallel()
 	target := interactionTarget(t)
+	t.Run("direct", func(t *testing.T) { testClaudeWholeServerMCP(t, target, false) })
+	t.Run("token passthrough", func(t *testing.T) { testClaudeWholeServerMCP(t, target, true) })
+}
+
+func testClaudeWholeServerMCP(t *testing.T, target string, passthrough bool) {
+	t.Helper()
 	mcpURL, mcpMock := startMCPMock(t)
 
 	kube := interactionKubeClient(t)
-	mcpServer := createClaudeMCPServer(t, kube, mcpURL)
+	mcpServer := createClaudeMCPServer(t, kube, mcpURL, passthrough)
 	toolName := "mcp__" + mcpServer.Name + "__add_numbers"
 	llmURL := startClaudeResourceMockLLM(t, toolName)
 	model := createClaudeMockModel(t, kube, llmURL)
 	template := createClaudeMCPTemplate(t, kube, model.Name, mcpServer.Name, false)
 	fixture := newInteractionFixtureForHarnessTemplate(t, target, claudeE2EHarness, template)
 
+	const caller = "Bearer e2e-claude-turn"
+	fixture.ctx = metadata.AppendToOutgoingContext(fixture.ctx, "authorization", caller)
 	streamed := sendStreaming(t, fixture, "Add 3 and 5 using the configured MCP server.")
 	if streamed.state != a2atype.TaskStateCompleted || !strings.Contains(streamed.text, "CLAUDE_MCP_DONE result is 8") {
 		t.Fatalf("whole-server MCP task state = %s, text = %q, failure = %q", streamed.state, streamed.text, streamed.failureText)
@@ -184,15 +199,21 @@ func TestE2EClaudeMockWholeServerMCP(t *testing.T) {
 	assertToolEvents(t, streamed.toolEvents, toolName)
 	assertToolEvents(t, taskToolEvents(getTask(t, fixture, streamed.taskID)), toolName)
 
+	var calls int
 	for _, request := range mcpMock.Requests() {
 		if bytes.Contains(request.Body, []byte(`"method":"tools/call"`)) && bytes.Contains(request.Body, []byte(`"name":"add_numbers"`)) {
-			return
+			calls++
+			if passthrough {
+				require.True(t, request.Headers.Get("Authorization") == caller, "opted-in MCP call needs the turn credential")
+			} else {
+				require.Zero(t, len(request.Headers.Values("Authorization")), "direct MCP call must omit the turn credential")
+			}
 		}
 	}
-	t.Fatal("mock MCP server did not receive an add_numbers tool call")
+	require.Positive(t, calls, "mock MCP server did not receive an add_numbers tool call")
 }
 
-func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string) *v1alpha3.RemoteMCPServer {
+func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string, passthrough bool) *v1alpha3.RemoteMCPServer {
 	t.Helper()
 	server := &v1alpha3.RemoteMCPServer{
 		ObjectMeta: metav1.ObjectMeta{GenerateName: "claude-resources-", Namespace: "kagent"},
@@ -201,6 +222,9 @@ func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string) 
 			Protocol:    v1alpha3.RemoteMCPServerProtocolStreamableHttp,
 			URL:         mcpURL,
 		},
+	}
+	if passthrough {
+		server.Spec.TokenPassthrough = new(true)
 	}
 	if err := kube.Create(t.Context(), server); err != nil {
 		t.Fatalf("create Claude RemoteMCPServer: %v", err)
