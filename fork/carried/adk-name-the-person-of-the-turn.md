@@ -9,7 +9,7 @@ commits:
 upstream:
   outcome: fork-only
   refs: []
-  exit: 'leaves with writable shares: upstream''s shares are read-only (docs/architecture/a2a-transports.md), so upstream runs no turn whose sender is not the owner and its request span already names the trusted user. The row drops when writable shares move out of the fork (the share-modes follow-up, giantswarm/giantswarm#39847, e.g. a session manager on kagent''s public API), or earlier if kagent-dev/kagent#3327 lands and its per-turn event naming the verified sender is what traces are read for. Test: TestRuntimeDialerRunsASharedTurnInTheOwnersSession, TestRequestSpanNamesThePersonOfTheTurn; the S7 shared-turn check reads user.id on the runtime''s invoke_agent span. Re-check: at each re-pin. Owner: Quentin'
+  exit: 'leaves with writable shares: upstream''s shares are read-only (docs/architecture/a2a-transports.md), so upstream runs no turn whose sender is not the owner and its request span already names the trusted user. The row drops when writable shares move out of the fork (for example, a session manager on kagent''s public API), or earlier if kagent-dev/kagent#3327 lands and its per-turn event naming the verified sender is what traces are read for. Test: TestRuntimeDialerRunsASharedTurnInTheOwnersSession, TestRequestSpanNamesThePersonOfTheTurn; the S7 shared-turn check reads user.id on the runtime''s invoke_agent span. Re-check: at each re-pin. Owner: Quentin'
 depends_on: [a2agateway-run-a-turn-a-share]
 verified: 2026-12-10
 ---
