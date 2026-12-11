@@ -5,6 +5,9 @@ metadata:
   namespace: {{ include "kagent.namespace" . }}
   labels:
     {{- include "kagent.labels" . | nindent 4 }}
+    {{- if eq .Values.config.server.auth.mode "trusted-proxy" }}
+    kagent.dev/discovery: disabled
+    {{- end }}
 spec:
   description: "Kagent API tools for Sessions, checkpoints, and sandboxes"
   protocol: STREAMABLE_HTTP
