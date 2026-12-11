@@ -5,24 +5,24 @@ theme: session-lifecycle
 category: bugfix
 status: carried
 commits:
-  - 'fix(session): end a turn whose runtime is lost after it took the input'
+  - 'fix(session): settle accepted sends after a confirmed runtime crash'
 upstream:
   outcome: to-file
-  refs: []
-  exit: design issue per family
+  refs: [kagent-dev/kagent#3399]
+  exit: remove when upstream recovery on send covers interrupted responses after acceptance
 depends_on: []
-verified: 2026-10-19
+verified: 2026-12-11
 ---
-# fix(session): end a turn whose runtime is lost after it took the input
+# Recover the response to an accepted send
 
 ## Change
 
-`fix(session): end a turn whose runtime is lost after it took the input`
+When a unary or streaming connection breaks, the gateway looks up the task by the accepted message ID. For an active task with automatic recovery enabled, the Session service attempts the bounded, update-authorized RevertSession operation and reads the durable task result.
 
 ## Reason
 
-a turn that a runtime took before its worker went away, so that its stream broke without a boundary, hung the caller's send in the gateway's wait for the turn's boundary until the caller's own deadline, and the session kept the turn as active work until the stalled-turn sweep an hour later; and the idle worker's claim on the session's last boundary, whose Pause Substrate refused on the crashed Actor, outlived the session's failure, so the failed session's delete was refused for as long as the claim stood (giantswarm/kagent-upstream#204: `TestSessionRuntimeLostFailsTheSession` flaked in the gVisor e2e lane on whichever of the two the probe send met, 81 s or 305 s instead of 39 s). The gateway asks whether the runtime is lost before waiting on a turn the runtime took, ends the turn `FAILED` with the loss and answers the send with it at once; `FailSession` releases the session's idle work, claimed or not; the e2e bounds each probe send and reports the last answer
+A runtime can crash after accepting the input and before publishing the response. The original sender needs the failed task. A later send with a new message ID can trigger recovery independently.
 
 ## History
 
-to file with the lost-runtime family
+The consumed fix followed a broken stream into a fork-specific lost-turn workflow. GA supplies crash confirmation, generation checks, task settlement and idle-claim cleanup through kagent-dev/kagent#3399.

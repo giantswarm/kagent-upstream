@@ -1082,3 +1082,30 @@ func TestGatewayRepointsAQuiescedRuntimeBeforeTheTurnDialsIt(t *testing.T) {
 		})
 	}
 }
+
+func TestBrokenSendRecoversItsAcceptedTask(t *testing.T) {
+	for _, transport := range []string{"unary", "stream"} {
+		t.Run("Given an accepted turn, when its "+transport+" connection breaks, assert that the sender receives the settled failure", func(t *testing.T) {
+			session := gatewayTestSession()
+			task := &a2atype.Task{ID: "runtime-task", ContextID: session.ContextId, Status: a2atype.TaskStatus{State: a2atype.TaskStateWorking}}
+			store := &gatewayTestStore{session: session, task: task, replay: task}
+			store.onRevert = func() { task.Status.State = a2atype.TaskStateFailed }
+			runtime := &gatewayTestRuntime{task: task, onSend: func() error { return a2atype.ErrInternalError }}
+			gateway := newTestGateway(store, &gatewayTestAuthorizer{}, &gatewayTestDialer{client: gatewayTestClient(t, runtime)}, gatewayTestURL)
+			if transport == "unary" {
+				result, err := gateway.SendMessage(gatewayTestContext(), gatewayTestRequest())
+				require.NoError(t, err)
+				require.Equal(t, task, result)
+			} else {
+				var states []a2atype.TaskState
+				for event, err := range gateway.SendStreamingMessage(gatewayTestContext(), gatewayTestRequest()) {
+					require.NoError(t, err)
+					states = append(states, event.(*a2atype.Task).Status.State)
+				}
+				require.Equal(t, []a2atype.TaskState{a2atype.TaskStateWorking, a2atype.TaskStateFailed}, states)
+			}
+			require.Equal(t, a2atype.TaskStateFailed, task.Status.State)
+			require.Equal(t, 1, store.reserveCalls)
+		})
+	}
+}

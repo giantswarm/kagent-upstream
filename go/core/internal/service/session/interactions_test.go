@@ -172,7 +172,7 @@ func TestInteractionsEnforcePermissionsWithoutGateway(t *testing.T) {
 			return err
 		}},
 		{name: "accepted message", verb: auth.VerbCreate, call: func(ctx context.Context, s *InteractionService, agent types.NamespacedName) error {
-			_, err := s.GetTaskByMessage(ctx, agent, &a2atype.Message{ID: "input", ContextID: id})
+			_, err := s.RecoverAcceptedSend(ctx, agent, &a2atype.Message{ID: "input", ContextID: id}, nil)
 			return err
 		}},
 		{name: "revoke send", verb: auth.VerbCreate, call: func(ctx context.Context, s *InteractionService, agent types.NamespacedName) error {
