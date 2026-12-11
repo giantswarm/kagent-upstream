@@ -357,6 +357,13 @@ var ErrRuntimeUnrecoverable = a2atype.NewError(a2atype.ErrUnsupportedOperation, 
 // admitted, so the send keeps the answer it would give without recovery.
 var errRecoveryUnavailable = errors.New("crash recovery unavailable for this send")
 
+func (s *InteractionService) revertForSend(ctx context.Context, sessionID string) error {
+	attempt, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.recoveryWait)
+	defer cancel()
+	_, err := s.sessions.Revert(attempt, sessionID)
+	return err
+}
+
 // recoverForSend reverts a crashed runtime for a send that found it, waiting at
 // most recoveryWait. It returns nil once the runtime is healthy or restored, and
 // ErrRuntimeUnrecoverable for a lost one. Otherwise the stored Session decides: an
@@ -366,9 +373,7 @@ var errRecoveryUnavailable = errors.New("crash recovery unavailable for this sen
 // sending alone does not grant. The attempt ignores the caller's cancellation, so
 // a disconnect does not cut it short.
 func (s *InteractionService) recoverForSend(ctx context.Context, sessionID string) error {
-	attempt, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.recoveryWait)
-	defer cancel()
-	_, err := s.sessions.Revert(attempt, sessionID)
+	err := s.revertForSend(ctx, sessionID)
 	if err == nil {
 		return nil
 	}
@@ -387,9 +392,8 @@ func (s *InteractionService) recoverForSend(ctx context.Context, sessionID strin
 	return errRecoveryUnavailable
 }
 
-// GetTaskByMessage reads only the task that accepted this input. It uses the
-// send's permissions and Session scope, so recovery cannot expose another task.
-func (s *InteractionService) GetTaskByMessage(ctx context.Context, agent types.NamespacedName, message *a2atype.Message) (*a2atype.Task, error) {
+// RecoverAcceptedSend reads the durable response for the message whose connection broke.
+func (s *InteractionService) RecoverAcceptedSend(ctx context.Context, agent types.NamespacedName, message *a2atype.Message, historyLength *int) (*a2atype.Task, error) {
 	session, err := s.messageSession(ctx, agent, message)
 	if err != nil {
 		return nil, err
@@ -398,7 +402,14 @@ func (s *InteractionService) GetTaskByMessage(ctx context.Context, agent types.N
 	if err != nil {
 		return nil, interactionStoreError(ctx, err)
 	}
-	return task, nil
+	if s.automaticRecovery && (task.Status.State == a2atype.TaskStateWorking || task.Status.State == a2atype.TaskStateSubmitted) {
+		// Admission settles the interrupted task even if restoring its Actor takes another attempt.
+		// Only the persisted task can answer an input the runtime already accepted.
+		if err := s.revertForSend(ctx, session.Id); err != nil {
+			logging.FromContext(ctx).WarnContext(ctx, "recover interrupted send", "session_id", session.Id, "error", err)
+		}
+	}
+	return s.awaitBoundary(ctx, session.Id, task.ID, historyLength)
 }
 
 // GetSettledTask waits for an already staged save to be published after native

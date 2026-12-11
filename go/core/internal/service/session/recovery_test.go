@@ -803,3 +803,38 @@ func TestCrashAtTheRestoredSnapshotIsTheLoss(t *testing.T) {
 		})
 	}
 }
+
+func TestAcceptedSendReadsItsDurableOutcome(t *testing.T) {
+	for _, scenario := range []struct {
+		name       string
+		automatic  bool
+		denyUpdate bool
+		state      ateapipb.ActorState
+		want       a2a.TaskState
+	}{
+		{name: "a crashed Actor", automatic: true, state: ateapipb.ActorState_ACTOR_STATE_CRASHED, want: a2a.TaskStateFailed},
+		{name: "a running Actor", automatic: true, state: ateapipb.ActorState_ACTOR_STATE_RUNNING, want: a2a.TaskStateWorking},
+		{name: "automatic recovery disabled", state: ateapipb.ActorState_ACTOR_STATE_CRASHED, want: a2a.TaskStateWorking},
+		{name: "a sender without update permission", automatic: true, denyUpdate: true, state: ateapipb.ActorState_ACTOR_STATE_CRASHED, want: a2a.TaskStateWorking},
+	} {
+		t.Run("Given "+scenario.name+", when a sender recovers an interrupted response, assert that the stored task is "+string(scenario.want), func(t *testing.T) {
+			store, actors, session, task, _ := crashedTurnFixture(t)
+			actors.actors[actorKey("team-a", substrate.ActorName(session.Id))].Status.State = scenario.state
+			authorizer := &verbAuthorizer{}
+			if scenario.denyUpdate {
+				authorizer.denied = auth.VerbUpdate
+				authorizer.err = serviceerrors.NewPermissionDenied("denied", nil)
+			}
+			workflow := NewActorWorkflow(store, actors, make(chan struct{}, 1), time.Second)
+			interactions := NewInteractionService(store, nil, NewService(store, authorizer, workflow), false, scenario.automatic)
+			result, err := interactions.RecoverAcceptedSend(serviceTestContext(session.Creator), types.NamespacedName{Namespace: "team-a", Name: "assistant"}, task.History[0], new(0))
+			require.NoError(t, err)
+			require.Equal(t, task.ID, result.ID)
+			require.Equal(t, scenario.want, result.Status.State)
+			require.Empty(t, result.History)
+			stored, _, err := store.GetVersionedSessionTask(t.Context(), session.Id, string(task.ID))
+			require.NoError(t, err)
+			require.Equal(t, scenario.want, stored.Status.State)
+		})
+	}
+}
