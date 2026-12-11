@@ -39,7 +39,9 @@ type Principal struct {
 	// ID is an opaque, provider-normalized identity, independent of credentials.
 	ID             string
 	RuntimeBinding *RuntimeBinding
-	Claims         map[string]any // Authenticated provider attributes, such as JWT claims.
+	// ReportingUsername is the authenticator's mapped username for a human caller.
+	ReportingUsername string
+	Claims            map[string]any // Authenticated provider attributes, such as JWT claims.
 }
 
 type Session interface {

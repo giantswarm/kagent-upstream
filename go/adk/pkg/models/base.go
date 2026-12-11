@@ -170,8 +170,12 @@ func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Del(apia2a.UserHeader)
 	req.Header.Del(apia2a.ModelSessionHeader)
 	if call, ok := a2asrv.CallContextFrom(req.Context()); ok {
+		if people, _ := call.ServiceParams().Get(apia2a.ReportingUsernameHeader); len(people) == 1 && people[0] != "" {
+			req.Header.Set(apia2a.UserHeader, people[0])
+		}
 		if sessions, _ := call.ServiceParams().Get(apia2a.ModelSessionHeader); len(sessions) == 1 && sessions[0] != "" {
 			req.Header.Set(apia2a.ModelSessionHeader, sessions[0])
 		}

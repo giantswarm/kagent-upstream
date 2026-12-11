@@ -35,6 +35,7 @@ func (a *runtimeTestAuth) UpstreamAuth(req *http.Request, _ auth.Session, destin
 	a.destinationSessionIDs = append(a.destinationSessionIDs, destinationSessionID)
 	req.Header.Set("Authorization", "Bearer runtime-test")
 	req.Header.Set("ate-target-actor", "wrong/actor")
+	req.Header.Set(apia2a.ReportingUsernameHeader, "untrusted")
 	return nil
 }
 
@@ -93,6 +94,7 @@ func TestRuntimeDialerRoutesUnaryAndStreamingCalls(t *testing.T) {
 		case md := <-received:
 			require.Equal(t, []string{"team/session-session"}, md.Get("ate-target-actor"))
 			require.Equal(t, []string{"Bearer runtime-test"}, md.Get("authorization"))
+			require.Empty(t, md.Get(apia2a.ReportingUsernameHeader))
 			require.Equal(t, []string{substrate.DurableWorkingDirectory}, md.Get("x-kagent-working-directory"), "a session without a volume works in its durable directory")
 			require.Equal(t, []string{listener.Addr().String()}, md.Get(":authority"))
 		case <-ctx.Done():
@@ -136,7 +138,7 @@ func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 			require.NoError(t, err)
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			ctx = auth.AuthSessionTo(ctx, &authimpl.SimpleSession{P: auth.Principal{ID: "visitor"}})
+			ctx = auth.AuthSessionTo(ctx, &authimpl.SimpleSession{P: auth.Principal{ID: "visitor", ReportingUsername: "visitor@example.test"}})
 			if test.share != nil {
 				ctx = auth.ShareContextTo(ctx, test.share)
 			}
@@ -152,6 +154,7 @@ func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 			require.Equal(t, []string{test.want}, md.Get("x-user-id"))
 			require.Equal(t, []string{"session"}, md.Get(apia2a.ModelSessionHeader))
 			require.Equal(t, test.wantSender, md.Get(apia2a.UserHeader))
+			require.Equal(t, []string{"visitor@example.test"}, md.Get(apia2a.ReportingUsernameHeader))
 		})
 	}
 }

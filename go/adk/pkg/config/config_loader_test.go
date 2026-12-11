@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func createTempConfigFile(t *testing.T, content string) string {
@@ -56,6 +58,22 @@ func TestLoadAgentConfig(t *testing.T) {
 	if config.Agent.Instruction != "You are a helpful assistant" {
 		t.Errorf("Expected instruction = %q, got %q", "You are a helpful assistant", config.Agent.Instruction)
 	}
+}
+
+func TestLoadModelHeadersForSharedAgentsAndCompaction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	data := `{"runtime":{"namespace":"team","name":"runnable"},"agent":{"name":"assistant",
+		"model":{"model":"root","openai":{}},
+		"sub_agents":[{"name":"child","model":{"model":"other","openai":{},"headers":{"X-KAGENT-AGENT":"override","X-Route":"keep"}}}],
+		"context_config":{"compaction":{"summarizer_model":{"model":"summary","openai":{}}}}}}`
+	require.NoError(t, os.WriteFile(path, []byte(data), 0600))
+	config, err := LoadAgentConfig(path)
+	require.NoError(t, err)
+	want := map[string]string{"x-kagent-agent": "assistant", "x-kagent-agent-namespace": "team"}
+	require.Equal(t, want, config.Agent.Model.Headers)
+	require.Equal(t, want, config.Agent.ContextConfig.Compaction.SummarizerModel.Headers)
+	want["X-Route"] = "keep"
+	require.Equal(t, want, config.Agent.SubAgents[0].Model.Headers)
 }
 
 func TestLoadAgentConfig_InvalidJSON(t *testing.T) {
