@@ -26,3 +26,4 @@ verified: 2026-10-19
 ## History
 
 to file — prepared in the fork: branch `upstream/e2e-mcp-bounded-waits` (on `upstream/e2e-rollout-and-mcp-refusal-waits`, whose `mcpInvoke` refusal retry it bounds; mirror `main` @ `bf8afa56` below it; DCO-signed, no fork references; its message is the pull-request text). kagent-dev/kagent searched 2026-10-11: nothing on unbounded MCP calls in the e2e tests
+- 2026-12-11: re-seated on kagent v1.0.1's MCP tests: the tool is `invoke_agent` there (1.x `invoke_session`), and v1.0.1's `TestMCPAgentInvocation`, whose first call creates the Session, builds a fixture from its own connection so its continued turn reports the Session's state too
