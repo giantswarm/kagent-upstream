@@ -25,7 +25,26 @@ env:
   BUILDX_BUILDER_NAME: kagent-builder-v0.23.0
   BUILDX_VERSION: v0.23.0
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/fork
+            .github/actions
+      - name: Classify the change
+        id: classify
+        uses: ./.github/actions/docs-only
   build:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +115,8 @@ jobs:
           exit-code: '1'
 
   govulncheck:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -112,6 +133,7 @@ jobs:
   scan-ok:
     if: always()
     needs:
+      - changes
       - build
       - govulncheck
     runs-on: ubuntu-24.04
@@ -119,4 +141,6 @@ jobs:
       - name: Check results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+        run: |
+          jq -e '.changes.result == "success" and
+            (.changes.outputs.docs_only as $docs | all(.[]; .result == "success" or ($docs == "true" and .result == "skipped")))' <<< "$RESULTS"
