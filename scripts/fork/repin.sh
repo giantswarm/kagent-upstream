@@ -1,28 +1,35 @@
 #!/usr/bin/env bash
 # The git half of the re-pin (FORK.md, "Re-pin"): rebase the consumed branch's
-# carried commits onto the upstream head into a candidate branch and report.
+# carried commits onto an upstream ref into a candidate branch and report. The
+# ref is a branch (main, release/vX.Y.x), a tag (vX.Y.Z) or a commit of
+# upstream; without UPSTREAM_REF it is the one fork/upstream-ref names.
 # Pushing, testing and landing the candidate belong to the sync workflow — or
 # to the operator running the same steps by hand.
 #
-#   CONSUMED=giantswarm UPSTREAM_REMOTE=upstream UPSTREAM_REF=main \
+#   CONSUMED=giantswarm UPSTREAM_REMOTE=upstream UPSTREAM_REF=<ref> \
 #   CANDIDATE=sync/upstream-<date>-<sha7> scripts/fork/repin.sh
 #
 # Exit 0: the candidate branch exists locally (status=rebased) or nothing is to
 # do (status=up-to-date). Exit 2: a carried commit conflicts (status=conflict);
 # the rebase is aborted and the working tree is back on the consumed head.
-# The report is written to $REPORT (markdown) and $REPORT_ENV (key=value).
+# Exit 3: the rebase lost a carried hunk that ACCEPT_HUNKS does not name
+# (status=lost-hunks, each named in the report); the candidate is not pushed.
+# The report is written to $REPORT (markdown) and $REPORT_ENV (key=value);
+# scripts/fork/sync-stopped.sh turns a stopped run's report into the sync issue.
 set -euo pipefail
 
 CONSUMED=${CONSUMED:-giantswarm}
 UPSTREAM_REMOTE=${UPSTREAM_REMOTE:-upstream}
-UPSTREAM_REF=${UPSTREAM_REF:-main}
+UPSTREAM_REF=${UPSTREAM_REF:-$(scripts/fork/upstream-ref.sh)}
 REPORT=${REPORT:-repin-report.md}
 REPORT_ENV=${REPORT_ENV:-repin-report.env}
 
 git fetch -q origin "$CONSUMED"
-git fetch -q "$UPSTREAM_REMOTE" "$UPSTREAM_REF"
+# --no-tags: upstream's tags live under refs/tags/upstream/ (scripts/fork/mirror.sh);
+# following them under their bare names would collide with the line's releases.
+git fetch -q --no-tags "$UPSTREAM_REMOTE" "$UPSTREAM_REF"
 head=$(git rev-parse "origin/$CONSUMED")
-target=$(git rev-parse "$UPSTREAM_REMOTE/$UPSTREAM_REF")
+target=$(git rev-parse 'FETCH_HEAD^{commit}')
 pin=$(git merge-base "$head" "$target")
 CANDIDATE=${CANDIDATE:-sync/upstream-$(date -u +%Y%m%d)-${target:0:7}}
 
@@ -43,7 +50,8 @@ env_out target "$target"
 env_out candidate "$CANDIDATE"
 
 {
-  printf '### Re-pin `%s` onto `%s/%s`\n\n' "$CONSUMED" "$UPSTREAM_REMOTE" "$UPSTREAM_REF"
+  ref_name=${UPSTREAM_REF#refs/heads/}
+  printf '### Re-pin `%s` onto `%s/%s`\n\n' "$CONSUMED" "$UPSTREAM_REMOTE" "${ref_name#refs/tags/}"
   printf '| | commit | date |\n|---|---|---|\n'
   printf '| previous pin | `%s` | %s |\n' "$(short "$pin")" "$(cdate "$pin")"
   printf '| new pin | `%s` | %s |\n' "$(short "$target")" "$(cdate "$target")"
@@ -68,7 +76,9 @@ while read -r sha; do
 done < <(git rev-list --no-merges "$pin..$target")
 
 git checkout -q -B "$CANDIDATE" "$head"
-if ! git rebase --quiet --no-reapply-cherry-picks --empty=drop --onto "$target" "$pin" 2> rebase.err; then
+# --autosquash folds an `amend!` or `fixup!` commit into the carried commit it
+# names: the way a carried commit's diff or message is corrected between re-pins.
+if ! git rebase --quiet --autosquash --no-reapply-cherry-picks --empty=drop --onto "$target" "$pin" 2> rebase.err; then
   conflict=$(git rev-parse REBASE_HEAD)
   applied=$(git rev-parse HEAD)
   mapfile -t files < <(git diff --name-only --diff-filter=U)
@@ -85,6 +95,7 @@ if ! git rebase --quiet --no-reapply-cherry-picks --empty=drop --onto "$target" 
   env_out status conflict
   env_out conflict "$conflict"
   env_out conflict_subject "$(subject "$conflict")"
+  env_out conflict_files "$(IFS=,; echo "${files[*]:-}")"
   exit 2
 fi
 
@@ -110,13 +121,22 @@ if [ ${#dropped[@]} -gt 0 ]; then
   printf '#### Dropped (%d)\n\n' "${#dropped[@]}" >> "$REPORT"
   for c in "${dropped[@]}"; do
     up=${upstream_by_patch[$(patch_id "$c")]:-}
-    if [ -n "$up" ]; then
+    if [[ $(subject "$c") =~ ^(amend|fixup|squash)!\  ]]; then
+      printf -- '- `%s` %s — folded into its commit\n' "$(short "$c")" "$(subject "$c")"
+    elif [ -n "$up" ]; then
       printf -- '- `%s` %s — merged upstream as `%s`\n' "$(short "$c")" "$(subject "$c")" "$(short "$up")"
     else
       printf -- '- `%s` %s — empty after the rebase (superseded upstream)\n' "$(short "$c")" "$(subject "$c")"
     fi
   done >> "$REPORT"
-  printf '\nDelete the dropped commits'"'"' files under fork/carried/ (`scripts/fork/carried.sh --check` names them) and their giantswarm/giantswarm#37742 rows in a follow-up pull request.\n\n' >> "$REPORT"
+  printf '\nDelete the dropped commits'"'"' files under fork/carried/ (`scripts/fork/carried.sh --check` names them) in a follow-up pull request.\n\n' >> "$REPORT"
+fi
+
+# Every hunk the carried commits brought is in the candidate as it is in the
+# consumed head, unless ACCEPT_HUNKS names it as dropped or reworked on purpose.
+if ! scripts/fork/hunks.py "$pin" "$head" "$new_head" >> "$REPORT" 2>&1; then
+  env_out status lost-hunks
+  exit 3
 fi
 
 env_out status rebased

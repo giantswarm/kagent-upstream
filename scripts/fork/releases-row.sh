@@ -34,7 +34,8 @@ build=$(git show "${ledger_ref}:builds.md" 2>/dev/null | grep -F "| \`${version}
 [ -n "$build" ] || { echo "ERROR: builds.md on ${ledger_ref} has no row for ${version}: ${tag} is not published" >&2; exit 1; }
 
 # builds.md: | published | version | commit | pin (date) | controller | ui | golang-adk | claude-harness | chart kagent | chart kagent-crds | run | codex-harness | omp-harness | controller-extensions |
-# (codex-harness, omp-harness and controller-extensions are empty on the rows written before the line published them)
+# (codex-harness, omp-harness and controller-extensions are empty on the rows written before the line published them;
+# omp-harness is empty again from the builds after omp moved to giantswarm/harness-images)
 IFS='|' read -r _ published _ _ pin controller ui adk harness chart crds run codex omp extensions _ <<<"$build"
 trim() { local v=${1#"${1%%[![:space:]]*}"}; printf '%s' "${v%"${v##*[![:space:]]}"}"; }
 published=$(trim "$published")
