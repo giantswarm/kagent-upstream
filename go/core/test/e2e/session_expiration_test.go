@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/wait"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -131,6 +132,8 @@ func updateControllerConfig(t *testing.T, target string, update func(*configv1.C
 	apply := func(document string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
+		previous := &corev1.PodList{}
+		require.NoError(t, kube.List(ctx, previous, ctrlclient.InNamespace(key.Namespace), ctrlclient.MatchingLabels{"app.kubernetes.io/component": "controller"}))
 		cm := &corev1.ConfigMap{}
 		require.NoError(t, kube.Get(ctx, configKey, cm))
 		cmBase := cm.DeepCopy()
@@ -144,12 +147,25 @@ func updateControllerConfig(t *testing.T, target string, update func(*configv1.C
 		}
 		current.Spec.Template.Annotations["checksum/config"] = fmt.Sprintf("%x", sha256.Sum256([]byte(document)))
 		require.NoError(t, kube.Patch(ctx, current, ctrlclient.MergeFrom(base)))
+		rolled := current.Generation != base.Generation
 		require.NoError(t, wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
 			observed := &appsv1.Deployment{}
 			if err := kube.Get(ctx, key, observed); err != nil {
 				return false, err
 			}
-			return observed.Status.ObservedGeneration >= current.Generation && observed.Status.UpdatedReplicas == *observed.Spec.Replicas && observed.Status.AvailableReplicas == *observed.Spec.Replicas && observed.Status.Replicas == *observed.Spec.Replicas, nil
+			if observed.Status.ObservedGeneration < current.Generation || observed.Status.UpdatedReplicas != *observed.Spec.Replicas || observed.Status.AvailableReplicas != *observed.Spec.Replicas {
+				return false, nil
+			}
+			if !rolled {
+				return true, nil
+			}
+			for _, pod := range previous.Items {
+				err := kube.Get(ctx, ctrlclient.ObjectKeyFromObject(&pod), &corev1.Pod{})
+				if !apierrors.IsNotFound(err) {
+					return false, ctrlclient.IgnoreNotFound(err)
+				}
+			}
+			return true, nil
 		}))
 		// Deployment readiness can precede Service/load-balancer routing.
 		// Check a fresh API connection after both setup and cleanup rollouts

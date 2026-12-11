@@ -14,6 +14,7 @@ import (
 	a2atype "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2apb/v1/pbconv"
 	"github.com/google/uuid"
+	sessionsvc "github.com/kagent-dev/kagent/go/core/internal/service/session"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -293,14 +294,19 @@ func mcpEndpoint(t *testing.T) string {
 
 func mcpInvoke(t *testing.T, endpoint, sessionID, message string, tasks bool) map[string]any {
 	t.Helper()
-	response := mcpCall(t, endpoint, "tools/call", map[string]any{
-		"name": "invoke_agent",
-		"arguments": map[string]any{
-			"session_id": sessionID, "message": message,
-		},
-	}, tasks)
+	var response map[string]any
+	err := wait.PollUntilContextTimeout(t.Context(), 250*time.Millisecond, 30*time.Second, true, func(context.Context) (bool, error) {
+		response = mcpCall(t, endpoint, "tools/call", map[string]any{
+			"name": "invoke_agent",
+			"arguments": map[string]any{
+				"session_id": sessionID, "message": message,
+			},
+		}, tasks)
+		result, ok := response["result"].(map[string]any)
+		return !ok || result["isError"] != true || mcpResultText(result) != sessionsvc.ErrSendNotAccepted.Error(), nil
+	})
 	result, ok := response["result"].(map[string]any)
-	if !ok || result["isError"] == true || (tasks && result["taskId"] == nil) {
+	if err != nil || !ok || result["isError"] == true || (tasks && result["taskId"] == nil) {
 		t.Fatalf("MCP invocation failed: %#v", response)
 	}
 	return result
