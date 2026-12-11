@@ -100,3 +100,48 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: harnesses.snapshotLocation is required when harnesses.enabled=true
+
+  - it: should preserve an Agent's Harness name and its runtime settings
+    set:
+      harnesses.enabled: true
+      harnesses.kagent:
+        enabled: true
+        name: kagent
+        env:
+          - name: OTEL_EXPORTER_OTLP_HEADERS
+            value: tenant=example
+        image: local.example/agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        workerPoolRef: team-pool
+        snapshotLocation: s3://snapshots/team
+    documentSelector:
+      path: metadata.name
+      value: kagent
+    asserts:
+      - equal:
+          path: spec.workload.image
+          value: local.example/agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - equal:
+          path: spec.env[0]
+          value: {name: OTEL_EXPORTER_OTLP_HEADERS, value: tenant=example}
+      - equal:
+          path: spec.substrate.workerPoolRef.name
+          value: team-pool
+      - equal:
+          path: spec.substrate.snapshotPolicy.location
+          value: s3://snapshots/team
+
+  - it: should reject two enabled Harnesses with the same name
+    set:
+      harnesses.enabled: true
+      harnesses.kagent.name: codex-default
+    asserts:
+      - failedTemplate:
+          errorMessage: 'duplicate Harness name "codex-default"'
+
+  - it: should reject a mutable Harness image
+    set:
+      harnesses.enabled: true
+      harnesses.kagent.image: local.example/agent:latest
+    asserts:
+      - failedTemplate:
+          errorMessage: 'Harness "kagent-default" needs a digest-pinned image'
