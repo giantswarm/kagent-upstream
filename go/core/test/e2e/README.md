@@ -268,6 +268,50 @@ CA above. A Session's sandbox then requests the same source: the gateway must
 replace no header of its requests, since the credential binds the golden boot
 only.
 
+A Session on a workspace works in its own directory of the workspace's one
+read-write-many volume and borrows git objects from the volume's bare mirrors.
+After the install, the lane runs `scripts/kind/setup-csi-nfs.sh` (also for a
+local Kind cluster; the host kernel needs `nfs` and `nfsd`): the Kind setup of
+the Substrate module `go/go.mod` pins, which installs an in-cluster NFS server,
+the NFS CSI driver `nfs.csi.k8s.io` registered with Substrate through its
+`CSIDriverConfig`, and the `csi-nfs-sc` StorageClass.
+
+`newWorkspaceFixture` (`workspace_test.go`) builds the rest per test:
+
+- an origin serving `e2e/alpha.git` and `e2e/beta.git` through the git
+  fixture above, which requires a Basic credential and records every request
+  per repository (`Origin`, `OriginURL`, `Authorization`);
+  `newWorkspaceFixtureOf(t, false)` builds one that serves anyone;
+- a `csi-nfs-sc` read-write-many claim (`Claim`) a Job fills with a bare mirror
+  of both under `mirrors/<owner>/<repository>.git` and an empty `sessions/`,
+  with no credential kept, and the CSI driver and volume handle of its
+  PersistentVolume (`Volume`), which a grant names and a Session volume source
+  carries;
+- the commit each mirror's `main` holds (`Heads`); after the fetch a commit is
+  pushed to `e2e/beta` (`Changed`), so a test tells a repository that moved
+  since the sync from one that did not.
+
+`TestWorkspaceVolumeFixture` proves it: two session directories `sessions/a`
+and `sessions/b` each clone every mirror with alternates and check it out,
+see only their own directory, read the mirrors' heads and cannot write to the
+mirrors, and no clone holds the credential; only the changed repository's
+origin moved. It needs `git` on the test host and the egress CA variables
+above.
+
+The grant signer (`go/core/test/grant`) stands in for the workspace issuer:
+`grant.NewSigner(issuer, audience)` generates an ES256 key,
+`SignGrant(subject, grant, ttl)` returns the JWT a Session admission verifies
+(the Agent namespace, the volume, the mounts and the changed repositories),
+and `Serve` (loopback) or `Handler` (served where the cluster reaches it)
+publishes its JWKS at `/.well-known/jwks.json`. A negative `ttl` yields an
+expired grant.
+
+Tests built on the fixture assert with `requireNoTokenInSandbox`, which runs
+`env` and a search of `/data` and `/workspace` through a `sandboxShell` and
+fails on the token or a missing path, and `requireNoOriginRequest`, which fails
+when the origin logged any request for a repository, such as a fetch of one
+that did not change.
+
 `TestSessionContextCompaction` clones the `kagent` Harness into one whose
 `spec.kagent.compaction` fires a sliding window after two turns, with a
 dedicated summarizer `ModelConfig` pointing at the same mock LLM behind a

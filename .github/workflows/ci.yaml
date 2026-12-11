@@ -255,6 +255,16 @@ jobs:
           kubectl rollout status deployment/kagent-controller -n kagent --timeout=120s
           kubectl wait --for=condition=Ready pod -l app.kubernetes.io/component=controller -n kagent --timeout=120s
 
+      - name: Install read-write-many NFS storage
+        # The workspace fixture claims its shared volume from the NFS class, and
+        # Substrate mounts its directories into Session actors through the NFS
+        # CSI driver's CSIDriverConfig (core/test/e2e/README.md). It needs
+        # Substrate's CRDs and pod certificate signers, so it follows the install.
+        run: |
+          sudo modprobe nfs
+          sudo modprobe nfsd
+          bash scripts/kind/setup-csi-nfs.sh
+
       - name: Have the egress gateway trust the per-run upstream CA
         # The egress credential tests sign their HTTPS upstreams with this CA.
         # Substrate's gateway validates upstreams against the system bundle at
