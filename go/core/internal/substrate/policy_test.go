@@ -96,6 +96,12 @@ func TestCompileActorEgressPolicyExtensions(t *testing.T) {
 				return bind(ctx, input, policy)
 			}),
 		}},
+		{name: "path-scoped credential cannot satisfy an origin-wide target", compilers: []egresspolicy.Compiler{bind, compilerFunc(func(_ context.Context, _ egresspolicy.Input, policy *ateapipb.EgressPolicy) error {
+			effects := policy.Rules[0].GetHttps().Effects
+			effects.PathHeaderReplacements = []*ateapipb.HttpPathHeaderReplacements{{PathPrefix: "/api/", ReplaceHeaders: effects.ReplaceHeaders}}
+			effects.ReplaceHeaders = nil
+			return nil
+		})}, wantErr: "has no credential"},
 		{name: "unbound target", compilers: []egresspolicy.Compiler{compilerFunc(func(context.Context, egresspolicy.Input, *ateapipb.EgressPolicy) error { return nil })}, wantErr: "has no credential"},
 		{name: "compiler error", compilers: []egresspolicy.Compiler{compilerFunc(func(context.Context, egresspolicy.Input, *ateapipb.EgressPolicy) error {
 			return errors.New("denied")
@@ -157,14 +163,44 @@ func TestActorJWTHeaderUsesGatewayMinting(t *testing.T) {
 			require.NoError(t, err)
 			headers, err := policyHeaders(policy)
 			require.NoError(t, err)
-			outbound := headers[origin+"\x00authorization"]
+			outbound := headers[policyHeaderKey{origin: origin, header: "authorization"}]
 			require.NotNil(t, outbound)
 			require.Equal(t, []string{"mcp"}, outbound.ActorJwt.Audiences)
 			require.EqualValues(t, 900, outbound.ActorJwt.ExpirationSeconds)
 			require.Empty(t, outbound.CredentialUri)
 			require.Equal(t, "Bearer ", outbound.Prefix)
-			internal := headers[testControlPlaneURL+"\x00authorization"]
+			internal := headers[policyHeaderKey{origin: testControlPlaneURL, header: "authorization"}]
 			require.Equal(t, []string{RuntimeJWTAudience}, internal.ActorJwt.Audiences)
 		})
+	}
+}
+
+func TestCompilePathScopedCredentials(t *testing.T) {
+	const origin = "https://git.example.com:443"
+	const source = "ate-secret://k8s.io/default/team/auth/"
+	access := egress.Access{Destinations: []string{origin}, Credentials: []egress.Credential{
+		{Origin: origin, Header: "authorization", Prefix: "Basic ", URI: source + "git"},
+		{Origin: origin, Header: "Authorization", Prefix: "Bearer ", URI: source + "api", PathPrefix: "/api/"},
+		{Origin: origin, Header: "x-api-key", URI: source + "key", PathPrefix: "/api/"},
+	}}
+	policy, err := compileActorEgressPolicy(t.Context(), "team", access, testControlPlaneURL, nil)
+	require.NoError(t, err)
+	effects := policy.Rules[0].GetHttps().GetEffects()
+	require.Len(t, effects.ReplaceHeaders, 1)
+	require.Equal(t, source+"git", effects.ReplaceHeaders[0].CredentialUri)
+	require.Len(t, effects.PathHeaderReplacements, 1)
+	require.Equal(t, "/api/", effects.PathHeaderReplacements[0].PathPrefix)
+	require.Len(t, effects.PathHeaderReplacements[0].ReplaceHeaders, 2)
+	access.Credentials = access.Credentials[1:]
+	policy, err = compileActorEgressPolicy(t.Context(), "team", access, testControlPlaneURL, nil)
+	require.NoError(t, err)
+	require.Empty(t, policy.Rules[0].GetHttps().GetEffects().ReplaceHeaders)
+	access.Credentials[0].PathPrefix = "/api/v4"
+	_, err = compileActorEgressPolicy(t.Context(), "team", access, testControlPlaneURL, nil)
+	require.NoError(t, err)
+	for _, prefix := range []string{"/api/../", "/api;v=1/", "/api%2Fv4/", "/api//v4"} {
+		access.Credentials[0].PathPrefix = prefix
+		_, err = compileActorEgressPolicy(t.Context(), "team", access, testControlPlaneURL, nil)
+		require.Error(t, err, prefix)
 	}
 }
