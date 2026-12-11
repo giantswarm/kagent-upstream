@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -91,19 +92,19 @@ func TestNativeProcessRetriesAreOptIn(t *testing.T) {
 
 func TestNewMaterializesSkillsAndMCPConfig(t *testing.T) {
 	durableDir := filepath.Join(t.TempDir(), "data")
-	claudeDir := filepath.Join(durableDir, "claude")
 	skillRoot := filepath.Join(durableDir, "generated", "claude")
-	packageRoot := filepath.Join(claudeDir, "packages", "standalone-0")
-	if err := os.MkdirAll(packageRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	const sourceJSON = `{"git":{"url":"https://unavailable.invalid/review","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authenticated":true}}`
+	var source agentplugin.Source
+	require.NoError(t, json.Unmarshal([]byte(sourceJSON), &source))
+	packageRoot := filepath.Join(durableDir, "generated", "packages", fmt.Sprintf("source-%x", sha256.Sum256([]byte(sourceJSON))))
+	require.NoError(t, os.MkdirAll(packageRoot, 0o755))
 	if err := os.WriteFile(filepath.Join(packageRoot, "SKILL.md"), []byte("# Review"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg := config.Production("claude-test", "help")
 	cfg.StrictVersion = false
 	cfg.SkillResources = &agentplugin.Resources{Skills: []agentplugin.Skill{{
-		Name: "review", Source: agentplugin.Source{Git: &agentplugin.GitSource{URL: "unused", Commit: strings.Repeat("a", 40)}},
+		Name: "review", Source: source,
 	}}}
 	cfg.MCPServers = map[string]config.MCPServer{"tools": {Type: "http", URL: "https://mcp.example.com/mcp"}}
 	raw, err := json.Marshal(cfg)

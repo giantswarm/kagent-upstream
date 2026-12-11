@@ -106,10 +106,11 @@ func TestMaterializeMountedSourceFailures(t *testing.T) {
 			source := tt.prepare(t, t.TempDir())
 			paths := Paths{Packages: t.TempDir(), Skills: t.TempDir()}
 			// A previous extraction must not hide a missing or invalid mount.
-			cached := filepath.Join(paths.Packages, "standalone-0")
+			cached, err := packageDirectory(paths.Packages, source)
+			require.NoError(t, err)
 			require.NoError(t, os.Mkdir(cached, 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(cached, "SKILL.md"), []byte("# Stale"), 0o644))
-			_, err := Materialize(t.Context(), agentplugin.Resources{Skills: []agentplugin.Skill{{Name: "skill", Source: source}}}, paths)
+			_, err = Materialize(t.Context(), agentplugin.Resources{Skills: []agentplugin.Skill{{Name: "skill", Source: source}}}, paths)
 			require.ErrorContains(t, err, tt.wantError)
 			require.NoDirExists(t, filepath.Join(paths.Skills, "skill"))
 		})
