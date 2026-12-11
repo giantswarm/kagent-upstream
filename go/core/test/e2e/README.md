@@ -336,6 +336,19 @@ probe each one, and checks the volume afterwards and the
 `ask_user` question, resumes with the answer and reads the file back. The
 pinned Substrate creates a Session's missing directory at the bind.
 
+`TestClaudeSessionWorkspace` runs a claude Agent whose EgressPolicy admits the
+fixtures' origins and whose model probes the session directory with Bash
+(`mocks/invoke_claude_workspace.json`): on a fixture whose origin serves
+anyone (`newWorkspaceFixtureOf(t, false)`), every mirror is cloned with
+alternates at `/workspace/<owner>/<repository>` without a working tree, the
+changed repository's `origin/main` has the commit pushed after the sync, the
+origin logs no request for the other, and `git switch main` checks the
+fetched branch out; on the credentialed fixture, whose origin refuses a fetch
+without a credential, the turn's messages name the repository whose fetch
+failed and the turn answers; without a volume Claude Code works in
+`/data/workspace`. Sessions on the volume resend a refused turn for
+`workspaceSendRetryWindow`.
+
 Tests built on the fixture assert with `requireNoTokenInSandbox`, which runs
 `env` and a search of `/data` and `/workspace` through a `sandboxShell` and
 fails on the token or a missing path, and `requireNoOriginRequest`, which fails

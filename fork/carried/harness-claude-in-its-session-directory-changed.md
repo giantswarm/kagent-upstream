@@ -14,6 +14,7 @@ commits:
   - 'fix(harness/workspace): remove only a partial clone the setup made'
   - "fix(harness/workspace): read git's messages in the C locale"
   - 'fix(harness/workspace): remove a clone whose local branch was not removed'
+  - 'chore(e2e): claude works in its session directory of a workspace volume'
   - 'fix(harness/workspace): move a clone into place only once it is finished'
 upstream:
   outcome: to-file
@@ -40,3 +41,4 @@ open upstream as kagent-dev/kagent#3157 (branch `upstream/claude-session-directo
 
 - 2026-12-08: kagent-dev/kagent#3157 and kagent-dev/kagent#3158 were closed unmerged by the stale bot (2026-11-24, 2026-11-18). Re-seated on kagent v1.0.1 (`release/v1.0.x@ef9b671e`): the gateway forwards the mirrors directory and the changed repositories beside the working directory (`go/api/a2a` headers), and the setup runs in-process in the runtime through `go/harness/workspace`. The v1.0.1 image already starts Claude Code as uid 65532, so the line's run-as-root `prepare-workspace` subcommand and its hand-over are not carried.
 - 2026-12-08: the workspace fixes are re-seated one commit each in the line's order, through the line's `go/harness/workspace` at each commit without what v1.0.1 does not carry (`PrepareAs`, glab's configuration, the placeholders, the actor-JWT helpers, `AsThePerson` until its own row). `fix(harness/workspace): a failed fetch no longer blames the origin` also moves the Go ADK, claude and codex tests to the new message, which the line did one commit later, so each commit stays green. The e2e expectations it changed return with the workspace e2e rows.
+- 2026-12-11: its e2e re-seated as `chore(e2e): claude works in its session directory of a workspace volume` (`claude_workspace_test.go`, `mocks/invoke_claude_workspace.json`), with the later e2e changes of the 1.x line folded in: the workspace Sessions' resend window (`e2e-wait-out-a-workspace-sessions-mount`) and the message of a failed fetch (`the fetch from origin failed`). The Agent reaches the fixtures' origins through an EgressPolicy it references (kagent-dev/kagent#3177) instead of `Agent.spec.egress`. The git-as-the-person expectations of `chore(e2e): git and gh act as the person on the kagent and claude Harnesses` are not carried: that moved out of the fork with decision A1 and is proven in S7
