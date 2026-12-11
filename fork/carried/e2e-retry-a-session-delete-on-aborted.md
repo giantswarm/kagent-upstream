@@ -26,3 +26,4 @@ the e2e cleanup `deleteIdleSession` retried only `FailedPrecondition` and failed
 ## History
 
 to file — prepared in the fork: branch `upstream/e2e-delete-session-aborted-retry` (mirror `main` @ the pin `bf8afa56` + the patch, DCO-signed, no fork references; its message is the pull-request text). kagent-dev/kagent searched 2026-10-11: nothing on the cleanup's `Aborted`
+- 2026-12-11: re-seated on kagent v1.0.1, whose `DeleteSession` still answers `Aborted` on a concurrent lifecycle operation (`database.ErrConflict` in `go/core/internal/service/session/service.go` `Delete`) while upstream's `deleteIdleSession` retries only `FailedPrecondition`. The deleted-Agent sweep the 1.x commit named is no longer a cause: it left the line for agent-platform-operator
