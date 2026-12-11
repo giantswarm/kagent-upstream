@@ -440,3 +440,21 @@ tag wins over the component tag.
 {{- define "kagent.database.skipMigrations" -}}
 {{- if dig "database" "skipMigrations" false (.Values.config | default dict) -}}true{{- end -}}
 {{- end -}}
+
+{{/* Built-in runtime classes can have several named Harnesses with different policies. */}}
+{{- define "kagent.harnessEntries" -}}
+{{- $entries := list -}}
+{{- if .Values.harnesses.enabled -}}
+  {{- range $runtime := list "kagent" "codex" "claude" -}}
+    {{- $entry := deepCopy (index $.Values.harnesses $runtime) -}}
+    {{- if $entry.enabled -}}
+      {{- $_ := set $entry "name" (default (printf "%s-default" $runtime) $entry.name) -}}
+      {{- $_ := set $entry "runtime" $runtime -}}
+      {{- $_ := set $entry "snapshotLocation" (default $.Values.harnesses.snapshotLocation $entry.snapshotLocation | required "harnesses.snapshotLocation is required when harnesses.enabled=true") -}}
+      {{- $entries = append $entries $entry -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $entries = concat $entries .Values.harnesses.additional -}}
+{{- $entries | mustToJson -}}
+{{- end -}}

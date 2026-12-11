@@ -1,9 +1,10 @@
-{{- if .Values.harnesses.enabled }}
 {{- $names := dict }}
-{{- range $adapter := list "kagent" "codex" "claude" }}
-{{- $entry := index $.Values.harnesses $adapter }}
-{{- if $entry.enabled }}
-{{- $name := default (printf "%s-default" $adapter) $entry.name }}
+{{- range $entry := include "kagent.harnessEntries" . | mustFromJson }}
+{{- $name := required "each additional Harness requires a name" $entry.name }}
+{{- $adapter := default "claude" $entry.runtime }}
+{{- if not (has $adapter (list "kagent" "claude" "codex")) }}
+{{- fail (printf "Harness %q runtime must be kagent, claude or codex" $name) }}
+{{- end }}
 {{- if hasKey $names $name }}
 {{- fail (printf "duplicate Harness name %q" $name) }}
 {{- end }}
@@ -16,6 +17,10 @@ metadata:
   namespace: {{ include "kagent.namespace" $ }}
   labels:
     {{- include "kagent.labels" $ | nindent 4 }}
+  {{- with $entry.displayName }}
+  annotations:
+    ui.giantswarm.io/display-name: {{ . | quote }}
+  {{- end }}
 spec:
   {{- with $entry.compaction }}
   {{- if ne $adapter "kagent" }}
@@ -27,12 +32,18 @@ spec:
   {{- else }}
   {{ $adapter }}: {}
   {{- end }}
-  {{- with $entry.image }}
-  {{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" .) }}
-  {{- fail (printf "Harness %q needs a digest-pinned image" $name) }}
-  {{- end }}
+  {{- if or $entry.image $entry.command }}
   workload:
+    {{- with $entry.image }}
+    {{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" .) }}
+  {{- fail (printf "Harness %q needs a digest-pinned image" $name) }}
+    {{- end }}
     image: {{ . | quote }}
+    {{- end }}
+    {{- with $entry.command }}
+    command:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
   {{- end }}
   {{- with $entry.env }}
   env:
@@ -42,7 +53,5 @@ spec:
     workerPoolRef:
       name: {{ default $.Values.substrateWorkerPool.name $entry.workerPoolRef | toString | quote }}
     snapshotPolicy:
-      location: {{ default $.Values.harnesses.snapshotLocation $entry.snapshotLocation | required "harnesses.snapshotLocation is required when harnesses.enabled=true" | quote }}
-{{- end }}
-{{- end }}
+      location: {{ required (printf "Harness %q requires snapshotLocation" $name) $entry.snapshotLocation | quote }}
 {{- end }}
