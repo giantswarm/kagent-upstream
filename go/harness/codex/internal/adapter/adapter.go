@@ -163,10 +163,11 @@ type nativeOTLPHTTP struct {
 }
 
 type nativeModelProvider struct {
-	Name    string `toml:"name"`
-	WireAPI string `toml:"wire_api"`
-	EnvKey  string `toml:"env_key"`
-	BaseURL string `toml:"base_url,omitempty"`
+	HTTPHeaders map[string]string `toml:"http_headers,omitempty,inline"`
+	Name        string            `toml:"name,omitempty"`
+	WireAPI     string            `toml:"wire_api,omitempty"`
+	EnvKey      string            `toml:"env_key,omitempty"`
+	BaseURL     string            `toml:"base_url,omitempty"`
 	// TODO: REMOVE these test-only retry budgets once upstream denial handling permits
 	// bounded native retries. Alpha3 fixes DNS search fallback, not native backoff:
 	// https://github.com/agent-substrate/substrate/issues/2663
@@ -209,7 +210,7 @@ func renderConfig(cfg config.Config, codexHome string, disableRetries bool) ([]b
 	}
 	if cfg.Provider.Name == "openai" {
 		provider := nativeModelProvider{
-			Name: "OpenAI", WireAPI: "responses", EnvKey: "OPENAI_API_KEY", BaseURL: cfg.Provider.BaseURL,
+			Name: "OpenAI", WireAPI: "responses", EnvKey: "OPENAI_API_KEY", BaseURL: cfg.Provider.BaseURL, HTTPHeaders: cfg.Provider.HTTPHeaders,
 		}
 		if disableRetries {
 			provider.RequestMaxRetries = new(uint(0))
@@ -218,6 +219,8 @@ func renderConfig(cfg config.Config, codexHome string, disableRetries bool) ([]b
 		native.ModelProviders = map[string]nativeModelProvider{
 			"kagent-openai": provider,
 		}
+	} else if cfg.Provider.Name == "amazon-bedrock" && len(cfg.Provider.HTTPHeaders) != 0 {
+		native.ModelProviders = map[string]nativeModelProvider{"amazon-bedrock": {HTTPHeaders: cfg.Provider.HTTPHeaders}}
 	}
 	if cfg.Telemetry != nil {
 		native.Otel = &nativeOtel{
