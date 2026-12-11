@@ -150,6 +150,7 @@ func TestRuntimeDialerRunsASharedTurnInTheOwnersSession(t *testing.T) {
 			require.Error(t, err)
 			md := <-received
 			require.Equal(t, []string{test.want}, md.Get("x-user-id"))
+			require.Equal(t, []string{"session"}, md.Get(apia2a.ModelSessionHeader))
 			require.Equal(t, test.wantSender, md.Get(apia2a.UserHeader))
 		})
 	}

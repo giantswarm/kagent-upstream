@@ -14,6 +14,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kagent-dev/kagent/go/adk/pkg/constants"
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 )
 
 // defaultTimeout is the default execution timeout used by model implementations.
@@ -54,9 +55,7 @@ func BuildHTTPClient(tc TransportConfig) (*http.Client, error) {
 		}
 	}
 
-	if len(tc.Headers) > 0 {
-		transport = &headerTransport{base: transport, headers: tc.Headers}
-	}
+	transport = &headerTransport{base: transport, headers: tc.Headers}
 
 	transport = newRateLimitTransport(transport)
 
@@ -170,6 +169,12 @@ func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
+	}
+	req.Header.Del(apia2a.ModelSessionHeader)
+	if call, ok := a2asrv.CallContextFrom(req.Context()); ok {
+		if sessions, _ := call.ServiceParams().Get(apia2a.ModelSessionHeader); len(sessions) == 1 && sessions[0] != "" {
+			req.Header.Set(apia2a.ModelSessionHeader, sessions[0])
+		}
 	}
 	return t.base.RoundTrip(req)
 }
