@@ -315,6 +315,9 @@ func TestCompileRuntimeTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !reflect.DeepEqual(config.Provider.HTTPHeaders, map[string]string{"x-kagent-agent": "assistant", "x-kagent-agent-namespace": "test"}) {
+		t.Fatalf("model headers = %v", config.Provider.HTTPHeaders)
+	}
 	// Changing the Harness name must not change the Agent runtime identity.
 	want := tracing.RuntimeTelemetry{
 		Runtime: tracing.RuntimeCodex, AgentName: "runnable-agent", AgentNamespace: "test",

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,6 +109,35 @@ func TestNewMaterializesCompilerOwnedConfiguration(t *testing.T) {
 	}
 	if agentConfig.Model != "gpt-5.2-codex" || agentConfig.DeveloperInstructions != `Inspect "all" changes` {
 		t.Fatalf("generated Codex agent configuration = %#v", agentConfig)
+	}
+}
+
+func TestRenderModelAgentHeaders(t *testing.T) {
+	headers := map[string]string{"x-kagent-agent": "assistant", "x-kagent-agent-namespace": "team"}
+	for _, provider := range []string{"openai", "amazon-bedrock"} {
+		t.Run(provider, func(t *testing.T) {
+			cfg := config.Production("test-model", "help")
+			cfg.Provider = config.Provider{Name: provider, HTTPHeaders: headers}
+			data, err := renderConfig(cfg, t.TempDir(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rendered struct {
+				Provider  string                    `toml:"model_provider"`
+				Providers map[string]map[string]any `toml:"model_providers"`
+			}
+			if err := toml.Unmarshal(data, &rendered); err != nil {
+				t.Fatal(err)
+			}
+			selected := rendered.Providers[rendered.Provider]
+			got, _ := selected["http_headers"].(map[string]any)
+			if !maps.Equal(got, map[string]any{"x-kagent-agent": "assistant", "x-kagent-agent-namespace": "team"}) {
+				t.Fatalf("model provider headers = %v", got)
+			}
+			if provider == "amazon-bedrock" && len(selected) != 1 {
+				t.Fatalf("built-in provider overrides = %v", selected)
+			}
+		})
 	}
 }
 
