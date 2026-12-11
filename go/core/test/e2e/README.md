@@ -316,6 +316,19 @@ admission has loaded its key. `TestCreateSessionVolumeSourceNeedsAGrant`
 proves a source without a valid grant (none, forged, expired, another
 person's, another volume's) is refused before anything is reserved, and that a
 valid grant goes on to the Agent lookup.
+`workspaceFixture.workspaceGrant` signs a grant admitting the `e2e` caller to
+the fixture's volume with the workspace layout's mounts, and
+`workspaceFixture.admit` sets a create request's volume source to that layout
+with the grant (`newInteractionFixtureWith`).
+
+`TestSessionWorkspaceDirectory` creates ten Sessions on one fixture volume,
+each with its own directory at `/workspace` and the mirrors read-only at
+`/mirrors`, has a bash-tool agent (`mocks/invoke_workspace_session.json`)
+probe each one, and checks the volume afterwards and the
+`SessionDirectoryReleased` Event of each deletion.
+`TestSessionWorkspaceSurvivesAQuestion` writes a file, pauses on an
+`ask_user` question, resumes with the answer and reads the file back. The
+pinned Substrate creates a Session's missing directory at the bind.
 
 Tests built on the fixture assert with `requireNoTokenInSandbox`, which runs
 `env` and a search of `/data` and `/workspace` through a `sandboxShell` and
