@@ -6,6 +6,7 @@ category: feature
 status: carried
 commits:
   - 'feat(codex): a person''s ChatGPT login as a codex model'
+  - 'feat(egress): compile path-scoped credential replacements'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3257, kagent-dev/kagent#3263, kagent-dev/kagent#3258, agent-substrate/substrate#2541]
@@ -17,7 +18,7 @@ verified: 2026-12-08
 
 ## Change
 
-`feat(codex): a person's ChatGPT login as a codex model`
+The egress compiler emits path-scoped credentials in `pathHeaderReplacements` and keeps rule-wide replacements separate. The path matcher and wire format follow [Substrate #4493](https://github.com/agent-substrate/substrate/pull/4493).
 
 ## Reason
 

@@ -40,7 +40,20 @@ func ActorEgressPolicy(atespace string, destinations []string, credentials []egr
 		if token := binding.ActorJWT; token != nil {
 			header.ActorJwt = &ateapipb.ActorJwtSource{Audiences: slices.Clone(token.Audiences), ExpirationSeconds: token.ExpirationSeconds}
 		}
-		effects[binding.Origin].ReplaceHeaders = append(effects[binding.Origin].ReplaceHeaders, header)
+		rule := effects[binding.Origin]
+		if binding.PathPrefix == "" {
+			rule.ReplaceHeaders = append(rule.ReplaceHeaders, header)
+			continue
+		}
+		index := slices.IndexFunc(rule.PathHeaderReplacements, func(group *ateapipb.HttpPathHeaderReplacements) bool {
+			return group.GetPathPrefix() == binding.PathPrefix
+		})
+		if index < 0 {
+			index = len(rule.PathHeaderReplacements)
+			rule.PathHeaderReplacements = append(rule.PathHeaderReplacements, &ateapipb.HttpPathHeaderReplacements{PathPrefix: binding.PathPrefix})
+		}
+		group := rule.PathHeaderReplacements[index]
+		group.ReplaceHeaders = append(group.ReplaceHeaders, header)
 	}
 	policy := &ateapipb.EgressPolicy{Metadata: &ateapipb.ResourceMetadata{Atespace: atespace, Name: "default"}}
 	for _, origin := range access.Destinations {
@@ -103,29 +116,29 @@ func compileActorEgressPolicy(ctx context.Context, atespace string, access egres
 		if header.GetActorJwt() != nil {
 			continue
 		}
-		origin, _, _ := strings.Cut(key, "\x00")
-		bindings = append(bindings, egress.Credential{Origin: origin, Header: header.GetHeader(), Prefix: header.GetPrefix(), URI: header.GetCredentialUri()})
+		bindings = append(bindings, egress.Credential{Origin: key.origin, PathPrefix: key.pathPrefix, Header: header.GetHeader(), Prefix: header.GetPrefix(), URI: header.GetCredentialUri()})
 	}
 	if _, err := egress.CanonicalCredentials(bindings); err != nil {
 		return nil, err
 	}
 	for _, target := range access.TokenPassthroughTargets {
-		if len(compilers) != 0 && headers[target.Origin+"\x00"+target.Header] == nil {
+		if len(compilers) != 0 && headers[policyHeaderKey{origin: target.Origin, header: target.Header}] == nil {
 			return nil, fmt.Errorf("gateway target %s header %s has no credential", target.Origin, target.Header)
 		}
 	}
 	return policy, nil
 }
 
-// policyHeaders returns credential headers keyed by origin and lowercase header.
-func policyHeaders(policy *ateapipb.EgressPolicy) (map[string]*ateapipb.CredentialHeader, error) {
-	headers := map[string]*ateapipb.CredentialHeader{}
+type policyHeaderKey struct{ origin, header, pathPrefix string }
+
+func policyHeaders(policy *ateapipb.EgressPolicy) (map[policyHeaderKey]*ateapipb.CredentialHeader, error) {
+	headers := map[policyHeaderKey]*ateapipb.CredentialHeader{}
 	for _, rule := range policy.GetRules() {
 		scheme, hostnames, ports, effects := "https", rule.GetHttps().GetHostnames(), rule.GetHttps().GetPorts(), rule.GetHttps().GetEffects()
 		if rule.GetHttp() != nil {
 			scheme, hostnames, ports, effects = "http", rule.GetHttp().GetHostnames(), rule.GetHttp().GetPorts(), rule.GetHttp().GetEffects()
 		}
-		if len(effects.GetReplaceHeaders()) == 0 {
+		if len(effects.GetReplaceHeaders()) == 0 && len(effects.GetPathHeaderReplacements()) == 0 {
 			continue
 		}
 		if len(hostnames) != 1 || len(ports.GetNumbers()) != 1 {
@@ -133,12 +146,26 @@ func policyHeaders(policy *ateapipb.EgressPolicy) (map[string]*ateapipb.Credenti
 		}
 		u := url.URL{Scheme: scheme, Host: net.JoinHostPort(hostnames[0], strconv.Itoa(int(ports.GetNumbers()[0])))}
 		origin := egress.Origin(&u)
-		for _, header := range effects.GetReplaceHeaders() {
-			key := origin + "\x00" + strings.ToLower(header.GetHeader())
-			if headers[key] != nil {
-				return nil, fmt.Errorf("duplicate credential header %s on %s", header.GetHeader(), origin)
+		add := func(prefix string, entries []*ateapipb.CredentialHeader) error {
+			for _, header := range entries {
+				key := policyHeaderKey{origin: origin, header: strings.ToLower(header.GetHeader()), pathPrefix: prefix}
+				if headers[key] != nil {
+					return fmt.Errorf("duplicate credential header %s on %s", header.GetHeader(), origin)
+				}
+				headers[key] = header
 			}
-			headers[key] = header
+			return nil
+		}
+		if err := add("", effects.GetReplaceHeaders()); err != nil {
+			return nil, err
+		}
+		for _, group := range effects.GetPathHeaderReplacements() {
+			if group.GetPathPrefix() == "" {
+				return nil, fmt.Errorf("scoped credential headers require a path prefix")
+			}
+			if err := add(group.GetPathPrefix(), group.GetReplaceHeaders()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return headers, nil
