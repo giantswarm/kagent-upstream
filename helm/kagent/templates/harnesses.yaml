@@ -1,24 +1,39 @@
 {{- if .Values.harnesses.enabled }}
-{{- if not .Values.harnesses.snapshotLocation }}
-{{- fail "harnesses.snapshotLocation is required when harnesses.enabled=true" }}
-{{- end }}
+{{- $names := dict }}
 {{- range $adapter := list "kagent" "codex" "claude" }}
-{{- if (index $.Values.harnesses $adapter).enabled }}
+{{- $entry := index $.Values.harnesses $adapter }}
+{{- if $entry.enabled }}
+{{- $name := default (printf "%s-default" $adapter) $entry.name }}
+{{- if hasKey $names $name }}
+{{- fail (printf "duplicate Harness name %q" $name) }}
+{{- end }}
+{{- $_ := set $names $name true }}
 ---
 apiVersion: api.kagent.dev/v1alpha3
 kind: Harness
 metadata:
-  name: {{ printf "%s-default" $adapter }}
+  name: {{ $name | quote }}
   namespace: {{ include "kagent.namespace" $ }}
   labels:
     {{- include "kagent.labels" $ | nindent 4 }}
 spec:
   {{ $adapter }}: {}
+  {{- with $entry.image }}
+  {{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" .) }}
+  {{- fail (printf "Harness %q needs a digest-pinned image" $name) }}
+  {{- end }}
+  workload:
+    image: {{ . | quote }}
+  {{- end }}
+  {{- with $entry.env }}
+  env:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   substrate:
     workerPoolRef:
-      name: {{ $.Values.substrateWorkerPool.name | toString | quote }}
+      name: {{ default $.Values.substrateWorkerPool.name $entry.workerPoolRef | toString | quote }}
     snapshotPolicy:
-      location: {{ $.Values.harnesses.snapshotLocation | quote }}
+      location: {{ default $.Values.harnesses.snapshotLocation $entry.snapshotLocation | required "harnesses.snapshotLocation is required when harnesses.enabled=true" | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

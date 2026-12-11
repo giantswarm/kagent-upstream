@@ -492,6 +492,8 @@ harnesses:
   # -- Substrate snapshot location shared by the default Harnesses. The default
   # matches the ate-snapshots bucket of Substrate's bundled RustFS.
   snapshotLocation: s3://ate-snapshots/kagent/
+  # Each built-in accepts name, env, image, workerPoolRef and snapshotLocation.
+  # An explicit image pins this Harness alone to a repository at a sha256 digest.
   # -- Render `kagent-default`, a Harness for the kagent runtime.
   kagent:
     enabled: true
