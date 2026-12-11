@@ -11,7 +11,7 @@ upstream:
   refs: []
   exit: file the branch
 depends_on: []
-verified: 2026-11-08
+verified: 2026-12-11
 ---
 # test(controller): resolve a ModelConfig whose Secret is created after it
 
@@ -26,3 +26,5 @@ a consumer that creates a ModelConfig before its API key Secret needs `ResolvedR
 ## History
 
 to file — prepared in the fork: branch `upstream/modelconfig-secret-created-after`
+
+The GA test exercises the generated clientsets and the controller status writer with both cluster-wide and namespace-scoped informers.
