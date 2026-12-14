@@ -148,6 +148,48 @@ func TestCompileAllowsRuntimeTelemetryOverrides(t *testing.T) {
 	}
 }
 
+func TestCompileKeylessOpenAI(t *testing.T) {
+	responses := v1alpha3.OpenAIAPIFormatResponses
+	compile := func(t *testing.T, baseURL string) (*translator.CompileResult, error) {
+		t.Helper()
+		model := v1alpha3.ModelConfigSpec{Provider: v1alpha3.ModelProviderOpenAI, Model: "gpt-5.2-codex", OpenAI: &v1alpha3.OpenAIConfig{APIFormat: &responses, BaseURL: baseURL}}
+		input, reader := testInput(t, model, nil)
+		return NewCompiler(krt.TestingDummyContext{}, reader, testRuntimeDefaults()).Compile(t.Context(), input)
+	}
+
+	t.Run("Given an OpenAI model with a baseUrl and no credential source, when the Codex agent compiles, assert that Codex sends the placeholder key to the baseUrl and the revision binds no credential", func(t *testing.T) {
+		revision, err := compile(t, "https://chatgpt.com/backend-api/codex")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg codexconfig.Config
+		if err := json.Unmarshal(revision.ConfigJSON, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Provider.BaseURL != "https://chatgpt.com/backend-api/codex" {
+			t.Errorf("provider base URL = %q", cfg.Provider.BaseURL)
+		}
+		index := slices.IndexFunc(revision.Environment, func(variable corev1.EnvVar) bool { return variable.Name == openAIAPIKeyEnv })
+		if index < 0 || revision.Environment[index].Value != translator.CredentialPlaceholder || revision.Environment[index].ValueFrom != nil {
+			t.Fatalf("environment = %#v, want %s set to the credential placeholder", revision.Environment, openAIAPIKeyEnv)
+		}
+		if len(revision.Credentials) != 0 {
+			t.Errorf("credentials = %#v, want none", revision.Credentials)
+		}
+		if !slices.Contains(revision.EgressDestinations, "https://chatgpt.com:443") || slices.Contains(revision.EgressDestinations, "https://api.openai.com:443") {
+			t.Errorf("egress = %v, want the baseUrl origin only", revision.EgressDestinations)
+		}
+	})
+
+	t.Run("Given an OpenAI model without a baseUrl or credential source, when the Codex agent compiles, assert that it requires an API key", func(t *testing.T) {
+		_, err := compile(t, "")
+		var validation *translator.ValidationError
+		if !errors.As(err, &validation) || !strings.Contains(err.Error(), "requires apiKeySecret and apiKeySecretKey") {
+			t.Fatalf("error = %v, want the API key requirement", err)
+		}
+	})
+}
+
 func TestCompileRejectsUnsupportedProviderConfiguration(t *testing.T) {
 	responses, chat := v1alpha3.OpenAIAPIFormatResponses, v1alpha3.OpenAIAPIFormatChatCompletions
 	tests := []v1alpha3.ModelConfigSpec{

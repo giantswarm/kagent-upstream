@@ -181,7 +181,13 @@ func (c *Compiler) compileProvider(ctx context.Context, resolved *translator.Res
 		if !reflect.DeepEqual(options, v1alpha3.OpenAIConfig{}) {
 			return codexconfig.Provider{}, nil, nil, translator.NewValidationError("Codex does not support OpenAI provider options beyond baseUrl and apiFormat responses")
 		}
-		if model.Spec.ActorJWT == nil {
+		switch {
+		case model.Spec.ActorJWT != nil:
+		case keylessOpenAI(model.Spec, baseURL):
+			// Codex requires a key, so it sends the placeholder; an EgressPolicy
+			// on the baseUrl's origin sets the credential at the gateway.
+			credential = corev1.EnvVar{Name: openAIAPIKeyEnv, Value: translator.CredentialPlaceholder}
+		default:
 			if err := c.requireSecretKey(ctx, model.Namespace, model.Spec.APIKeySecret, model.Spec.APIKeySecretKey); err != nil {
 				return codexconfig.Provider{}, nil, nil, err
 			}
@@ -268,6 +274,13 @@ func sameProviderConfiguration(root, child v1alpha3.ModelConfigSpec) bool {
 	root.Model, child.Model = "", ""
 	root.AllowedNamespaces, child.AllowedNamespaces = nil, nil
 	return reflect.DeepEqual(root, child)
+}
+
+// keylessOpenAI reports an OpenAI model with no credential source of its own.
+// Like the Go ADK, only a custom baseUrl may go without one: api.openai.com
+// always requires a key.
+func keylessOpenAI(spec v1alpha3.ModelConfigSpec, baseURL string) bool {
+	return baseURL != "" && spec.APIKeySecret == "" && spec.APIKeySecretKey == "" && spec.ActorJWT == nil && !ptr.Deref(spec.TokenPassthrough, false)
 }
 
 func (c *Compiler) requireSecretKey(ctx context.Context, namespace, name, key string) error {

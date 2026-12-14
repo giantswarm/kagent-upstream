@@ -490,7 +490,10 @@ load these skills; the Go ADK BYO fixture does so.
   compaction policy, Shared native subagents, and the kagent HITL extension.
 - **Codex** emits native App Server configuration, OpenAI or Bedrock model setup,
   Streamable HTTP MCP servers, Shared agents, and skills. Approvals are currently
-  disabled by policy.
+  disabled by policy. An OpenAI model with a `baseUrl` and no `apiKeySecret` or
+  `actorJwt` gets the credential placeholder as `OPENAI_API_KEY`, so an
+  EgressPolicy on the `baseUrl` origin sets its credential at the gateway;
+  without a `baseUrl` the key is required.
 - **Claude** emits Anthropic, Bedrock, or Vertex model setup, HTTP/SSE MCP
   servers, Shared agents, and skills.
 - **BYO** runs a digest-pinned user image that implements private A2A gRPC and
