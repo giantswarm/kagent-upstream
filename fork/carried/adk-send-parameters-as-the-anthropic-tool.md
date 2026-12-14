@@ -7,11 +7,11 @@ status: carried
 commits:
   - 'fix(adk): send Parameters as the Anthropic tool input schema'
 upstream:
-  outcome: open
+  outcome: merged
   refs: [kagent-dev/kagent#3387, kagent-dev/kagent#3389]
-  exit: '#3389 merges; the first re-pin onto a commit containing it drops this commit'
+  exit: 'backport of aaa5f0d62 (kagent-dev/kagent#3389, on main, not on release/v1.0.x); drops at the re-pin onto a release/v1.0.x head or a release that contains it'
 depends_on: []
-verified: 2026-10-27
+verified: 2026-12-14
 ---
 # fix(adk): send Parameters as the Anthropic tool input schema
 
@@ -26,3 +26,5 @@ The Go ADK's Anthropic adapter (`genaiToolsToAnthropicTools`, `go/adk/pkg/models
 ## History
 
 Filed upstream as kagent-dev/kagent#3387 with PR kagent-dev/kagent#3389 (2026-10-27). The carried commit is #3389's, cherry-picked with the test file merged beside the fork's non-streaming Anthropic tests.
+
+2026-12-14: kagent-dev/kagent#3389 merged on main as `aaa5f0d62` on 2026-12-07; it is not on `release/v1.0.x`. The carried commit's `go/adk/pkg/models/anthropic_adk.go` change is identical to it, so the row is a backport until a v1.0.x release carries it.
