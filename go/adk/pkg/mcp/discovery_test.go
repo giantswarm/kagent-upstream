@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -548,10 +547,13 @@ func TestStdioDiscoveryStartsOnlyOneProcess(t *testing.T) {
 	// Given a stdio MCP server, when construction and discovery run, assert
 	// that startup starts no process and classification uses ADK's one process.
 	marker := filepath.Join(t.TempDir(), "process-starts")
-	ts, err := initializeToolSet(t.Context(), mcpServerParams{URL: "helper", ServerType: "stdio", Command: os.Args[0], Args: []string{"-test.run=^TestStdioDiscoveryHelper$"}, Env: map[string]string{"KAGENT_MCP_DISCOVERY_CHILD": marker}}, nil)
+	// The process lives until the cleanup closes it: t.Context() is canceled
+	// before the cleanup runs, and a process bound to it could be killed or
+	// have Wait report the cancellation instead of its clean exit.
+	ts, err := initializeToolSet(context.WithoutCancel(t.Context()), mcpServerParams{URL: "helper", ServerType: "stdio", Command: os.Args[0], Args: []string{"-test.run=^TestStdioDiscoveryHelper$"}, Env: map[string]string{"KAGENT_MCP_DISCOVERY_CHILD": marker}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		if err := ts.inner.(io.Closer).Close(); err != nil && !strings.Contains(err.Error(), "signal: killed") {
+		if err := ts.inner.(io.Closer).Close(); err != nil {
 			t.Errorf("close stdio: %v", err)
 		}
 	})
