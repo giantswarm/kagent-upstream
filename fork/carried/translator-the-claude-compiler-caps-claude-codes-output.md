@@ -1,0 +1,30 @@
+---
+id: translator-the-claude-compiler-caps-claude-codes-output
+fork: kagent
+theme: providers-vertex
+category: bugfix
+status: carried
+commits:
+  - 'fix(translator): the claude compiler caps Claude Code''s output at the ModelConfig''s maxTokens'
+upstream:
+  outcome: to-file
+  refs: []
+  exit: file
+depends_on: []
+verified: 2026-12-10
+---
+# fix(translator): the claude compiler caps Claude Code's output at the ModelConfig's maxTokens
+
+## Change
+
+`fix(translator): the claude compiler caps Claude Code's output at the ModelConfig's maxTokens`
+
+## Reason
+
+an installation's default Anthropic ModelConfig sets `anthropic.maxTokens` for the Go ADK runtime (a test installation: 32000), and the claude compiler rejected any Anthropic option beyond the base URL, so a coding agent on that ModelConfig stayed `Compatible=False`. The compiler passes `maxTokens` (Anthropic and Anthropic on Vertex AI) to Claude Code as `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, which caps the output of every model request and is lowered to the model's own cap; a Harness cannot set that variable itself
+
+## History
+
+to file
+
+2026-12-10, re-seated at the re-pin onto release/v1.0.x: v1.0.1 still refuses `maxTokens` for Claude on Anthropic and Anthropic on Vertex AI; the change and its tests apply as on the line.
