@@ -435,6 +435,9 @@ func (e *Executor) Execute(ctx context.Context, reqCtx *a2asrv.ExecutorContext) 
 		result = tracing.Result{TaskState: string(a2atype.TaskStateFailed), Error: "runtime_failure"}
 		endInvocation()
 		message := taskMessage(reqCtx, safeFailure(outcome.Failure.Message))
+		if reason := outcome.Failure.Reason; reason != "" {
+			message.SetMeta(apia2a.FailureReasonMetadataKey, string(reason))
+		}
 		apia2a.SetTimelinePosition(message, sink.nextTimelinePosition())
 		yield(sink.usage.stamp(a2atype.NewStatusUpdateEvent(reqCtx, a2atype.TaskStateFailed, message)), nil)
 	}

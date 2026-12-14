@@ -31,14 +31,23 @@ They should not interpret runtime-specific metadata.
 
 ## Current contract
 
-| Key                                   | Carrier             | Meaning                                                                                              |
-| ------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `kagent.dev/a2a/timeline-position`    | message or artifact | Temporary RFC 3339 timestamp used to order task history until the upstream A2A timeline is available |
-| `kagent.dev/a2a/task-created-at`      | task                | Durable task creation RFC 3339 timestamp used by task projections                                    |
-| `kagent.dev/a2a/part-type`            | data part           | Semantic data kind                                                                                   |
-| `kagent.dev/a2a/usage`                | task event          | Model usage reported by runtimes that support it                                                     |
-| `kagent.dev/a2a/output-schema-sha256` | result part         | Binds a structured result to the compiled output schema                                              |
-| `kagent.dev/a2a/thought`              | text part           | Boolean that indicates model reasoning rather than its answer                                        |
+| Key                                   | Carrier               | Meaning                                                                                              |
+| ------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `kagent.dev/a2a/timeline-position`    | message or artifact   | Temporary RFC 3339 timestamp used to order task history until the upstream A2A timeline is available |
+| `kagent.dev/a2a/task-created-at`      | task                  | Durable task creation RFC 3339 timestamp used by task projections                                    |
+| `kagent.dev/a2a/part-type`            | data part             | Semantic data kind                                                                                   |
+| `kagent.dev/a2a/usage`                | task event            | Model usage reported by runtimes that support it                                                     |
+| `kagent.dev/a2a/output-schema-sha256` | result part           | Binds a structured result to the compiled output schema                                              |
+| `kagent.dev/a2a/thought`              | text part             | Boolean that indicates model reasoning rather than its answer                                        |
+| `kagent.dev/a2a/failure-reason`       | failed status message | Failure class a channel can act on, absent when the failure has none                                 |
+
+A failure reason is set by the runtime adapter that classifies the failure.
+`connection_required` means the model provider or the egress gateway refused
+the credential of the turn's model request, so the person has to connect, or
+connect again, the account the model uses; the status message text names the
+refusal. The Codex adapter sets it for an HTTP 401 from the model and for the
+egress gateway's 403 `actor egress policy denied`, not for a failed Codex login
+refresh.
 
 The `kagent.dev/a2a/part-type` key identifies a data part's semantic type.
 Supported values depend on the harness adapter:

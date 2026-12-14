@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -102,7 +103,10 @@ func (t *eventTranslator) translate(message rpcMessage, sink runtime.EventSink) 
 			ThreadID string
 			Turn     struct {
 				ID, Status string
-				Error      *struct{ Message string }
+				Error      *struct {
+					Message        string
+					CodexErrorInfo json.RawMessage
+				}
 			}
 		}
 		if err := json.Unmarshal(message.Params, &params); err != nil {
@@ -121,10 +125,15 @@ func (t *eventTranslator) translate(message rpcMessage, sink runtime.EventSink) 
 			return runtime.Outcome{Failure: &runtime.Failure{Message: "Codex execution was interrupted"}}, true, nil
 		case "failed":
 			var message string
+			var info json.RawMessage
 			if params.Turn.Error != nil {
-				message = params.Turn.Error.Message
+				message, info = params.Turn.Error.Message, params.Turn.Error.CodexErrorInfo
 			}
-			return runtime.Outcome{Failure: turnFailure(message)}, true, nil
+			failure := turnFailure(message)
+			if credentialRefused(info, message) {
+				failure.Reason = runtime.FailureConnectionRequired
+			}
+			return runtime.Outcome{Failure: failure}, true, nil
 		default:
 			return runtime.Outcome{}, false, fmt.Errorf("unsupported Codex terminal status %q", params.Turn.Status)
 		}
@@ -147,6 +156,29 @@ func turnFailure(message string) *runtime.Failure {
 		message = strings.ToValidUTF8(message[:limit], "") + "…"
 	}
 	return &runtime.Failure{Message: "Codex execution failed: " + message}
+}
+
+// credentialRefused reports a model request refused for its credential: the
+// provider's 401, or the egress gateway's 403 when it denies the credential a
+// policy names. Codex's own "unauthorized", a failed login refresh, is not one.
+func credentialRefused(info json.RawMessage, message string) bool {
+	var variant map[string]struct {
+		HTTPStatusCode *int `json:"httpStatusCode"`
+	}
+	if json.Unmarshal(info, &variant) != nil || len(variant) != 1 {
+		return false
+	}
+	connection, ok := variant["httpConnectionFailed"]
+	if !ok || connection.HTTPStatusCode == nil {
+		return false
+	}
+	switch *connection.HTTPStatusCode {
+	case http.StatusUnauthorized:
+		return true
+	case http.StatusForbidden:
+		return strings.Contains(message, "actor egress policy denied")
+	}
+	return false
 }
 
 func (t *eventTranslator) usage(raw json.RawMessage, sink runtime.ModelCallSink) error {

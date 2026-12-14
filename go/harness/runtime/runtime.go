@@ -234,4 +234,14 @@ type AskUserQuestion struct {
 // Failure contains only runtime-vetted information safe to expose publicly.
 type Failure struct {
 	Message string
+	// Reason classifies the failure for a channel; empty when it has no class.
+	Reason FailureReason
 }
+
+// FailureReason is a failure class a channel can act on.
+type FailureReason string
+
+// FailureConnectionRequired means the model provider or the egress gateway
+// refused the turn's credential, so the person has to connect, or connect
+// again, the account the model uses.
+const FailureConnectionRequired FailureReason = "connection_required"
