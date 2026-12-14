@@ -11,7 +11,7 @@ upstream:
   refs: [giantswarm/kagent-extensions#27, giantswarm/kagent-extensions#28, giantswarm/kagent-extensions#29]
   exit: 'class 5 upstream PR (a small generic fix on the authorization interface upstream chose, app.Options.Authorizer). Prepared in the fork: branch upstream/session-delete-another-creators-session-3, on mirror main@12aa4d46 (not on the pin 92dd6caa: upstream main rewrote getAuthorized and the share checks after the pin, so a branch on the pin would not apply); a human opens the upstream pull request. Exit: merged upstream; the commit drops at the following re-pin. The fork-only half, the Kubernetes authorizer reviewing the delete as a cluster-wide delete, rides on auth-authorize-each-caller-against-kubernetes-rbac and leaves with it. Upstream filing: not yet opened (a person opens it; giantswarm/kagent-upstream#957 review, 2026-11-05). Fallback: if upstream refuses the NoopAuthorizer exception, the exception stays carried as a fork-only deviation in a carried file of its own, and the rest goes upstream without it.'
 depends_on: [auth-authorize-each-caller-against-kubernetes-rbac]
-verified: 2026-11-05
+verified: 2026-12-14
 ---
 # fix(session): delete another creator's Session when the authorizer admits it
 
@@ -30,3 +30,5 @@ to file — prepared in the fork: branch `upstream/session-delete-another-creato
 2026-11-05: the first prepared branch, `upstream/session-delete-another-creators-session`, refused the review before it read the Session, so a repeated delete of a Session that was gone answered PermissionDenied; `upstream/session-delete-another-creators-session-2` reads the Session first and keeps NotFound for a missing one.
 
 2026-11-05: the prepared branch is `upstream/session-delete-another-creators-session-3`, one commit on mirror `main` @ `12aa4d46` that holds the `-2` branch's two commits, with a text that matches the NotFound answer without an authorizer (giantswarm/kagent-upstream#957, second review). The end-to-end proof of the cross-creator delete under Kubernetes authorization is giantswarm/kagent-extensions#29.
+
+2026-12-14, re-pin onto v1.0.1: still needed. v1.0.1's `getAuthorizedAs` reads another creator's Session only for the control plane, and its NoopAuthorizer admits the all-creators list (`SessionAllCreators`) to everyone. The platform's 2.0 consumer is agent-platform-operator's deleted-Agent sweep (`DeleteSession` on every creator's Session of a gone Agent). Re-seated on v1.0.1's `Delete(ctx, id, force)` with its fixups folded; a share's delete keeps v1.0.1's PermissionDenied. The Kubernetes authorizer's `delete` review on `sessions.api.kagent.dev` moves to giantswarm/kagent-extensions with the authorizer.
