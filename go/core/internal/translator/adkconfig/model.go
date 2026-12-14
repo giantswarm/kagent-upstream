@@ -49,8 +49,6 @@ func resolveModel(resolved *translator.ResolvedModelConfig) (*modelRuntime, erro
 	}, nil
 }
 
-const googleCredsVolumeName = "google-creds"
-
 // tlsInsecureSkipVerify leaves empty configs unset to preserve SDK client defaults.
 func tlsInsecureSkipVerify(tlsConfig *v1alpha3.TLSConfig) *bool {
 	if tlsConfig.IsEmpty() {
@@ -252,23 +250,11 @@ func translateModel(resolved *translator.ResolvedModelConfig) (*configv1.ADKMode
 			Name:  env.GoogleGenAIUseVertexAI.Name(),
 			Value: "true",
 		})
-		if model.Spec.APIKeySecret != "" {
-			modelDeploymentData.EnvVars = append(modelDeploymentData.EnvVars, corev1.EnvVar{
-				Name:  env.GoogleApplicationCredentials.Name(),
-				Value: "/creds/" + model.Spec.APIKeySecretKey,
-			})
-			modelDeploymentData.Volumes = append(modelDeploymentData.Volumes, corev1.Volume{
-				Name: googleCredsVolumeName,
-				VolumeSource: corev1.VolumeSource{
-					Secret: &corev1.SecretVolumeSource{
-						SecretName: model.Spec.APIKeySecret,
-					},
-				},
-			})
-			modelDeploymentData.VolumeMounts = append(modelDeploymentData.VolumeMounts, corev1.VolumeMount{
-				Name:      googleCredsVolumeName,
-				MountPath: "/creds",
-			})
+		if translator.VertexAIGatewayCredential(&model.Spec) {
+			// The egress gateway sets an access token minted from the service
+			// account key on every call; the runtime skips Google authentication
+			// of its own and never sees the key.
+			modelDeploymentData.EnvVars = append(modelDeploymentData.EnvVars, corev1.EnvVar{Name: env.SkipVertexAuth.Name(), Value: "true"})
 		}
 		gemini := &configv1.ADKModelConfig{
 			Model:    model.Spec.Model,
@@ -296,23 +282,11 @@ func translateModel(resolved *translator.ResolvedModelConfig) (*configv1.ADKMode
 			Name:  env.GoogleCloudLocation.Name(),
 			Value: model.Spec.AnthropicVertexAI.Location,
 		})
-		if model.Spec.APIKeySecret != "" {
-			modelDeploymentData.EnvVars = append(modelDeploymentData.EnvVars, corev1.EnvVar{
-				Name:  env.GoogleApplicationCredentials.Name(),
-				Value: "/creds/" + model.Spec.APIKeySecretKey,
-			})
-			modelDeploymentData.Volumes = append(modelDeploymentData.Volumes, corev1.Volume{
-				Name: googleCredsVolumeName,
-				VolumeSource: corev1.VolumeSource{
-					Secret: &corev1.SecretVolumeSource{
-						SecretName: model.Spec.APIKeySecret,
-					},
-				},
-			})
-			modelDeploymentData.VolumeMounts = append(modelDeploymentData.VolumeMounts, corev1.VolumeMount{
-				Name:      googleCredsVolumeName,
-				MountPath: "/creds",
-			})
+		if translator.VertexAIGatewayCredential(&model.Spec) {
+			// The egress gateway sets an access token minted from the service
+			// account key on every call; the runtime skips Google authentication
+			// of its own and never sees the key.
+			modelDeploymentData.EnvVars = append(modelDeploymentData.EnvVars, corev1.EnvVar{Name: env.SkipVertexAuth.Name(), Value: "true"})
 		}
 		anthropic := &configv1.ADKModelConfig{
 			Model:    model.Spec.Model,

@@ -335,11 +335,24 @@ func CreateLLM(ctx context.Context, m *configv1.ADKModelConfig) (adkmodel.LLM, e
 		if modelName == "" {
 			modelName = DefaultGeminiModel
 		}
-		return adkgemini.NewModel(ctx, modelName, &genai.ClientConfig{
+		clientConfig := &genai.ClientConfig{
 			Backend:  genai.BackendVertexAI,
 			Project:  project,
 			Location: location,
-		})
+		}
+		if env.SkipVertexAuth.Get() {
+			// The egress gateway sets the access token on every call. Handed an
+			// HTTP client, the SDK never looks for Application Default
+			// Credentials; the request carries the placeholder bearer because the
+			// gateway replaces the Authorization a request carries and adds none.
+			httpClient, err := models.BuildHTTPClient(transportConfigFromBase(m, nil))
+			if err != nil {
+				return nil, fmt.Errorf("failed to build HTTP client for Gemini on Vertex AI: %w", err)
+			}
+			clientConfig.HTTPClient = httpClient
+			clientConfig.HTTPOptions.Headers = http.Header{"Authorization": {"Bearer " + models.VertexGatewayToken}}
+		}
+		return adkgemini.NewModel(ctx, modelName, clientConfig)
 
 	case *configv1.ADKModelConfig_Anthropic:
 		modelName := m.Model

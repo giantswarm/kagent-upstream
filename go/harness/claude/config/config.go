@@ -29,6 +29,7 @@ const (
 	MaxOutputTokensEnvName              = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 	GoogleApplicationCredentialsEnvName = "GOOGLE_APPLICATION_CREDENTIALS"
 	GoogleCredentialsJSONEnvName        = "KAGENT_CLAUDE_GOOGLE_CREDENTIALS_JSON"
+	SkipVertexAuthEnvName               = "CLAUDE_CODE_SKIP_VERTEX_AUTH"
 	UseBedrockEnvName                   = "CLAUDE_CODE_USE_BEDROCK"
 	UseVertexEnvName                    = "CLAUDE_CODE_USE_VERTEX"
 	AWSRegionEnvName                    = "AWS_REGION"
@@ -53,7 +54,7 @@ func OwnsEnvironment(name string) bool {
 	}
 	switch name {
 	case ClaudeConfigDirEnvName, DisableUpdatesEnvName, MaxRetriesEnvName, GoogleApplicationCredentialsEnvName,
-		GoogleCredentialsJSONEnvName, UseBedrockEnvName, UseVertexEnvName, AWSRegionEnvName,
+		GoogleCredentialsJSONEnvName, UseBedrockEnvName, UseVertexEnvName, SkipVertexAuthEnvName, AWSRegionEnvName,
 		AWSAccessKeyEnvName, AWSSecretKeyEnvName, AWSSessionTokenEnvName, AWSBedrockTokenEnvName,
 		AnthropicAPIKeyEnvName, AnthropicBaseURLEnvName, AnthropicCustomHeadersEnvName, VertexProjectEnvName, VertexRegionEnvName,
 		MaxOutputTokensEnvName, SandboxEnvName, "CLAUDE_CODE_ENABLE_TELEMETRY",

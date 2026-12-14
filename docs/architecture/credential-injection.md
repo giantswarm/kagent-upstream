@@ -208,6 +208,17 @@ TLS settings and warn when ignoring RemoteMCPServer TLS settings. Runtime trust
 for gateway injection is configured by the platform.
 
 `apiKeySecret` remains available for supported gateway credentials. Secret-backed
-AWS IAM signing, Vertex service-account, and SAP OAuth credentials still fail
-compilation; sharing this field with supported providers does not enable those
-credential modes.
+AWS IAM signing and SAP OAuth credentials still fail compilation; sharing this
+field with supported providers does not enable those credential modes.
+
+A Vertex AI ModelConfig (`GeminiVertexAI`, `AnthropicVertexAI`) whose
+`apiKeySecret` names a service account key (Giant Swarm line) binds
+`authorization: Bearer` on the location's Vertex AI host to
+`ate-secret://google-access-token.k8s.io/default/<namespace>/<secret>/<key>`.
+The Google access token credential provider answers it with a short-lived
+`cloud-platform` access token minted from the key, so the key reaches neither
+the gateway's request nor the runtime. The Go ADK (`KAGENT_SKIP_VERTEX_AUTH`)
+and Claude Code (`CLAUDE_CODE_SKIP_VERTEX_AUTH`) skip their own Google
+authentication and send a placeholder bearer, because the gateway replaces the
+`Authorization` a request carries and adds none. Upstream exit:
+kagent-dev/kagent#3259.

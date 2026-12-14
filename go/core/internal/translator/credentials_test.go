@@ -49,6 +49,32 @@ func TestCompileCredentialDestinations(t *testing.T) {
 	}
 }
 
+func TestCompileCredentialsVertexAIAccessToken(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		spec v1alpha3.ModelConfigSpec
+		host string
+	}{
+		{"Anthropic on Vertex AI", v1alpha3.ModelConfigSpec{Provider: v1alpha3.ModelProviderAnthropicVertexAI,
+			AnthropicVertexAI: &v1alpha3.AnthropicVertexAIConfig{BaseVertexAIConfig: v1alpha3.BaseVertexAIConfig{ProjectID: "project", Location: "eu"}}}, "aiplatform.eu.rep.googleapis.com"},
+		{"Gemini on Vertex AI", v1alpha3.ModelConfigSpec{Provider: v1alpha3.ModelProviderGeminiVertexAI,
+			GeminiVertexAI: &v1alpha3.GeminiVertexAIConfig{BaseVertexAIConfig: v1alpha3.BaseVertexAIConfig{ProjectID: "project", Location: "us-east5"}}}, "us-east5-aiplatform.googleapis.com"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.spec.APIKeySecret, test.spec.APIKeySecretKey = "vertex", "credentials.json"
+			// The runtime holds no variable for the key: the binding alone carries it.
+			got, bindings, _, err := CompileCredentials(credentialInput(test.spec), nil, nil)
+			require.NoError(t, err)
+			require.Empty(t, got)
+			require.Len(t, bindings, 1)
+			require.Equal(t, "https://"+test.host+":443", bindings[0].Origin)
+			require.Equal(t, "authorization", bindings[0].Header)
+			require.Equal(t, "Bearer ", bindings[0].Prefix)
+			require.Equal(t, "ate-secret://google-access-token.k8s.io/default/team/vertex/credentials.json", bindings[0].URI)
+		})
+	}
+}
+
 func TestCompileCredentialsRejectsConflictingSharedModels(t *testing.T) {
 	spec := v1alpha3.ModelConfigSpec{Provider: v1alpha3.ModelProviderOpenAI, APIKeySecret: "root", APIKeySecretKey: "token"}
 	input := credentialInput(spec)
