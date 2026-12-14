@@ -97,6 +97,61 @@ sleep 5
 // workspace without one; a session directory with mirrors is set up before the
 // turn, a fetch its origin refuses is the turn's notice while the turn still
 // runs, and Codex's git trusts the mirrors.
+func TestProcessDriverCommitsAsThePersonOfTheTurn(t *testing.T) {
+	dir := t.TempDir()
+	capture := filepath.Join(dir, "identity")
+	executable := filepath.Join(dir, "codex")
+	script := `#!/bin/sh
+printf '%s|%s|%s|%s' "$GIT_AUTHOR_NAME" "$GIT_AUTHOR_EMAIL" "$GIT_COMMITTER_NAME" "$GIT_COMMITTER_EMAIL" > "$CAPTURE"
+read initialize
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"codex-app-server","version":"0.148.0"}}}'
+read initialized
+read thread
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"thread":{"id":"01900000-0000-7000-8000-000000000001"}}}'
+read -r turn
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"turn":{"id":"01900000-0000-7000-8000-000000000002","status":"inProgress"}}}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"threadId":"01900000-0000-7000-8000-000000000001","turn":{"id":"01900000-0000-7000-8000-000000000002","status":"completed"}}}'
+while read ignored; do :; done
+`
+	require.NoError(t, os.WriteFile(executable, []byte(script), 0o700))
+	d := NewProcessDriver(ProcessConfig{
+		Executable: executable, Workspace: dir, Model: "model", Provider: "provider",
+		Environment: []string{"CAPTURE=" + capture, "GIT_AUTHOR_NAME=sandbox"}, MaxFrameBytes: 4096, MaxStderrBytes: 1024, InterruptGrace: time.Second,
+	})
+	scenarios := []struct {
+		name   string
+		params map[string][]string
+		want   string
+	}{
+		{
+			name:   "Given a turn its owner sent, when Codex runs, assert that its git commits as the owner",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}},
+			want:   "owner@example.com|owner@example.com|owner@example.com|owner@example.com",
+		},
+		{
+			name:   "Given a turn a share authorized, when Codex runs, assert that its git commits as the holder",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}, apia2a.UserHeader: {"holder@example.com"}},
+			want:   "holder@example.com|holder@example.com|holder@example.com|holder@example.com",
+		},
+		{
+			name: "Given a turn without a person, when Codex runs, assert that its git gets no identity",
+			want: "|||",
+		},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(scenario.params))
+
+			_, err := d.Run(ctx, runtime.Turn{Prompt: "hello"}, &recordingSink{})
+
+			require.NoError(t, err)
+			got, err := os.ReadFile(capture)
+			require.NoError(t, err)
+			require.Equal(t, scenario.want, string(got))
+		})
+	}
+}
+
 func TestProcessDriverWorksInTheDispatchedDirectory(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is required")

@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/stretchr/testify/require"
+
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 )
 
 func TestCommandDiagnostics(t *testing.T) {
@@ -90,6 +93,42 @@ func TestCommandEnvironment(t *testing.T) {
 	require.Contains(t, env, "PYTHONPATH=/data/workspace:/skills/demo:/existing")
 	require.Contains(t, env, "PATH=/opt/tools/bin:/usr/bin")
 	require.Contains(t, env, "VIRTUAL_ENV=/opt/tools")
+}
+
+func TestCommandCommitsAsThePersonOfTheTurn(t *testing.T) {
+	const printIdentity = `printf '%s|%s|%s|%s' "$GIT_AUTHOR_NAME" "$GIT_AUTHOR_EMAIL" "$GIT_COMMITTER_NAME" "$GIT_COMMITTER_EMAIL"`
+	scenarios := []struct {
+		name   string
+		params map[string][]string
+		want   string
+	}{
+		{
+			name:   "Given a turn its owner sent, when a command runs, assert that git commits as the owner",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}},
+			want:   "owner@example.com|owner@example.com|owner@example.com|owner@example.com",
+		},
+		{
+			name:   "Given a turn a share authorized, when a command runs, assert that git commits as the holder",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}, apia2a.UserHeader: {"holder@example.com"}},
+			want:   "holder@example.com|holder@example.com|holder@example.com|holder@example.com",
+		},
+		{
+			name:   "Given a turn whose person is not an email, when a command runs, assert that git gets no identity",
+			params: map[string][]string{"x-user-id": {"system:serviceaccount:kagent:caller"}},
+			want:   "|||",
+		},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Setenv("GIT_AUTHOR_NAME", "sandbox")
+			ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(scenario.params))
+
+			output, err := executeCommand(ctx, printIdentity, commandConfig{directory: t.TempDir()})
+
+			require.NoError(t, err)
+			require.Equal(t, scenario.want, output)
+		})
+	}
 }
 
 func TestCommandHonorsVenvAndSkillImports(t *testing.T) {
