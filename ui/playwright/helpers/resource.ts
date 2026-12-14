@@ -25,11 +25,9 @@ import { withScenario } from "./app";
  * the default says nothing about its health there — only about its length.
  *
  * **By shape, not by folder.** Any one test of ten or more steps needs it, wherever it
- * lives — `conventions.test.ts` checks that, test by test. Applying it to the resource
- * folders alone left `chat/questions.spec.ts` with twelve steps on the default, which
- * is what timed out in CI at step eight while passing twenty times in isolation. A
- * journey that shares its file with single tests sets it in its own body with
- * `test.setTimeout(LIFECYCLE_TIMEOUT)`, so the single tests keep the default.
+ * lives — `conventions.test.ts` checks that. Applying it to the resource folders alone
+ * left `chat/questions.spec.ts` with twelve steps on the default, which is what timed
+ * out in CI at step eight while passing twenty times in isolation.
  *
  * Sixty rather than ninety, and the difference is the point: loose enough for a
  * contended run, tight enough that a journey which doubles in cost is still a
@@ -103,14 +101,6 @@ export async function pressUntil(
   // what says so: at thirty the test expired first and reported its own timeout.
   timeout = 15_000,
 ): Promise<void> {
-  /*
-   * Arrived before the first attempt, as `pressOnce` waits. The guard in the loop is
-   * for the attempts after a press that worked; on the first it found an option still
-   * being drawn into its dropdown, pressed nothing, and spent `settled`'s whole five
-   * seconds before trying again — measured on the schedules lifecycle, where that was
-   * the difference between its budget and a timeout.
-   */
-  await expect(button).toBeVisible();
   await expect(async () => {
     // Bounded, because `toPass` checks its deadline between attempts and no
     // `actionTimeout` is configured: a click blocked by an overlay would otherwise hang

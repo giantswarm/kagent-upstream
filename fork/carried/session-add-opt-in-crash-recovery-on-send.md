@@ -7,7 +7,6 @@ status: carried
 commits:
   - 'feat(session): add opt-in crash recovery on send'
   - 'fix(ui): cancel the task when Stop is pressed before it is named'
-  - '[backport] fix(ui): bump nginx to 1.31.9 for HTTP/2 CVEs'
 upstream:
   outcome: merged
   refs: [kagent-dev/kagent#3399, kagent-dev/kagent#3623, kagent-dev/kagent#3732]

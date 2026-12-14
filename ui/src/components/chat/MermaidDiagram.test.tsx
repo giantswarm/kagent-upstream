@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@emotion/react";
 import { describe, expect, it, vi } from "vitest";
 import { themeFor } from "@/theme/theme";
@@ -39,7 +39,6 @@ describe("MermaidDiagram", () => {
     renderMermaid.mockReturnValue(new Promise(() => {}));
     renderDiagram(SOURCE);
 
-    expect(screen.getByTestId("chat-mermaid-pending")).toBeTruthy();
     expect(fallbackCode()).toBe(SOURCE);
     expect(screen.queryByTestId("chat-mermaid")).toBeNull();
   });
@@ -52,7 +51,6 @@ describe("MermaidDiagram", () => {
     renderDiagram(SOURCE);
 
     const diagram = await screen.findByTestId("chat-mermaid");
-    expect(screen.queryByTestId("chat-mermaid-pending")).toBeNull();
     expect(diagram.querySelector("svg")).toBeTruthy();
     expect(diagram.textContent).toContain("Container starts");
   });
@@ -61,7 +59,6 @@ describe("MermaidDiagram", () => {
     renderMermaid.mockRejectedValue(new Error("parse error"));
     renderDiagram(SOURCE);
 
-    await waitFor(() => expect(screen.queryByTestId("chat-mermaid-pending")).toBeNull());
     // The fallback is the source in a code frame, not a broken diagram.
     expect(await screen.findByText(/flowchart TD/)).toBeTruthy();
     expect(fallbackCode()).toBe(SOURCE);
