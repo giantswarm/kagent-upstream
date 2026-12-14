@@ -133,6 +133,22 @@ spec:
                               ''content-length'', ''transfer-encoding'', ''te'', ''trailer'',
                               ''upgrade'', ''keep-alive'', ''proxy-authorization'',
                               ''proxy-authenticate'', ''cookie''])'
+                        pathPrefix:
+                          description: |-
+                            PathPrefix limits the credential to requests whose path is under this
+                            literal prefix. Other requests to the origin get the same header's
+                            credential without a path prefix, if one is granted, and none otherwise.
+                            The longest matching prefix wins. Matching is case-sensitive, ignores the
+                            query and stops at a segment boundary, and a trailing slash is
+                            significant: "/api/" matches "/api/v4" but not "/api". The prefix uses
+                            URI unreserved characters and slashes, without dot or empty segments.
+                            Omitted means every request to the origin.
+                          maxLength: 1024
+                          pattern: ^/([A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]*$
+                          type: string
+                          x-kubernetes-validations:
+                          - message: pathPrefix cannot contain . or .. segments
+                            rule: '!self.matches(''(^|/)[.][.]?(/|$)'')'
                         prefix:
                           description: |-
                             Prefix is prepended verbatim to the credential value, for example "Bearer ".

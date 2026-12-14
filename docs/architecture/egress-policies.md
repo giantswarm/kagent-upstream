@@ -203,6 +203,18 @@ either failure fails the request at the gateway.
 See [credential injection](credential-injection.md#external-credential-providers)
 for the provider contract and how to register one.
 
+`authentication.pathPrefix` scopes any of these sources to requests whose path
+is under a literal prefix, for an account-wide credential that one API of the
+origin needs, such as `/backend-api/codex/` on `https://chatgpt.com`. It
+compiles to the Substrate rule's `path_header_replacements`: the longest
+matching prefix sets the header, a request outside every prefix gets the same
+header's credential without a prefix if one is granted and none otherwise, and
+matching is case-sensitive, ignores the query and stops at a segment boundary
+(`/api/` matches `/api/v4`, not `/api`). The prefix starts with `/` and holds URI
+unreserved characters and slashes, without dot or empty segments, at most 1024
+characters. Bindings of one origin and header with different prefixes do not
+conflict.
+
 Bindings use the complete origin and a case-insensitive header name. Different
 ports can use different credentials. Identical bindings merge; conflicting
 Secret references or prefixes for the same origin/header hold new grants.

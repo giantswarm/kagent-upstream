@@ -2,6 +2,7 @@ package translator_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -343,4 +344,34 @@ func TestEgressPolicyCredentialProvider(t *testing.T) {
 		require.Len(t, resolution.Issues, 1)
 		require.Contains(t, resolution.Issues[0].Message, "exactly one")
 	})
+}
+
+func TestEgressPolicyCredentialPathPrefix(t *testing.T) {
+	t.Run("Given a provider credential with a path prefix, when the policy compiles, assert that the credential is scoped to that prefix", func(t *testing.T) {
+		policy := providerEgressPolicy("team-a", "muster.example.com", "chatgpt")
+		policy.Spec.Destinations[0].Authentication.PathPrefix = new("/backend-api/codex/")
+		resolution := compileProviderPolicy(t, policy)
+		require.Empty(t, resolution.Issues)
+		require.Equal(t, []egress.Credential{{Origin: "https://api.github.com:443", PathPrefix: "/backend-api/codex/", Header: "authorization", Prefix: "token ", URI: "ate-secret://muster.example.com/team-a/chatgpt"}}, resolution.Access.Credentials)
+	})
+
+	t.Run("Given a Secret credential without a path prefix, when the policy compiles, assert that the credential covers the whole origin", func(t *testing.T) {
+		policy, secret := egressPolicy()
+		resolution := translator.CompileEgressPolicies(krt.TestingDummyContext{}, mockCollections(t, policy, secret), "test", []corev1.LocalObjectReference{{Name: policy.Name}})
+		require.Empty(t, resolution.Issues)
+		require.Len(t, resolution.Access.Credentials, 1)
+		require.Empty(t, resolution.Access.Credentials[0].PathPrefix)
+	})
+
+	for _, prefix := range []string{"backend-api/", "/backend-api/../admin/", "/backend-api//codex/", "/backend-api%2Fcodex/"} {
+		t.Run("Given a provider credential, when its path prefix is "+strings.ReplaceAll(prefix, "/", "|")+", assert that the policy grants nothing", func(t *testing.T) {
+			policy := providerEgressPolicy("team-a", "muster.example.com", "chatgpt")
+			policy.Spec.Destinations[0].Authentication.PathPrefix = new(prefix)
+			resolution := compileProviderPolicy(t, policy)
+			require.Empty(t, resolution.Access.Credentials)
+			require.Len(t, resolution.Issues, 1)
+			require.Equal(t, v1alpha3.EgressPoliciesReasonInvalidEgressPolicy, resolution.Issues[0].Reason)
+			require.Contains(t, resolution.Issues[0].Message, "path prefix")
+		})
+	}
 }

@@ -60,6 +60,19 @@ type EgressAuthentication struct {
 	// +kubebuilder:validation:MaxLength=256
 	// +kubebuilder:validation:Pattern=`^[^\x00-\x08\x0a-\x1f\x7f]*$`
 	Prefix *string `json:"prefix,omitempty"`
+	// PathPrefix limits the credential to requests whose path is under this
+	// literal prefix. Other requests to the origin get the same header's
+	// credential without a path prefix, if one is granted, and none otherwise.
+	// The longest matching prefix wins. Matching is case-sensitive, ignores the
+	// query and stops at a segment boundary, and a trailing slash is
+	// significant: "/api/" matches "/api/v4" but not "/api". The prefix uses
+	// URI unreserved characters and slashes, without dot or empty segments.
+	// Omitted means every request to the origin.
+	// +optional
+	// +kubebuilder:validation:MaxLength=1024
+	// +kubebuilder:validation:Pattern=`^/([A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]*$`
+	// +kubebuilder:validation:XValidation:rule="!self.matches('(^|/)[.][.]?(/|$)')",message="pathPrefix cannot contain . or .. segments"
+	PathPrefix *string `json:"pathPrefix,omitempty"`
 	// SecretKeyRef selects a required key in the EgressPolicy's namespace.
 	// +optional
 	// +kubebuilder:validation:XValidation:rule="has(self.name) && self.name != '' && self.key != ''",message="secretKeyRef requires a name and key"
