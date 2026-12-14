@@ -11,7 +11,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3257, kagent-dev/kagent#3263, kagent-dev/kagent#3258, agent-substrate/substrate#2541]
   exit: "the ModelConfig passthrough target is bound by the platform's egress policy compiler (kagent-dev/kagent#3263) to the muster credential URI, which carries no person (muster resolves the person from the actor's binding): the compiler part drops at the re-pin onto acc75416b; the path part follows giantswarm/substrate:egress-scopes-credential-header-to-request-path-prefix; re-check each re-pin"
-depends_on: [egress-the-actor-jwt-on-the-installations-providers]
+depends_on: []
 verified: 2026-12-08
 ---
 # feat(codex): a person's ChatGPT login as a codex model
