@@ -12,7 +12,7 @@ upstream:
   refs: []
   exit: file the branch
 depends_on: []
-verified: 2026-10-21
+verified: 2026-12-14
 ---
 # fix(harness): end a stalled Claude turn instead of leaving it working
 
@@ -29,3 +29,5 @@ The held-process test's fake Claude waits for its detached child's first activit
 ## History
 
 to file: upstream's Claude driver waits for the exit after the result the same way; the branch is prepared in the fork as `upstream/claude-turn-ends-when-claude-holds-on`.
+
+2026-12-14, re-pin onto v1.0.1: upstream's Claude driver still waits for the exit after the result and has no session-start bound. Re-seated by hand on v1.0.1's `consume` (deferred replays, cancellation cleanup): a held turn ends through `stopSession(session, sink)`, so the model calls Claude reports while it stops still reach the sink; the held-result test no longer checks `Outcome.Usage`, which v1.0.1 removed (usage is reported per model call).
