@@ -32,8 +32,10 @@ harness.
 - [x] Native ask-user questions through durable deferred input
 
 Credentials use [Substrate gateway injection](../../../docs/architecture/credential-injection.md).
-AWS IAM keys and Vertex service-account keys require local signing and are rejected
-by the compiler. Harness environment entries accept only literal values.
+AWS IAM keys require local signing and are rejected by the compiler. A Vertex
+service-account key stays with the gateway, which sets an access token minted
+from it; Claude Code runs with `CLAUDE_CODE_SKIP_VERTEX_AUTH` and sends the
+placeholder bearer the gateway replaces. Harness environment entries accept only literal values.
 
 Production runs retain Claude's native retry defaults. E2E fixtures opt into
 zero retries through an internal test switch while upstream denial handling
