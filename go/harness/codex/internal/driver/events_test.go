@@ -314,6 +314,52 @@ func TestFailedTurnCarriesCodexError(t *testing.T) {
 	}
 }
 
+func TestFailedTurnClassifiesCredentialRefusal(t *testing.T) {
+	failedTurn := func(t *testing.T, turnError string) *runtime.Failure {
+		t.Helper()
+		raw := `{"jsonrpc":"2.0","method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":` + turnError + `}}}`
+		var message rpcMessage
+		if err := json.Unmarshal([]byte(raw), &message); err != nil {
+			t.Fatal(err)
+		}
+		outcome, done, err := newEventTranslator("thread", "turn").translate(message, &recordingSink{})
+		if err != nil || !done || outcome.Failure == nil {
+			t.Fatalf("outcome = %#v, done %v, err %v", outcome, done, err)
+		}
+		return outcome.Failure
+	}
+
+	for _, scenario := range []struct{ name, turnError string }{
+		{"the model provider's 401", `{"message":"unexpected status 401 Unauthorized","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":401}}}`},
+		{"the egress gateway's credential denial", `{"message":"unexpected status 403 Forbidden: actor egress policy denied","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":403}}}`},
+	} {
+		t.Run("Given a Codex turn, when it fails on "+scenario.name+", assert that the failure is connection_required and keeps the message", func(t *testing.T) {
+			failure := failedTurn(t, scenario.turnError)
+			if failure.Reason != runtime.FailureConnectionRequired {
+				t.Fatalf("reason = %q, want %q", failure.Reason, runtime.FailureConnectionRequired)
+			}
+			if !strings.HasPrefix(failure.Message, "Codex execution failed: unexpected status 40") {
+				t.Fatalf("message = %q", failure.Message)
+			}
+		})
+	}
+
+	for _, scenario := range []struct{ name, turnError string }{
+		{"a failed login refresh", `{"message":"token refresh failed","codexErrorInfo":"unauthorized"}`},
+		{"a 403 that is not the gateway's denial", `{"message":"unexpected status 403 Forbidden: organization disabled","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":403}}}`},
+		{"a server error", `{"message":"unexpected status 500","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":500}}}`},
+		{"a stream failure with a 401", `{"message":"stream failed","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":401}}}`},
+		{"a connection failure without a status", `{"message":"connection refused","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":null}}}`},
+		{"an error without a category", `{"message":"unexpected status 401 Unauthorized"}`},
+	} {
+		t.Run("Given a Codex turn, when it fails on "+scenario.name+", assert that the failure has no reason", func(t *testing.T) {
+			if failure := failedTurn(t, scenario.turnError); failure.Reason != "" {
+				t.Fatalf("reason = %q, want none", failure.Reason)
+			}
+		})
+	}
+}
+
 func (s *recordingSink) ToolExecutionStarted(call runtime.ToolCall) {
 	s.executions = append(s.executions, call)
 }

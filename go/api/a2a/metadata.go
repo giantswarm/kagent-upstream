@@ -21,6 +21,9 @@ const (
 	// its workspace setup failed, set a returning session's directory up again,
 	// or left repositories unfetched.
 	WorkspaceSetupNotice = "workspace-setup"
+	// FailureReasonMetadataKey classifies a failed task's status message; it
+	// is absent when the failure has no class.
+	FailureReasonMetadataKey = MetadataPrefix + "failure-reason"
 )
 
 // IsThought reports whether a part summarizes the model's reasoning rather than answering.

@@ -332,6 +332,32 @@ func TestExecuteFailureBoundary(t *testing.T) {
 	}
 }
 
+func TestExecuteFailureReason(t *testing.T) {
+	execute := func(t *testing.T, failure *runtime.Failure) *a2atype.Message {
+		t.Helper()
+		executor, err := New(fakeRunner{run: func(context.Context, runtime.Turn, runtime.EventSink) (runtime.Outcome, error) {
+			return runtime.Outcome{Failure: failure}, nil
+		}}, &fakeContinuation{}, tracing.RuntimeTelemetry{})
+		require.NoError(t, err)
+		events, errs := collect(executor.Execute(t.Context(), requestContext("task-1", "hello")))
+		require.Empty(t, errs)
+		last := events[len(events)-1].(*a2atype.TaskStatusUpdateEvent)
+		require.Equal(t, a2atype.TaskStateFailed, last.Status.State)
+		return last.Status.Message
+	}
+
+	t.Run("Given a runtime that classifies its failure, when the turn fails, assert that the failed status message carries the reason", func(t *testing.T) {
+		message := execute(t, &runtime.Failure{Message: "Codex execution failed: unauthorized", Reason: runtime.FailureConnectionRequired})
+		require.Equal(t, "connection_required", message.Metadata[apia2a.FailureReasonMetadataKey])
+		require.Equal(t, "Codex execution failed: unauthorized", message.Parts[0].Text())
+	})
+
+	t.Run("Given a runtime that does not classify its failure, when the turn fails, assert that the failed status message carries no reason", func(t *testing.T) {
+		message := execute(t, &runtime.Failure{Message: "budget limit reached"})
+		require.NotContains(t, message.Metadata, apia2a.FailureReasonMetadataKey)
+	})
+}
+
 func TestExecuteReleasesActiveTaskBeforeTerminalEvent(t *testing.T) {
 	runnerReturned := make(chan struct{})
 	executor, err := New(fakeRunner{run: func(context.Context, runtime.Turn, runtime.EventSink) (runtime.Outcome, error) {
