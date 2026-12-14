@@ -5,7 +5,7 @@ theme: version-pins
 category: pin
 status: carried
 commits:
-  - 'fix(deps): build with Go 1.27.4'
+  - 'chore(deps): line pins'
 upstream:
   outcome: to-file
   refs: []

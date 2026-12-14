@@ -5,8 +5,8 @@ theme: session-lifecycle
 category: pin
 status: carried
 commits:
-  - 'feat(session): add opt-in crash recovery on send'
   - 'fix(ui): cancel the task when Stop is pressed before it is named'
+  - 'feat(session): add opt-in crash recovery on send'
 upstream:
   outcome: merged
   refs: [kagent-dev/kagent#3399, kagent-dev/kagent#3623, kagent-dev/kagent#3732]

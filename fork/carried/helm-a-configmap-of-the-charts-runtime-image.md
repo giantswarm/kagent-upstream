@@ -6,7 +6,6 @@ category: feature
 status: carried
 commits:
   - 'feat(helm): a ConfigMap of the chart''s runtime image references for the Substrate image cache'
-  - 'fix(helm): label the runtime images ConfigMap for helm-controller to watch'
 upstream:
   outcome: to-file
   refs: []

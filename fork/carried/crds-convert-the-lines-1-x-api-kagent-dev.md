@@ -5,9 +5,7 @@ theme: compat-migrations
 category: compat
 status: carried
 commits:
-  - "feat(crds): convert the line's 1.x api.kagent.dev objects around the CRD upgrade"
-  - 'fix(crds): refuse conflicting conversion resource ownership'
-  - 'fix(crconvert): save an interrupted multi-part backup again'
+  - 'feat(crds): convert the line''s 1.x api.kagent.dev objects around the CRD upgrade'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3177]

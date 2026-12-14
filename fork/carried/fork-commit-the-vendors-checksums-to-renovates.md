@@ -6,7 +6,6 @@ category: infra
 status: carried
 commits:
   - 'ci(fork): commit the vendors'' checksums to Renovate''s harness CLI bumps'
-  - 'ci(fork): the harness-pins push sends only the App''s credential'
 upstream:
   outcome: fork-only
   refs: []

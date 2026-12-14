@@ -5,7 +5,7 @@ theme: identity-authorizer
 category: gs-specific
 status: carried
 commits:
-  - "ci(fork): publish the controller with Giant Swarm's authenticator and authorizer as controller-extensions"
+  - 'ci(fork): publish the controller with Giant Swarm''s authenticator and authorizer as controller-extensions'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#2658, kagent-dev/kagent#3326]

@@ -6,9 +6,6 @@ category: feature
 status: carried
 commits:
   - 'feat(harness): park an MCP URL elicitation as auth-required'
-  - 'feat(harness): relay Claude Code''s MCP URL elicitations to the person'
-  - 'feat(harness): relay Codex''s MCP URL elicitations to the person'
-  - 'feat(adk): relay nested MCP URL elicitations safely'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3499, kagent-dev/kagent#3501, kagent-dev/kagent#3886, kagent-dev/kagent#3500, kagent-dev/kagent#3884, giantswarm/kagent-upstream#973]

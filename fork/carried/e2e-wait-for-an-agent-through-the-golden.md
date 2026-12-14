@@ -6,7 +6,6 @@ category: test
 status: carried
 commits:
   - 'chore(e2e): wait for an Agent through the golden boot''s first retries'
-  - 'chore(e2e): bound the Agent wait by one golden boot'
 upstream:
   outcome: fork-only
   refs: [agent-substrate/substrate#2477]

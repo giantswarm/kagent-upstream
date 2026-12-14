@@ -6,7 +6,6 @@ category: bugfix
 status: carried
 commits:
   - 'fix(session): answer NotFound when a Session is created for a missing or deleted Agent'
-  - 'chore(e2e): wait for a deleted Agent''s own NotFound'
 upstream:
   outcome: to-file
   refs: []

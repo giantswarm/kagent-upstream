@@ -6,7 +6,6 @@ category: bugfix
 status: carried
 commits:
   - 'fix(harness): end a stalled Claude turn instead of leaving it working'
-  - 'test(claude): wait for the held child before the result'
 upstream:
   outcome: to-file
   refs: []
