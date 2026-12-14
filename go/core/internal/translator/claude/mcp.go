@@ -41,6 +41,9 @@ func (c *Compiler) compileMCP(
 		if server == nil {
 			return mcpCompilation{}, fmt.Errorf("resolved Claude MCP binding has no server")
 		}
+		if ptr.Deref(server.Spec.TokenPassthrough, false) {
+			return mcpCompilation{}, translator.NewValidationError("Claude does not support RemoteMCPServer %q tokenPassthrough", server.Name)
+		}
 		name := translator.MCPRuntimeName(namespace, server)
 		if previous, exists := identities[name]; exists {
 			return mcpCompilation{}, translator.NewValidationError("Claude MCP servers %q and %q map to the same native name %q", previous, server.Name, name)
@@ -72,16 +75,9 @@ func (c *Compiler) compileMCP(
 		if server.Spec.ActorJWT != nil {
 			headers = translator.MCPActorJWTHeaders(headers)
 		}
-
-		passthrough := ptr.Deref(server.Spec.TokenPassthrough, false)
-		// The harness forwards the caller's token through a loopback endpoint,
-		// which cannot rewrite the message endpoint an SSE server announces.
-		if passthrough && transport != "http" {
-			return mcpCompilation{}, translator.NewValidationError("Claude supports RemoteMCPServer %q tokenPassthrough on streamable HTTP only", server.Name)
-		}
 		result.servers[name] = claudeconfig.MCPServer{
 			Type: transport, URL: server.Spec.URL, Headers: headers,
-			RequireApproval: tool.Binding.RequireApproval, TokenPassthrough: passthrough, Tools: selected, TimeoutMillis: timeoutMillis,
+			RequireApproval: tool.Binding.RequireApproval, Tools: selected, TimeoutMillis: timeoutMillis,
 		}
 		result.environment = append(result.environment, headerEnvironment...)
 		result.egress = append(result.egress, hostname)

@@ -2,7 +2,6 @@ package driver
 
 import (
 	"bufio"
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -61,11 +59,11 @@ func callForwarder(t *testing.T, forwarder *CredentialForwarder, url string, aut
 	return response
 }
 
-func TestCredentialForwarderCarriesTheTurnCredentialOnly(t *testing.T) {
+func TestCredentialForwarderSendsTheCompiledHeaders(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
 	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{
-		"tools": {TokenPassthrough: true, URL: upstream.URL + "/mcp?tenant=test", Headers: map[string]string{
-			"X-Toolset": "preset:read-only", "Authorization": "Bearer static-service",
+		"tools": {URL: upstream.URL + "/mcp?tenant=test", Headers: map[string]string{
+			"X-Toolset": "preset:read-only", "Authorization": "Bearer kagent-credential-injected",
 		}},
 	}, 1<<20)
 	if err != nil {
@@ -86,16 +84,11 @@ func TestCredentialForwarderCarriesTheTurnCredentialOnly(t *testing.T) {
 		t.Fatalf("an unauthenticated loopback call reached the upstream: %#v", seen)
 	}
 
-	forwarder.Bind("Bearer person-token")
 	if response := callForwarder(t, forwarder, forwarder.URL("tools"), true); response.StatusCode != http.StatusOK {
 		t.Fatalf("forwarded call status = %d", response.StatusCode)
 	}
 	if response := callForwarder(t, forwarder, forwarder.URL("tools")+"/session?id=7", true); response.StatusCode != http.StatusOK {
 		t.Fatalf("forwarded call status = %d", response.StatusCode)
-	}
-	forwarder.Clear()
-	if response := callForwarder(t, forwarder, forwarder.URL("tools"), true); response.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("a call outside a turn status = %d, want 401", response.StatusCode)
 	}
 
 	host := strings.TrimPrefix(upstream.URL, "http://")
@@ -104,14 +97,14 @@ func TestCredentialForwarderCarriesTheTurnCredentialOnly(t *testing.T) {
 		seen[i].Header = nil
 	}
 	require.Equal(t, []recordedRequest{
-		{Path: "/mcp", Query: "tenant=test", Authorization: "Bearer person-token", Toolset: "preset:read-only", Host: host},
-		{Path: "/mcp/session", Query: "tenant=test&id=7", Authorization: "Bearer person-token", Toolset: "preset:read-only", Host: host},
-	}, seen, "the static Authorization and the loopback token must never leave the process, and no call goes out without the caller's token")
+		{Path: "/mcp", Query: "tenant=test", Authorization: "Bearer kagent-credential-injected", Toolset: "preset:read-only", Host: host},
+		{Path: "/mcp/session", Query: "tenant=test&id=7", Authorization: "Bearer kagent-credential-injected", Toolset: "preset:read-only", Host: host},
+	}, seen, "the compiled headers reach the upstream and the loopback token never leaves the process")
 }
 
 func TestCredentialForwarderRejectsUnknownServersAndInputs(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +119,7 @@ func TestCredentialForwarderRejectsUnknownServersAndInputs(t *testing.T) {
 		"none":          {},
 		"relative URL":  {"tools": {URL: "/mcp"}},
 		"bad scheme":    {"tools": {URL: "ftp://mcp.example.com"}},
-		"name with '/'": {"a/b": {TokenPassthrough: true, URL: upstream.URL}},
+		"name with '/'": {"a/b": {URL: upstream.URL}},
 	} {
 		if _, err := NewCredentialForwarder(servers, 1<<20); err == nil {
 			t.Errorf("NewCredentialForwarder(%s) accepted invalid input", name)
@@ -149,12 +142,11 @@ func TestCredentialForwarderStreamsResponses(t *testing.T) {
 		_, _ = io.WriteString(response, "event: message\ndata: second\n\n")
 	}))
 	t.Cleanup(upstream.Close)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = forwarder.Close() })
-	forwarder.Bind("Bearer person-token")
 
 	response := callForwarder(t, forwarder, forwarder.URL("tools"), true)
 	if response.StatusCode != http.StatusOK {
@@ -181,26 +173,11 @@ func TestCredentialForwarderStreamsResponses(t *testing.T) {
 	}
 }
 
-func TestCallerCredentialReadsTheA2ACall(t *testing.T) {
-	if got := CallerCredential(context.Background()); got != "" {
-		t.Fatalf("CallerCredential(no call) = %q", got)
-	}
-	ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(map[string][]string{"x-user-id": {"someone"}}))
-	if got := CallerCredential(ctx); got != "" {
-		t.Fatalf("CallerCredential(no authorization) = %q", got)
-	}
-	ctx, _ = a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(map[string][]string{"authorization": {" Bearer person "}}))
-	if got := CallerCredential(ctx); got != "Bearer person" {
-		t.Fatalf("CallerCredential() = %q", got)
-	}
-}
-
 func TestCredentialForwarderKeepsThePathAbsoluteForAPathlessUpstream(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
+	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {URL: upstream.URL}}, 1<<20)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
-	forwarder.Bind("Bearer person-token")
 	require.Equal(t, http.StatusOK, callForwarder(t, forwarder, forwarder.URL("tools")+"/session", true).StatusCode)
 	seen := requests()
 	require.Len(t, seen, 1)
@@ -210,11 +187,10 @@ func TestCredentialForwarderKeepsThePathAbsoluteForAPathlessUpstream(t *testing.
 func TestCredentialForwarderForwardsTransportHeadersOnly(t *testing.T) {
 	upstream, requests := newRecordingUpstream(t)
 	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{
-		"tools": {TokenPassthrough: true, URL: upstream.URL + "/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}},
+		"tools": {URL: upstream.URL + "/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}},
 	}, 1<<20)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
-	forwarder.Bind("Bearer person-token")
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, forwarder.URL("tools"), strings.NewReader(`{"jsonrpc":"2.0"}`))
 	require.NoError(t, err)
@@ -235,7 +211,7 @@ func TestCredentialForwarderForwardsTransportHeadersOnly(t *testing.T) {
 	seen := requests()
 	require.Len(t, seen, 1)
 	header := seen[0].Header
-	require.Equal(t, "Bearer person-token", header.Get("Authorization"))
+	require.Empty(t, header.Get("Authorization"), "the loopback token never leaves the process")
 	require.Equal(t, "preset:read-only", header.Get("X-Toolset"), "the client must not choose the toolset")
 	require.Equal(t, "application/json", header.Get("Content-Type"))
 	require.Equal(t, "application/json, text/event-stream", header.Get("Accept"))
@@ -244,46 +220,4 @@ func TestCredentialForwarderForwardsTransportHeadersOnly(t *testing.T) {
 	require.NotEmpty(t, header.Get("Traceparent"))
 	require.Empty(t, header.Get("Cookie"))
 	require.Empty(t, header.Get("X-Custom"))
-}
-
-func TestCallerCredentialTakesABearerTokenOnly(t *testing.T) {
-	for raw, want := range map[string]string{
-		"Bearer person-token":   "Bearer person-token",
-		"bearer  person-token ": "Bearer person-token",
-		"Basic dXNlcjpwYXNz":    "",
-		"Bearer":                "",
-		"Bearer a b":            "",
-		"":                      "",
-	} {
-		ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(map[string][]string{"authorization": {raw}}))
-		if got := CallerCredential(ctx); got != want {
-			t.Errorf("CallerCredential(%q) = %q, want %q", raw, got, want)
-		}
-	}
-	if got := CallerCredential(t.Context()); got != "" {
-		t.Errorf("CallerCredential without a call = %q", got)
-	}
-}
-
-func TestProcessDriverHoldsTheCallerTokenForOneTurn(t *testing.T) {
-	upstream, requests := newRecordingUpstream(t)
-	forwarder, err := NewCredentialForwarder(map[string]UpstreamMCPServer{"tools": {TokenPassthrough: true, URL: upstream.URL}}, 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	driver := NewProcessDriver(ProcessConfig{CallerCredentials: forwarder})
-	t.Cleanup(func() { _ = driver.Close() })
-
-	ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(map[string][]string{"authorization": {"Bearer person-token"}}))
-	clear := driver.bindCallerCredential(ctx)
-	if response := callForwarder(t, forwarder, forwarder.URL("tools"), true); response.StatusCode != http.StatusOK {
-		t.Fatalf("call during the turn status = %d", response.StatusCode)
-	}
-	clear()
-	if response := callForwarder(t, forwarder, forwarder.URL("tools"), true); response.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("call after the turn status = %d, want 401", response.StatusCode)
-	}
-	if seen := requests(); len(seen) != 1 || seen[0].Authorization != "Bearer person-token" {
-		t.Fatalf("upstream saw %#v, want one call with the turn's token", seen)
-	}
 }

@@ -12,45 +12,34 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
-
-	"github.com/a2aproject/a2a-go/v2/a2asrv"
 )
 
-const (
-	forwarderPathPrefix       = "/mcp/"
-	callerCredentialParameter = "authorization"
-)
+const forwarderPathPrefix = "/mcp/"
 
 // UpstreamMCPServer is one compiled MCP server the forwarder fronts: its real
 // URL and the static headers the compiler assigned to it.
 type UpstreamMCPServer struct {
-	URL              string
-	Headers          map[string]string
-	Tools            []string
-	TokenPassthrough bool
+	URL     string
+	Headers map[string]string
+	Tools   []string
 }
 
-// CredentialForwarder enforces each target's tool selection and sends the
-// current turn's credential only to targets configured for passthrough.
+// CredentialForwarder enforces each target's tool selection and sets the
+// headers the compiler assigned to the target, which Claude never sees.
 type CredentialForwarder struct {
 	token    string
 	maxBody  int64
 	listener net.Listener
 	server   *http.Server
 	targets  map[string]*forwardTarget
-
-	mu         sync.Mutex
-	credential string
 }
 
 type forwardTarget struct {
-	url              *url.URL
-	headers          map[string]string
-	tools            toolSelection
-	tokenPassthrough bool
-	proxy            *httputil.ReverseProxy
+	url     *url.URL
+	headers map[string]string
+	tools   toolSelection
+	proxy   *httputil.ReverseProxy
 }
 
 // NewCredentialForwarder binds an authenticated loopback endpoint per server.
@@ -81,10 +70,7 @@ func NewCredentialForwarder(servers map[string]UpstreamMCPServer, maxBodyBytes i
 		for header, value := range server.Headers {
 			headers[http.CanonicalHeaderKey(header)] = value
 		}
-		if server.TokenPassthrough {
-			delete(headers, "Authorization")
-		}
-		entry := &forwardTarget{url: target, headers: headers, tokenPassthrough: server.TokenPassthrough, tools: newToolSelection(server.Tools)}
+		entry := &forwardTarget{url: target, headers: headers, tools: newToolSelection(server.Tools)}
 		entry.proxy = &httputil.ReverseProxy{
 			Rewrite:       forwarder.rewrite(entry),
 			FlushInterval: -1,
@@ -127,28 +113,8 @@ func (f *CredentialForwarder) Names() []string {
 	return names
 }
 
-// Bind sets the caller's credential for passthrough targets until Clear.
-func (f *CredentialForwarder) Bind(credential string) {
-	f.mu.Lock()
-	f.credential = credential
-	f.mu.Unlock()
-}
-
-// Clear drops the caller's credential; passthrough requests are refused until the next Bind.
-func (f *CredentialForwarder) Clear() {
-	f.mu.Lock()
-	f.credential = ""
-	f.mu.Unlock()
-}
-
 // Close stops the loopback listener.
 func (f *CredentialForwarder) Close() error { return f.server.Close() }
-
-func (f *CredentialForwarder) current() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.credential
-}
 
 func (f *CredentialForwarder) authorizeAndLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -164,7 +130,7 @@ func (f *CredentialForwarder) authorizeAndLimit(next http.Handler) http.Handler 
 
 func (f *CredentialForwarder) serve(response http.ResponseWriter, request *http.Request) {
 	// The suffix is joined onto the upstream URL, which resolves dot segments:
-	// a request must not climb out of its server's path with the credential.
+	// a request must not climb out of its server's path with its headers.
 	if !forwardablePath(request) {
 		http.Error(response, "path holds a dot segment, an encoded slash or a character the forwarder refuses", http.StatusBadRequest)
 		return
@@ -178,10 +144,6 @@ func (f *CredentialForwarder) serve(response http.ResponseWriter, request *http.
 	target, ok := f.targets[name]
 	if !ok {
 		http.NotFound(response, request)
-		return
-	}
-	if target.tokenPassthrough && f.current() == "" {
-		http.Error(response, "MCP token passthrough requires a caller bearer token", http.StatusUnauthorized)
 		return
 	}
 	if target.tools != nil {
@@ -205,13 +167,10 @@ func (f *CredentialForwarder) rewrite(target *forwardTarget) func(*httputil.Prox
 		out.URL.Path, out.URL.RawPath = joinPath(target.url, suffix)
 		out.URL.RawQuery = joinQuery(target.url.RawQuery, proxied.In.URL.RawQuery)
 		// The loopback token authenticates Claude to this process only, and
-		// Claude chooses no other header the caller's credential travels with.
+		// Claude chooses no header the target's compiled headers travel with.
 		out.Header = forwardedHeaders(proxied.In.Header)
 		for header, value := range target.headers {
 			out.Header.Set(header, value)
-		}
-		if credential := f.current(); target.tokenPassthrough && credential != "" {
-			out.Header.Set("Authorization", credential)
 		}
 	}
 }
@@ -285,28 +244,4 @@ func joinQuery(base, extra string) string {
 	default:
 		return base + "&" + extra
 	}
-}
-
-// CallerCredential returns the Authorization value the forwarder sends for the
-// A2A call that owns ctx: the caller's bearer token, or the empty string when
-// the call carried none or another scheme.
-func CallerCredential(ctx context.Context) string {
-	callCtx, ok := a2asrv.CallContextFrom(ctx)
-	if !ok || callCtx == nil {
-		return ""
-	}
-	params := callCtx.ServiceParams()
-	if params == nil {
-		return ""
-	}
-	values, ok := params.Get(callerCredentialParameter)
-	if !ok || len(values) == 0 {
-		return ""
-	}
-	scheme, token, ok := strings.Cut(strings.TrimSpace(values[0]), " ")
-	token = strings.TrimSpace(token)
-	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.ContainsAny(token, " \t") {
-		return ""
-	}
-	return "Bearer " + token
 }

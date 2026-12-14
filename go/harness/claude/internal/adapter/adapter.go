@@ -163,8 +163,8 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 		StrictVersion: cfg.StrictVersion, Workspace: input.Workspace, Model: cfg.Model,
 		AppendSystemPromptFile: systemPromptPath, AgentsJSON: agentsJSON, MCPConfigPath: mcpConfigPath,
 		SettingsPath: settingsPath, PermissionPromptTool: permissionPromptTool, ApprovalBroker: approvalBroker,
-		CallerCredentials: forwarder,
-		PluginDirs:        pluginDirs, Environment: environment,
+		MCPForwarder: forwarder,
+		PluginDirs:   pluginDirs, Environment: environment,
 		MaxEventBytes: cfg.MaxEventBytes, MaxStderrBytes: cfg.MaxStderrBytes,
 		InterruptGrace: cfg.InterruptGrace(), AwaitTelemetry: awaitTelemetry,
 	}), nil
@@ -173,7 +173,7 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 func frontMCPServers(cfg *config.Config, environment []string) (*driver.CredentialForwarder, error) {
 	upstream := map[string]driver.UpstreamMCPServer{}
 	for name, server := range cfg.MCPServers {
-		if !server.TokenPassthrough && len(server.Tools) == 0 {
+		if len(server.Tools) == 0 {
 			continue
 		}
 		if server.Type != "http" {
@@ -183,7 +183,7 @@ func frontMCPServers(cfg *config.Config, environment []string) (*driver.Credenti
 		if err != nil {
 			return nil, fmt.Errorf("MCP server %q: %w", name, err)
 		}
-		upstream[name] = driver.UpstreamMCPServer{URL: server.URL, Headers: headers, Tools: server.Tools, TokenPassthrough: server.TokenPassthrough}
+		upstream[name] = driver.UpstreamMCPServer{URL: server.URL, Headers: headers, Tools: server.Tools}
 	}
 	if len(upstream) == 0 {
 		return nil, nil
