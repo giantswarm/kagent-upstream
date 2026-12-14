@@ -65,8 +65,11 @@ type serviceTestStore struct {
 	unscoped        bool
 	getErr          error
 	getResult       *apiv1.Session
-	shareUserID     string
-	shareErr        error
+	// owner, when set, is the stored Session's creator: a read scoped to
+	// another creator answers NotFound.
+	owner       string
+	shareUserID string
+	shareErr    error
 }
 
 func (s *serviceTestStore) CreateSession(_ context.Context, session *apiv1.Session, requestID string) (*apiv1.Session, bool, error) {
@@ -88,6 +91,9 @@ func (s *serviceTestStore) CreateToolsetSession(ctx context.Context, session *ap
 
 func (s *serviceTestStore) GetSession(_ context.Context, id, creator string) (*apiv1.Session, error) {
 	s.getID, s.getCreator = id, creator
+	if s.owner != "" && creator != "" && creator != s.owner {
+		return nil, database.ErrNotFound
+	}
 	if s.getResult != nil || s.getErr != nil {
 		return s.getResult, s.getErr
 	}
@@ -143,7 +149,11 @@ func (s *serviceTestStore) DeleteSessionShare(_ context.Context, id, _ string) e
 	return nil
 }
 
-type serviceTestWorkflow struct{ err error }
+type serviceTestWorkflow struct {
+	err error
+	// deleted, when set, records the ID of every Session Delete runs on.
+	deleted *[]string
+}
 
 func (w serviceTestWorkflow) Create(_ context.Context, session *apiv1.Session) (*apiv1.Session, error) {
 	return session, w.err
@@ -154,6 +164,9 @@ func (w serviceTestWorkflow) Revert(_ context.Context, session *apiv1.Session) (
 }
 
 func (w serviceTestWorkflow) Delete(_ context.Context, session *apiv1.Session, _ bool) (*apiv1.Session, error) {
+	if w.deleted != nil {
+		*w.deleted = append(*w.deleted, session.GetId())
+	}
 	return session, w.err
 }
 
@@ -477,6 +490,8 @@ type recordingAuthorizer struct {
 	deniedTypes map[string]bool
 	resources   []auth.Resource
 	verbs       []auth.Verb
+	// refusal, when set, is the error a denied check returns.
+	refusal error
 }
 
 func (a *recordingAuthorizer) Check(_ context.Context, principal auth.Principal, verb auth.Verb, resource auth.Resource) error {
@@ -484,6 +499,9 @@ func (a *recordingAuthorizer) Check(_ context.Context, principal auth.Principal,
 	a.resources = append(a.resources, resource)
 	a.verbs = append(a.verbs, verb)
 	if a.denied[resource.Name] || a.deniedTypes[resource.Type] {
+		if a.refusal != nil {
+			return a.refusal
+		}
 		return errors.New("denied")
 	}
 	return nil
@@ -993,4 +1011,88 @@ func TestDeletedAgentDuringToolsetReservation(t *testing.T) {
 		WithAgentReader(fake.NewClientBuilder().WithScheme(scheme).Build()))
 	_, err := createToolsetSession(t, service, goToolImage())
 	requireServiceCode(t, err, serviceerrors.CodeNotFound)
+}
+
+func deleteSession(service *Service, ctx context.Context, id string) (*apiv1.Session, error) {
+	return service.Delete(ctx, id, false)
+}
+
+// A delete of another creator's existing Session is reviewed as a delete of
+// every creator's Sessions. A caller the authorizer grants it deletes the
+// Session; a caller it refuses gets the authorizer's refusal, not NotFound. A
+// Session that does not exist stays NotFound for every caller, with no review,
+// so a repeated delete still reads as done. The creator's own delete asks no
+// such review, and nothing else (another verb, a share) leaves the creator's
+// scope.
+func TestServiceDeleteAnotherCreatorsSession(t *testing.T) {
+	id := uuid.NewString()
+	refusal := errors.New("eraser may not delete sessions.api.kagent.dev")
+	for _, test := range []struct {
+		name      string
+		ctx       context.Context
+		call      func(*Service, context.Context, string) (*apiv1.Session, error)
+		refused   error
+		missing   bool
+		reviewed  bool
+		unscoped  bool
+		code      serviceerrors.Code
+		errorText string
+	}{
+		{name: "the creator deletes without a review", ctx: serviceTestContext("alice"), call: deleteSession},
+		{name: "a granted caller deletes another creator's Session", ctx: serviceTestContext("eraser"), call: deleteSession, reviewed: true, unscoped: true},
+		{name: "a refused caller gets NotFound and no Session is read", ctx: serviceTestContext("eraser"), call: deleteSession, refused: refusal, reviewed: true, code: serviceerrors.CodeNotFound},
+		{name: "a refused caller gets NotFound for a Session that does not exist", ctx: serviceTestContext("eraser"), call: deleteSession, refused: refusal, missing: true, reviewed: true, code: serviceerrors.CodeNotFound},
+		{name: "a granted caller gets NotFound for a Session that does not exist", ctx: serviceTestContext("eraser"), call: deleteSession, missing: true, reviewed: true, unscoped: true, code: serviceerrors.CodeNotFound},
+		{name: "another verb stays with the caller's own Sessions", ctx: serviceTestContext("eraser"), call: (*Service).Revert, code: serviceerrors.CodeNotFound},
+		{name: "a share stays with its own Session", ctx: auth.ShareContextTo(serviceTestContext("eraser"), &auth.ShareContext{SessionID: uuid.NewString(), UserID: "bob"}), call: deleteSession, code: serviceerrors.CodePermissionDenied},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stored := &apiv1.Session{Id: id, State: apiv1.RuntimeState_RUNTIME_STATE_READY}
+			store := &serviceTestStore{getResult: stored, owner: "alice"}
+			if test.missing {
+				store.getResult, store.getErr = nil, database.ErrNotFound
+			}
+			authorizer := &recordingAuthorizer{}
+			if test.refused != nil {
+				authorizer.deniedTypes, authorizer.refusal = map[string]bool{auth.SessionAllCreators: true}, test.refused
+			}
+			result, err := test.call(NewService(store, authorizer, serviceTestWorkflow{}), test.ctx, id)
+			if test.code != "" {
+				if !serviceerrors.IsCode(err, test.code) {
+					t.Fatalf("error = %v, want code %s", err, test.code)
+				}
+				if test.errorText != "" && err.Error() != test.errorText {
+					t.Fatalf("error = %q, want %q", err, test.errorText)
+				}
+			} else if err != nil || result != stored {
+				t.Fatalf("result = %v, error = %v, want the stored Session", result, err)
+			}
+			reviewed := slices.Contains(authorizer.resources, auth.Resource{Type: auth.SessionAllCreators, Name: id})
+			if reviewed != test.reviewed {
+				t.Fatalf("all-creators review = %v, want %v; checks %+v", reviewed, test.reviewed, authorizer.resources)
+			}
+			if reviewed && authorizer.verbs[len(authorizer.verbs)-1] != auth.VerbDelete {
+				t.Fatalf("all-creators review verb = %q, want delete", authorizer.verbs[len(authorizer.verbs)-1])
+			}
+			if store.unscoped != test.unscoped {
+				t.Fatalf("read without the creator filter = %v, want %v", store.unscoped, test.unscoped)
+			}
+		})
+	}
+}
+
+// Without an authorizer, the creator filter stays the only limit on whose
+// Session a caller deletes: another creator's existing Session answers
+// NotFound, and the creator's own is deleted.
+func TestServiceDeleteWithoutAnAuthorizerKeepsAnotherCreatorsSession(t *testing.T) {
+	id := uuid.NewString()
+	store := &serviceTestStore{getResult: &apiv1.Session{Id: id}, owner: "alice"}
+	var deleted []string
+	service := NewService(store, auth.NoopAuthorizer{}, serviceTestWorkflow{deleted: &deleted})
+	if _, err := service.Delete(serviceTestContext("mallory"), id, false); !serviceerrors.IsCode(err, serviceerrors.CodeNotFound) || len(deleted) != 0 {
+		t.Fatalf("another caller's delete = %v, workflow deletes %v, want NotFound and no delete", err, deleted)
+	}
+	if _, err := service.Delete(serviceTestContext("alice"), id, false); err != nil || !slices.Equal(deleted, []string{id}) {
+		t.Fatalf("the creator's delete = %v, workflow deletes %v, want the Session deleted", err, deleted)
+	}
 }
