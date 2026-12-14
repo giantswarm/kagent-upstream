@@ -202,8 +202,9 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, sink runtime
 		return runtime.Outcome{}, err
 	}
 	// Claude's own git clones and fetches from the mirrors, which belong to
-	// the volume's owner, not to Claude's user.
-	environment := traceEnvironment(ctx, workspace.TrustMirrors(workspace.DispatchFrom(ctx), d.config.Environment))
+	// the volume's owner, not to Claude's user, and commits as the person of
+	// the turn.
+	environment := traceEnvironment(ctx, apia2a.WithGitIdentity(workspace.TrustMirrors(workspace.DispatchFrom(ctx), d.config.Environment), apia2a.PersonOfTurn(ctx)))
 	var gate *tracingGate
 	if d.config.AwaitTelemetry {
 		if gate, err = newTracingGate(); err != nil {

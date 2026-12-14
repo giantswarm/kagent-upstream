@@ -128,8 +128,9 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 	}
 	command := exec.Command(executable, "app-server", "--strict-config", "--stdio")
 	// Codex's git clones and fetches from the mirrors, which belong to the
-	// volume's owner, not to Codex's user.
-	command.Dir, command.Env = directory, workspace.TrustMirrors(workspace.DispatchFrom(ctx), d.config.Environment)
+	// volume's owner, not to Codex's user, and commits as the person of the
+	// turn.
+	command.Dir, command.Env = directory, apia2a.WithGitIdentity(workspace.TrustMirrors(workspace.DispatchFrom(ctx), d.config.Environment), apia2a.PersonOfTurn(ctx))
 	utils.ConfigureProcessGroup(command)
 	stdin, err := command.StdinPipe()
 	if err != nil {

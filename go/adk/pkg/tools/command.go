@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
 )
 
 const (
@@ -94,6 +96,7 @@ func killCommandGroup(cmd *exec.Cmd) error {
 
 // executeCommand owns a command and its descendants for the duration of one tool
 // call. Background jobs are stopped on return; durable files live in the workspace.
+// The command's git commits as the person of the turn of ctx.
 func executeCommand(ctx context.Context, command string, cfg commandConfig) (output string, resultErr error) {
 	timeout := cfg.timeout
 	if timeout == 0 {
@@ -103,7 +106,7 @@ func executeCommand(ctx context.Context, command string, cfg commandConfig) (out
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	cmd.Dir = cfg.directory
-	cmd.Env = commandEnvironment(os.Environ(), cfg)
+	cmd.Env = apia2a.WithGitIdentity(commandEnvironment(os.Environ(), cfg), apia2a.PersonOfTurn(ctx))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return killCommandGroup(cmd) }
 	// Descendants can keep output pipes open after bash exits. Bound that wait,

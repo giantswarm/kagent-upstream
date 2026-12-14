@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace"
 
 	apia2a "github.com/kagent-dev/kagent/go/api/a2a"
@@ -295,6 +296,50 @@ func TestProcessDriverWorksInTheDispatchedDirectory(t *testing.T) {
 // directory has no setup record, such as after the volume's owner cleaned it
 // up, is told in its first status message that the directory was set up
 // again; a session's first-ever turn and a later turn are not.
+func TestProcessDriverCommitsAsThePersonOfTheTurn(t *testing.T) {
+	dir := t.TempDir()
+	capture := filepath.Join(dir, "identity")
+	executable := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\nprintf '%s|%s|%s|%s' \"$GIT_AUTHOR_NAME\" \"$GIT_AUTHOR_EMAIL\" \"$GIT_COMMITTER_NAME\" \"$GIT_COMMITTER_EMAIL\" > \"$CAPTURE\"\nprintf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"11111111-1111-4111-8111-111111111111\"}' '{\"type\":\"result\",\"subtype\":\"success\",\"session_id\":\"11111111-1111-4111-8111-111111111111\"}'\ncat >/dev/null\n"
+	require.NoError(t, os.WriteFile(executable, []byte(script), 0o700))
+	d := NewProcessDriver(ProcessConfig{
+		Executable: executable, Workspace: dir, MaxEventBytes: 4096, MaxStderrBytes: 1024, InterruptGrace: time.Second,
+		Environment: []string{"CAPTURE=" + capture, "GIT_AUTHOR_NAME=sandbox"},
+	})
+	scenarios := []struct {
+		name   string
+		params map[string][]string
+		want   string
+	}{
+		{
+			name:   "Given a turn its owner sent, when Claude runs, assert that its git commits as the owner",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}},
+			want:   "owner@example.com|owner@example.com|owner@example.com|owner@example.com",
+		},
+		{
+			name:   "Given a turn a share authorized, when Claude runs, assert that its git commits as the holder",
+			params: map[string][]string{"x-user-id": {"owner@example.com"}, apia2a.UserHeader: {"holder@example.com"}},
+			want:   "holder@example.com|holder@example.com|holder@example.com|holder@example.com",
+		},
+		{
+			name: "Given a turn without a person, when Claude runs, assert that its git gets no identity",
+			want: "|||",
+		},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			ctx, _ := a2asrv.NewCallContext(t.Context(), a2asrv.NewServiceParams(scenario.params))
+
+			_, err := d.Run(ctx, runtime.Turn{Prompt: "hello"}, &recordingSink{})
+
+			require.NoError(t, err)
+			got, err := os.ReadFile(capture)
+			require.NoError(t, err)
+			require.Equal(t, scenario.want, string(got))
+		})
+	}
+}
+
 func TestProcessDriverTellsAReturningSessionOfAFreshDirectory(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is required")
