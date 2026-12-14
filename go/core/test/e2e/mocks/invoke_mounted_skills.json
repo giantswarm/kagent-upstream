@@ -381,7 +381,8 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_skill_PHASE"
+              "tool_use_id": "toolu_skill_PHASE",
+              "content": [{"type": "text", "text": "mounted-standalone-volume-PHASE:mounted-standalone-PHASE:mounted-selected-PHASE"}]
             }
           ]
         }

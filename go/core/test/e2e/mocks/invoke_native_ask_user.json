@@ -127,7 +127,8 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_ask"
+              "tool_use_id": "toolu_ask",
+              "content": [{"type": "text", "text": "PostgreSQL"}]
             }
           ]
         }
