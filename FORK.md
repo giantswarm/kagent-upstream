@@ -134,6 +134,8 @@ Dropped at the same re-pin, half upstream and half unconsumed: `feat(runtime): a
 
 Dropped at the same re-pin as not needed: `fix(sandbox): run apk upgrade in sandbox-guest image` (kagent-dev/kagent#3664, merged on `main`; this line builds and publishes no sandbox-guest image, so the change reaches no image the platform runs; it arrives with the first re-pin onto a commit containing `98fc5eb0`).
 
+Dropped at the same re-pin as not needed: `feat(harness): bound a Claude turn by a time limit and the bearer's exp` (no installation sets `KAGENT_TURN_TIMEOUT`, and the bearer `exp` bound applies only while the Claude forwarder holds a caller bearer; the platform's Harnesses set no caller-token propagation, and agent-platform reaches muster with the Actor's JWT at egress (agent-platform `docs/authentication.md`), so no turn runs on a forwarded bearer).
+
 Folded at the same re-pin into `feat(session): configurable admission verifying a signed grant`, which re-seats them with it: `fix(session): refuse a workspace grant for another Agent namespace`; `fix(session): require https for the jwt admission's JWKS`, `fix(session): keep the controller up on a plain http JWKS URL`. The other 1.x fixes of that row (`fix(session): a JWKS that never answers makes the grant keys unavailable`, `fix(session): log the refused admission on the controller's logger`, `fix(session): refuse a changed entry that is not owner/repository`) are folded the same way; its e2e commits (`test(e2e): wait for the admission's grant keys before signing grants` among them) return with the workspace e2e rows.
 
 Folded at the same re-pin into `fix(session): resume a superseded revision's session on the current one`: `fix(session): keep the repoint within the lint rules`.
