@@ -125,6 +125,9 @@ func compileEgressPolicy(namespace string, policy *v1alpha3.EgressPolicy, getSec
 		if auth.Prefix != nil {
 			binding.Prefix = *auth.Prefix
 		}
+		if auth.PathPrefix != nil {
+			binding.PathPrefix = *auth.PathPrefix
+		}
 		if auth.ActorJWT != nil {
 			binding.ActorJWT = actorJWTSource(auth.ActorJWT)
 			credentials = append(credentials, binding)

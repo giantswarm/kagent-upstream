@@ -640,6 +640,11 @@ func (in *EgressAuthentication) DeepCopyInto(out *EgressAuthentication) {
 		*out = new(string)
 		**out = **in
 	}
+	if in.PathPrefix != nil {
+		in, out := &in.PathPrefix, &out.PathPrefix
+		*out = new(string)
+		**out = **in
+	}
 	if in.SecretKeyRef != nil {
 		in, out := &in.SecretKeyRef, &out.SecretKeyRef
 		*out = new(v1.SecretKeySelector)
