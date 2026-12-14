@@ -98,7 +98,8 @@ SANDBOX_GUEST_IMG ?= $(DOCKER_REGISTRY)/$(DOCKER_REPO)/$(SANDBOX_GUEST_IMAGE_NAM
 AWK ?= $(shell command -v gawk || command -v awk)
 TOOLS_GO_VERSION ?= $(shell $(AWK) '/^go / { print $$2 }' go/go.mod)
 export GOTOOLCHAIN=go$(TOOLS_GO_VERSION)
-SUBSTRATE_VERSION ?= $(shell $(AWK) '/github\.com\/kagent-dev\/substrate/ { print substr($$5, 2) }' go/go.mod)
+# Fork: the Giant Swarm line's chart version ("# Substrate" below), set before LDFLAGS reads it.
+SUBSTRATE_VERSION ?= 2.0.0-rc.1
 
 # Version information for the build
 LDFLAGS := -X github.com/kagent-dev/kagent/go/core/internal/version.Version=$(VERSION) \
@@ -223,8 +224,14 @@ init-git-hooks:  ## Use the tracked version of Git hooks from this repo
 	echo "Git hooks initialized"
 
 # Substrate
-# Override for local development with locally published charts.
-SUBSTRATE_REPO ?= oci://ghcr.io/kagent-dev/substrate/helm
+# Fork: the charts' substrate/substrate-crds dependencies and the worker image
+# come from the Giant Swarm line of Substrate (giantswarm/substrate, branch
+# giantswarm, published to gsoci; its FORK.md is the ledger), and go/go.mod
+# replaces go.ate.dev/substrate with a commit of that line. SUBSTRATE_VERSION
+# (above) is the line's chart release built from that commit; the two move
+# together at a re-pin. Upstream: SUBSTRATE_VERSION from the go.mod replace
+# target, SUBSTRATE_REPO oci://ghcr.io/kagent-dev/substrate/helm.
+SUBSTRATE_REPO ?= oci://gsoci.azurecr.io/giantswarm/substrate/helm # Override for local dev when consuming a locally-published chart, e.g. oci://localhost:5001/kagent-dev/substrate/helm
 SUBSTRATE_PODCERT_REPO ?= $(SUBSTRATE_REPO)
 SUBSTRATE_PODCERT_VERSION ?= $(SUBSTRATE_VERSION)
 
