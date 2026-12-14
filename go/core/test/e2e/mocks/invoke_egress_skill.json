@@ -279,7 +279,8 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_skill_PHASE"
+              "tool_use_id": "toolu_skill_PHASE",
+              "content": [{"type": "text", "text": "EGRESS_PROBE_FINISHED_PHASE"}]
             }
           ]
         }

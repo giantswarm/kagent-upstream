@@ -1090,17 +1090,16 @@ func startMockLLMServer(t *testing.T, fixtures fs.ReadFileFS, fixture string) st
 
 func startMockLLMConfig(t *testing.T, cfg mockllm.Config) string {
 	t.Helper()
-	server := mockllm.NewServer(cfg)
-	baseURL, err := server.Start(t.Context())
+	server := httptest.NewUnstartedServer(mockLLMRoutes(cfg))
+	_ = server.Listener.Close()
+	listener, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
-		t.Fatalf("start mock LLM: %v", err)
+		t.Fatalf("listen for mock LLM: %v", err)
 	}
-	t.Cleanup(func() {
-		if err := server.Stop(context.Background()); err != nil {
-			t.Errorf("stop mock LLM: %v", err)
-		}
-	})
-	return baseURL
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 func startBlockingInteractionMock(t *testing.T) (string, <-chan struct{}) {
