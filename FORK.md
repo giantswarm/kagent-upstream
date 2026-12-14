@@ -144,6 +144,8 @@ Dropped at the same re-pin as not needed: `feat(harness): run Claude Code as the
 
 Dropped at the same re-pin as not needed: `fix(adk): keep credential headers out of the persisted session state` (a Python ADK change; the line builds and publishes no Python ADK image, and the Go ADK persists no request header).
 
+Dropped at the same re-pin as not needed, the caller-credential half of `feat(harness): forward the caller's credential on MCP calls from the Claude harness` (the platform's MCP servers take the Actor's JWT through `RemoteMCPServer.spec.actorJwt`, so no Claude turn needs the caller's bearer on an MCP call; the Claude compiler refuses `tokenPassthrough` as upstream does, and the commit's loopback proxy stays in the tool-selection row with `refactor(harness): the Claude MCP forwarder fronts tool selections only`).
+
 Folded at the same re-pin into `feat(session): configurable admission verifying a signed grant`, which re-seats them with it: `fix(session): refuse a workspace grant for another Agent namespace`; `fix(session): require https for the jwt admission's JWKS`, `fix(session): keep the controller up on a plain http JWKS URL`. The other 1.x fixes of that row (`fix(session): a JWKS that never answers makes the grant keys unavailable`, `fix(session): log the refused admission on the controller's logger`, `fix(session): refuse a changed entry that is not owner/repository`) are folded the same way; its e2e commits (`test(e2e): wait for the admission's grant keys before signing grants` among them) return with the workspace e2e rows.
 
 Folded at the same re-pin into `fix(session): resume a superseded revision's session on the current one`: `fix(session): keep the repoint within the lint rules`.

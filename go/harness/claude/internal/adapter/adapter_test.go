@@ -360,13 +360,13 @@ func TestLargeSystemPromptIsDeliveredThroughFile(t *testing.T) {
 	}
 }
 
-func TestNewFrontsTheServersThatPassTheCallerTokenThrough(t *testing.T) {
+func TestNewFrontsTheServersWithAToolSelection(t *testing.T) {
 	durableDir := filepath.Join(t.TempDir(), "data")
 	ephemeralDir := filepath.Join(t.TempDir(), "generated")
 	cfg := config.Production("claude-test", "help")
 	cfg.StrictVersion = false
 	cfg.MCPServers = map[string]config.MCPServer{
-		"tools":     {Type: "http", URL: "https://tools.example.com/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}, RequireApproval: true, TokenPassthrough: true},
+		"tools":     {Type: "http", URL: "https://tools.example.com/mcp", Headers: map[string]string{"X-Toolset": "preset:read-only"}, RequireApproval: true, Tools: []string{"read"}},
 		"knowledge": {Type: "http", URL: "https://mcp.example.com/read", Headers: map[string]string{"X-Api-Key": "${KAGENT_CLAUDE_MCP_CREDENTIAL_ABC}"}},
 	}
 	raw, err := json.Marshal(cfg)
@@ -401,7 +401,7 @@ func TestNewFrontsTheServersThatPassTheCallerTokenThrough(t *testing.T) {
 	}
 	for _, leaked := range []string{"tools.example.com", "X-Toolset"} {
 		if strings.Contains(string(contents), leaked) {
-			t.Errorf("mcp.json carries passthrough server detail %q: %s", leaked, contents)
+			t.Errorf("mcp.json carries fronted server detail %q: %s", leaked, contents)
 		}
 	}
 	if knowledge := written.Servers["knowledge"]; knowledge.URL != "https://mcp.example.com/read" || knowledge.Headers["X-Api-Key"] != "${KAGENT_CLAUDE_MCP_CREDENTIAL_ABC}" {
@@ -412,11 +412,11 @@ func TestNewFrontsTheServersThatPassTheCallerTokenThrough(t *testing.T) {
 	}
 }
 
-func TestNewRefusesToPassTheCallerTokenToAnSSEServer(t *testing.T) {
+func TestNewRefusesToFrontAnSSEServer(t *testing.T) {
 	durableDir := filepath.Join(t.TempDir(), "data")
 	cfg := config.Production("claude-test", "help")
 	cfg.StrictVersion = false
-	cfg.MCPServers = map[string]config.MCPServer{"legacy": {Type: "sse", URL: "https://mcp.example.com/sse", TokenPassthrough: true}}
+	cfg.MCPServers = map[string]config.MCPServer{"legacy": {Type: "sse", URL: "https://mcp.example.com/sse", Tools: []string{"read"}}}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -448,7 +448,6 @@ func TestSelectedServerKeepsItsOwnAuthorization(t *testing.T) {
 	forwarder, err := frontMCPServers(&cfg, []string{"KAGENT_CLAUDE_MCP_CREDENTIAL_TEST=gateway-placeholder"})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = forwarder.Close() })
-	forwarder.Bind("Bearer caller")
 	server := cfg.MCPServers["selected"]
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL,
 		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read"}}`))
@@ -461,10 +460,10 @@ func TestSelectedServerKeepsItsOwnAuthorization(t *testing.T) {
 	require.Equal(t, "gateway-placeholder", <-authorization)
 }
 
-func TestFrontPassthroughServersKeepsServerSettings(t *testing.T) {
+func TestFrontedServerKeepsServerSettings(t *testing.T) {
 	cfg := config.Production("claude-test", "help")
 	cfg.MCPServers = map[string]config.MCPServer{"tools": {
-		Type: "http", URL: "https://mcp.example.com/mcp", RequireApproval: true, TimeoutMillis: 180000, TokenPassthrough: true,
+		Type: "http", URL: "https://mcp.example.com/mcp", RequireApproval: true, TimeoutMillis: 180000, Tools: []string{"read"},
 	}}
 	forwarder, err := frontMCPServers(&cfg, nil)
 	if err != nil {

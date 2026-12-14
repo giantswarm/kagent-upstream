@@ -5,12 +5,14 @@ theme: mcp-forwarder
 category: bugfix
 status: carried
 commits:
+  - 'feat(harness): forward the caller''s credential on MCP calls from the Claude harness'
   - 'fix(harness): enforce MCP tool selections on the Claude harness'
+  - 'refactor(harness): the Claude MCP forwarder fronts tool selections only'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#2818, kagent-dev/kagent#3018]
   exit: 'Remove when upstream Claude enforces the binding for both tool listing and invocation, or a tested replacement enforces the same contract. The credential forwarder alone in #3018 does not provide selection.'
-depends_on: [harness-forward-the-callers-credential-on-mcp-calls]
+depends_on: []
 verified: 2026-12-11
 ---
 # fix(harness): enforce MCP tool selections on the Claude harness
@@ -28,3 +30,5 @@ the agent chart renders each agent's muster RemoteMCPServer with tool discovery 
 to file — the defect is kagent-dev/kagent#2818 (open, no pull request: `gh search prs -R kagent-dev/kagent "claude tool selection"`, 2026-10-13); the enforcement builds on the fork-only credential forwarder (upstream main's Claude harness has none; it rides on kagent-dev/kagent#3018), so the upstream filing waits on that pull request
 
 The GA adapter filters selected streamable HTTP servers independently of tokenPassthrough. Upstream closed #2818 as a Claude limitation.
+
+At the re-pin onto kagent v1.0.1 the forwarder's caller-credential half left: the Claude compiler refuses `tokenPassthrough` again as upstream does, and the forwarder carries the loopback proxy this row needs and the compiled headers of the server it fronts (an `actorJwt` server's placeholder among them), no caller token. Its first commit keeps its subject until compaction folds the three.

@@ -10,7 +10,7 @@ upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3018]
   exit: with upstream coverage of the native harness usage extension and MCP tokenPassthrough
-depends_on: [harness-the-codex-turns-usage-on-its-final, harness-forward-the-callers-credential-on-mcp-calls]
+depends_on: [harness-the-codex-turns-usage-on-its-final]
 verified: 2026-12-11
 ---
 # test(e2e): verify Claude task usage and opt-in MCP caller credentials
