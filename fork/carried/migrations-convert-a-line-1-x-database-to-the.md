@@ -6,9 +6,6 @@ category: compat
 status: carried
 commits:
   - 'feat(migrations): convert a line 1.x database to the kagent v1.0.1 schema in the giantswarm track'
-  - 'feat(controller): run the migrations alone as a job, with a report before and after'
-  - "feat(helm): run the line's migration job before the controller of a release starts"
-  - 'docs(migrations): state the verifier comparison scope'
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3399]

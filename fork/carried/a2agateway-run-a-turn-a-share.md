@@ -5,7 +5,6 @@ theme: writable-shares
 category: bugfix
 status: carried
 commits:
-  - 'feat(session): a share may let its holder send and cancel turns'
   - 'fix(a2agateway): run a turn a share of the session authorizes in its owner''s session'
 upstream:
   outcome: fork-only

@@ -6,7 +6,6 @@ category: gs-specific
 status: carried
 commits:
   - 'feat(adk): the bash tool commits as the person of the turn'
-  - 'fix(harness): claude and codex commit as the person of the turn'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3014]

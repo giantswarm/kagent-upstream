@@ -6,7 +6,6 @@ category: feature
 status: carried
 commits:
   - 'feat(session): configurable admission verifying a signed grant'
-  - 'chore(e2e): refuse an expired, another person''s and another volume''s grant'
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3153, kagent-dev/kagent#3155, kagent-dev/kagent#3156, giantswarm/kagent-upstream#770]

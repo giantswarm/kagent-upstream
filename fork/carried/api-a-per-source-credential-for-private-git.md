@@ -6,7 +6,6 @@ category: feature
 status: carried
 commits:
   - 'feat(api): a per-source credential for private git skill and plugin sources'
-  - 'fix(skills): git sends the Authorization the egress gateway replaces'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#2815, kagent-dev/kagent#3345, kagent-dev/kagent#3099, agent-substrate/substrate#2159]
