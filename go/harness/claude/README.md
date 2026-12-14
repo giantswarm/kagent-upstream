@@ -85,6 +85,23 @@ writing a tombstone.
 The native [defer documentation](https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-later)
 describes the transcript-based continuation.
 
+### MCP URL elicitation
+
+An MCP server can ask the person to open a URL during a tool call, such as a
+sign-in link. Claude's input is closed after the prompt, so Claude cannot ask
+its host; a compiler-owned `Elicitation` hook answers instead. For a URL
+request the hook answers `cancel` and the broker keeps the request, and the
+`PreToolUse` and `PostToolUse` hooks stop the turn before another tool runs. The
+model can still reply to the canceled call's result. Once Claude exits, the
+driver saves the request and returns a pending handle. The shared executor
+publishes `auth-required` with a `url_elicitation_request`.
+
+The person's answer resumes the session with `--resume <session-id>` and a
+prompt: after `accept` it asks the model to retry the call, after `decline` or
+`cancel` it says the call cannot complete. The harness's resume prompt omits
+the URL. A form elicitation is declined: what the person typed into it would
+reach the model's context.
+
 ## Key limitations
 
 - **Tool parenting is not retained across DATA suspension.** Resumed invocations
@@ -97,6 +114,21 @@ describes the transcript-based continuation.
 - **Parallel approvals are not supported.** Protected calls that Claude cannot
   defer in a parallel batch are denied through the permission fallback. A
   remaining single call can still be deferred and approved.
+
+- **The model retries a call after a URL elicitation.** The call has ended by
+  the time the task waits for the person, so after `accept` the retry depends on
+  the model following the resume prompt. An elicitation raised by a local
+  subagent's call parks the root session.
+- **Canceling the MCP request can invalidate its URL.** The
+  [Elicitation hook](https://code.claude.com/docs/en/hooks#elicitation-output)
+  supports `accept`, `decline` and `cancel`, without a durable defer action.
+  This adapter sends `cancel`, so it works only with servers that keep the URL
+  usable after cancellation and allow a fresh call after completion. The
+  hook does not expose MCP `requestState` or input request IDs. Transparent
+  continuation requires native support for retaining that exchange, or an
+  MCP client boundary that owns its requests and durable state.
+- **A parked URL elicitation does not survive a downgrade.** An older harness
+  rejects the pending record, so a task waiting on one fails after a rollback.
 
 ## Planned / not yet supported
 

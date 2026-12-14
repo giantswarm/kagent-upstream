@@ -106,6 +106,30 @@ sequenceDiagram
     Codex-->>Executor: More events or completion
 ```
 
+### MCP URL elicitation
+
+An MCP server can ask the person to open a URL during a tool call, such as a
+sign-in link. App Server relays it as an `mcpServer/elicitation/request` of
+mode `url`. The driver parks it like an approval: it interrupts the turn,
+saves the elicitation with the call that asked for it, and returns a pending
+handle. The shared executor publishes `auth-required` with a
+`url_elicitation_request`. After `accept` the harness calls the saved tool
+again; after `decline` or `cancel` the tool output tells the model the person
+declined. Either result resumes the thread through `turn/start.toolOutput`.
+The harness-generated tool output omits the URL.
+
+The harness runs the saved call itself after `accept`, and after the approval of
+a protected tool. This client advertises URL elicitation support without form
+support. An MCP `input_required` result parks the call with the server's new
+link and privately retains its `requestState` and correlated `inputResponses`
+across suspension. The retry echoes that continuation. Other safe URLs remain
+unanswered until their own interaction completes; forms and unsafe URLs in the
+same result are declined on retry. An approval already given stays given.
+
+A form elicitation is declined: what the person typed into it would reach the
+model's context. So is a URL elicitation from a child thread, or one whose
+server has no single active call on the root thread to attribute it to.
+
 ## Key limitations
 
 - **Tool parenting is not retained across DATA suspension.** Resumed invocations
@@ -125,6 +149,20 @@ sequenceDiagram
   history, and the harness supplies its result as a standalone named tool output.
   The model may request the operation again after seeing the earlier interruption.
   Journal replay protection does not prevent a newly requested duplicate call.
+- **A URL elicitation's call runs again after `accept`.** Codex started the call
+  before the server asked for the URL, and the interrupt aborted it. The retry
+  is a new `tools/call`.
+- **Native callbacks do not expose MCP continuation state.** The pinned
+  [App Server request](https://github.com/openai/codex/blob/rust-v0.161.0/codex-rs/app-server-protocol/src/protocol/v2/mcp.rs#L420)
+  has neither `requestState` nor the MCP input request ID. Its retry therefore
+  requires a server that retains the URL after interruption and accepts a fresh
+  call. A call may have performed work before asking for input; interruption
+  does not guarantee that replay is free of duplicate effects. Calls made by
+  the harness's MCP client retain the MCP continuation instead. Legacy
+  `elicitation/create` callbacks on that client cannot be suspended; use an
+  `input_required` result or a `-32042` URL elicitation error.
+- **A parked URL elicitation does not survive a downgrade.** An older harness
+  rejects the pending record, so a task waiting on one fails after a rollback.
 - **Protected MCP results are serialized as JSON text.** Image and audio results
   are not delivered as equivalent native multimodal tool output.
 
