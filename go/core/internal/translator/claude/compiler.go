@@ -85,8 +85,7 @@ func (c *Compiler) Compile(ctx context.Context, input *translator.HarnessInput) 
 
 	environment = append(environment,
 		corev1.EnvVar{Name: claudeconfig.SandboxEnvName, Value: "1"},
-		corev1.EnvVar{Name: claudeconfig.AnthropicCustomHeadersEnvName, Value: fmt.Sprintf("%s: %s\n%s: %s",
-			apia2a.ModelAgentHeader, template.Name, apia2a.ModelAgentNamespaceHeader, template.Namespace)},
+		corev1.EnvVar{Name: claudeconfig.AnthropicCustomHeadersEnvName, Value: modelHeaders(template.Name, template.Namespace, &model.Spec)},
 	)
 
 	localAgents, err := c.compileLocalAgents(input.Root)
@@ -292,9 +291,12 @@ func (c *Compiler) provider(ctx context.Context, resolved *translator.ResolvedMo
 			return nil, nil, err
 		}
 		cfg := model.Spec.AnthropicVertexAI
+		// The gateway completes the request with an access token Substrate mints
+		// from the key, so Claude Code skips its own Google authentication and
+		// the key never enters the runtime.
 		return append([]corev1.EnvVar{
-			{Name: claudeconfig.UseVertexEnvName, Value: "1"}, {Name: claudeconfig.VertexProjectEnvName, Value: cfg.ProjectID}, {Name: claudeconfig.VertexRegionEnvName, Value: cfg.Location},
-			secretEnvironment(claudeconfig.GoogleCredentialsJSONEnvName, model.Spec.APIKeySecret, model.Spec.APIKeySecretKey),
+			{Name: claudeconfig.UseVertexEnvName, Value: "1"}, {Name: claudeconfig.SkipVertexAuthEnvName, Value: "1"},
+			{Name: claudeconfig.VertexProjectEnvName, Value: cfg.ProjectID}, {Name: claudeconfig.VertexRegionEnvName, Value: cfg.Location},
 		}, maxOutputTokens(cfg.MaxTokens)...), []string{"https://" + translator.VertexHostname(cfg.Location) + ":443", "https://oauth2.googleapis.com:443"}, nil
 	default:
 		return nil, nil, translator.NewValidationError("Claude does not support ModelConfig provider %q", model.Spec.Provider)
@@ -366,6 +368,19 @@ func (c *Compiler) requireGoogleCredentials(ctx context.Context, model *v1alpha3
 		}
 	}
 	return nil
+}
+
+// modelHeaders are the headers Claude Code sends on every model call: the
+// agent's identity, as the Go ADK runtime sends it. On Vertex AI it also
+// sends the placeholder bearer: under CLAUDE_CODE_SKIP_VERTEX_AUTH Claude Code
+// sends no Authorization, and the gateway replaces the header a request
+// carries and adds none.
+func modelHeaders(agent, namespace string, spec *v1alpha3.ModelConfigSpec) string {
+	headers := fmt.Sprintf("%s: %s\n%s: %s", apia2a.ModelAgentHeader, agent, apia2a.ModelAgentNamespaceHeader, namespace)
+	if translator.VertexAIGatewayCredential(spec) {
+		headers += "\nAuthorization: Bearer " + translator.CredentialPlaceholder
+	}
+	return headers
 }
 
 func (c *Compiler) secret(ctx context.Context, namespace, name string) (*corev1.Secret, error) {

@@ -34,6 +34,8 @@ func TestCompileProviderCredentials(t *testing.T) {
 		wantEnv    map[string]string
 		wantEgress []string
 		wantErr    string
+		// wantExtraHeaders follows the agent identity in ANTHROPIC_CUSTOM_HEADERS.
+		wantExtraHeaders string
 	}{
 		{
 			name: "Actor JWT Anthropic", model: v1alpha3.ModelConfigSpec{Provider: v1alpha3.ModelProviderAnthropic, Model: "claude", ActorJWT: &v1alpha3.ActorJWT{Audiences: []string{"model"}}},
@@ -103,7 +105,13 @@ func TestCompileProviderCredentials(t *testing.T) {
 				APIKeySecret: "model-auth", APIKeySecretKey: "credentials.json",
 				AnthropicVertexAI: &v1alpha3.AnthropicVertexAIConfig{BaseVertexAIConfig: v1alpha3.BaseVertexAIConfig{ProjectID: "project", Location: "us-east5"}}},
 			secretData: map[string][]byte{"credentials.json": []byte(`{"type":"service_account","project_id":"project","token_uri":"https://oauth2.googleapis.com/token","private_key":"` + credentialValue + `"}`)},
-			wantErr:    "cannot use gateway header injection",
+			// The gateway sets an access token minted from the key: Claude Code
+			// skips Google authentication and sends the placeholder it replaces.
+			wantEnv: map[string]string{claudeconfig.UseVertexEnvName: "1", claudeconfig.SkipVertexAuthEnvName: "1",
+				claudeconfig.VertexProjectEnvName: "project", claudeconfig.VertexRegionEnvName: "us-east5",
+				claudeconfig.GoogleCredentialsJSONEnvName: ""},
+			wantEgress:       []string{"http://kagent-controller.kagent:8083", "https://oauth2.googleapis.com:443", "https://us-east5-aiplatform.googleapis.com:443"},
+			wantExtraHeaders: "\nAuthorization: Bearer " + translator.CredentialPlaceholder,
 		},
 	}
 
@@ -134,7 +142,7 @@ func TestCompileProviderCredentials(t *testing.T) {
 				}
 				gotEnvironment[variable.Name] = variable.Value
 			}
-			if got := gotEnvironment[claudeconfig.AnthropicCustomHeadersEnvName]; got != "x-kagent-agent: assistant\nx-kagent-agent-namespace: test" {
+			if got := gotEnvironment[claudeconfig.AnthropicCustomHeadersEnvName]; got != "x-kagent-agent: assistant\nx-kagent-agent-namespace: test"+tt.wantExtraHeaders {
 				t.Fatalf("Claude model headers = %q", got)
 			}
 			for name, value := range tt.wantEnv {

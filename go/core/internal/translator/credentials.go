@@ -107,14 +107,17 @@ func CompileCredentials(input *HarnessInput, extraModels []*ResolvedModelConfig,
 	boundMCP := map[string]bool{}
 	var passthrough []passthroughClient
 	var directEndpoints []string
-	bind := func(rawURL, header, prefix, namespace, name, key string) error {
+	bindAuthority := func(rawURL, header, prefix, authority, namespace, name, key string) error {
 		u, err := url.Parse(strings.TrimSpace(rawURL))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 			return NewValidationError("credential destination must be an absolute HTTP(S) URL without user information or fragment")
 		}
-		uri := "ate-secret://k8s.io/default/" + namespace + "/" + name + "/" + key
+		uri := "ate-secret://" + authority + "/default/" + namespace + "/" + name + "/" + key
 		bindings = append(bindings, egress.Credential{Origin: egress.Origin(u), Header: header, Prefix: prefix, URI: uri})
 		return nil
+	}
+	bind := func(rawURL, header, prefix, namespace, name, key string) error {
+		return bindAuthority(rawURL, header, prefix, "k8s.io", namespace, name, key)
 	}
 	models := append([]*ResolvedModelConfig(nil), extraModels...)
 	var visit func(*AgentInput) error
@@ -184,6 +187,17 @@ func CompileCredentials(input *HarnessInput, extraModels []*ResolvedModelConfig,
 			continue
 		}
 		if ptr.Deref(model.Spec.TokenPassthrough, false) || model.Spec.APIKeySecret == "" {
+			continue
+		}
+		if VertexAIGatewayCredential(&model.Spec) {
+			// Vertex AI accepts only OAuth 2.0 access tokens. The gateway asks the
+			// Google access token provider for one minted from the service account
+			// key and sets it as the bearer the runtime sends as a placeholder; no
+			// variable carries the key.
+			vertex := VertexAIConfig(&model.Spec)
+			if err := bindAuthority("https://"+VertexHostname(vertex.Location), "authorization", "Bearer ", GoogleAccessTokenAuthority, model.Namespace, model.Spec.APIKeySecret, model.Spec.APIKeySecretKey); err != nil {
+				return nil, nil, nil, err
+			}
 			continue
 		}
 		name, endpoint, header, prefix := modelCredentialTarget(resolved)

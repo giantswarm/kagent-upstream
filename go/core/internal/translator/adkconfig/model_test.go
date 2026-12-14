@@ -319,3 +319,30 @@ func TestTranslateOllamaThink(t *testing.T) {
 		})
 	}
 }
+
+func TestTranslateVertexAIGatewayCredential(t *testing.T) {
+	base := v1alpha3.BaseVertexAIConfig{ProjectID: "project", Location: "eu"}
+	for _, spec := range []v1alpha3.ModelConfigSpec{
+		{Provider: v1alpha3.ModelProviderAnthropicVertexAI, Model: "claude-sonnet-5", AnthropicVertexAI: &v1alpha3.AnthropicVertexAIConfig{BaseVertexAIConfig: base}},
+		{Provider: v1alpha3.ModelProviderGeminiVertexAI, Model: "gemini-3-pro", GeminiVertexAI: &v1alpha3.GeminiVertexAIConfig{BaseVertexAIConfig: base}},
+	} {
+		t.Run(string(spec.Provider), func(t *testing.T) {
+			spec.APIKeySecret, spec.APIKeySecretKey = "vertex", "credentials.json"
+			config := &v1alpha3.ModelConfig{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "vertex"}, Spec: spec}
+			model, data, err := translateModel(&translator.ResolvedModelConfig{Config: config})
+			require.NoError(t, err)
+			// The key reaches neither a volume nor a variable; the runtime only
+			// learns that the gateway authenticates its calls.
+			require.Empty(t, data.Volumes)
+			require.Empty(t, data.VolumeMounts)
+			environment := map[string]string{}
+			for _, variable := range data.EnvVars {
+				require.Nil(t, variable.ValueFrom)
+				environment[variable.Name] = variable.Value
+			}
+			require.Equal(t, "true", environment[env.SkipVertexAuth.Name()])
+			require.NotContains(t, environment, env.GoogleApplicationCredentials.Name())
+			require.Contains(t, agentConfigDestinations(&configv1.ADKAgentConfig{}, config, model), "https://aiplatform.eu.rep.googleapis.com:443")
+		})
+	}
+}
