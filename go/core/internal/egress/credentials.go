@@ -52,7 +52,7 @@ func CanonicalGatewayTargets(targets []egresspolicy.GatewayTarget) ([]egresspoli
 	for i := range result {
 		t := &result[i]
 		u, err := ParseOrigin(t.Origin)
-		if err != nil || strings.Contains(t.Origin, "*") {
+		if err != nil || strings.Contains(t.Origin, "*") || u.Scheme == SchemeTLS {
 			return nil, fmt.Errorf("gateway target requires an exact HTTP(S) DNS origin, got %q", t.Origin)
 		}
 		t.Origin = u.String()
@@ -82,7 +82,7 @@ func CanonicalCredentials(bindings []Credential) ([]Credential, error) {
 	for i := range result {
 		c := &result[i]
 		u, err := ParseOrigin(c.Origin)
-		if err != nil || strings.Contains(c.Origin, "*") {
+		if err != nil || strings.Contains(c.Origin, "*") || u.Scheme == SchemeTLS {
 			return nil, fmt.Errorf("credential injection requires an exact HTTP(S) DNS origin, got %q", c.Origin)
 		}
 		c.Origin = u.String()
