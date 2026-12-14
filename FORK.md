@@ -128,6 +128,8 @@ Dropped at the same re-pin as not needed: `fix(ui): the chat journeys no longer 
 
 Dropped at the same re-pin by its own exit: `ci(fork): count the candidates the re-pin left behind when numbering the next one` (giantswarm/devctl#2498 merged on 2026-10-05; the generated `.github/workflows/zz_generated.auto_release.yaml` carries `LINE_REPINNED` from devctl's template, so the file stays as align-files writes it and the commit is no longer the fork's).
 
+Dropped at the same re-pin as not needed: `fix(sandbox): run apk upgrade in sandbox-guest image` (kagent-dev/kagent#3664, merged on `main`; this line builds and publishes no sandbox-guest image, so the change reaches no image the platform runs; it arrives with the first re-pin onto a commit containing `98fc5eb0`).
+
 Folded at the same re-pin into `feat(session): configurable admission verifying a signed grant`, which re-seats them with it: `fix(session): refuse a workspace grant for another Agent namespace`; `fix(session): require https for the jwt admission's JWKS`, `fix(session): keep the controller up on a plain http JWKS URL`. The other 1.x fixes of that row (`fix(session): a JWKS that never answers makes the grant keys unavailable`, `fix(session): log the refused admission on the controller's logger`, `fix(session): refuse a changed entry that is not owner/repository`) are folded the same way; its e2e commits (`test(e2e): wait for the admission's grant keys before signing grants` among them) return with the workspace e2e rows.
 
 Folded at the same re-pin into `fix(session): resume a superseded revision's session on the current one`: `fix(session): keep the repoint within the lint rules`.
