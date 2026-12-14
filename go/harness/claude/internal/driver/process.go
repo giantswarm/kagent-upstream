@@ -46,10 +46,9 @@ type ProcessConfig struct {
 	MaxStderrBytes         int
 	InterruptGrace         time.Duration
 	ApprovalBroker         *ApprovalBroker
-	// CallerCredentials receives the caller's bearer token of each turn and is
-	// cleared before the turn's outcome is returned, so a parked or suspended
-	// Actor holds none.
-	CallerCredentials *CredentialForwarder
+	// MCPForwarder fronts the MCP servers whose tool selection the harness
+	// enforces; Close stops it.
+	MCPForwarder *CredentialForwarder
 	// AwaitTelemetry holds each prompt until Claude Code telemetry has
 	// initialized.
 	AwaitTelemetry bool
@@ -177,7 +176,6 @@ func (d *ProcessDriver) Run(ctx context.Context, turn runtime.Turn, sink runtime
 }
 
 func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, sink runtime.EventSink, seed *DeferredTool) (outcome runtime.Outcome, returnErr error) {
-	defer d.bindCallerCredential(ctx)()
 	started := false
 	defer func() {
 		if !started && returnErr != nil {
@@ -514,26 +512,14 @@ func heldBackgroundNotice(background []string) string {
 	return "Stopped what was still running in the background when the turn ended: " + strings.Join(names, ", ")
 }
 
-// bindCallerCredential hands the turn's caller token to the forwarder and
-// returns the function that clears it. The token lives in this process only
-// while a turn runs; a parked turn resumes with the token of the call that
-// resumes it.
-func (d *ProcessDriver) bindCallerCredential(ctx context.Context) func() {
-	if d.config.CallerCredentials == nil {
-		return func() {}
-	}
-	d.config.CallerCredentials.Bind(CallerCredential(ctx))
-	return d.config.CallerCredentials.Clear
-}
-
 // Close releases the ephemeral permission, hook and MCP forwarding listeners.
 func (d *ProcessDriver) Close() error {
 	var errs []error
 	if d.config.ApprovalBroker != nil {
 		errs = append(errs, d.config.ApprovalBroker.Close())
 	}
-	if d.config.CallerCredentials != nil {
-		errs = append(errs, d.config.CallerCredentials.Close())
+	if d.config.MCPForwarder != nil {
+		errs = append(errs, d.config.MCPForwarder.Close())
 	}
 	return errors.Join(errs...)
 }

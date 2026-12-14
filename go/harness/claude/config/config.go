@@ -96,11 +96,6 @@ type MCPServer struct {
 	URL             string            `json:"url"`
 	Headers         map[string]string `json:"headers,omitempty"`
 	RequireApproval bool              `json:"require_approval,omitempty"`
-	// TokenPassthrough sends the caller's bearer token of each turn as the
-	// server's Authorization, the RemoteMCPServer tokenPassthrough contract.
-	// The harness fronts such a server with a loopback forwarder, so the
-	// token never enters Claude's configuration or environment.
-	TokenPassthrough bool `json:"token_passthrough,omitempty"`
 	// TimeoutMillis is Claude's per-server tool-call budget. Zero leaves
 	// Claude's default; Claude ignores values below MinMCPTimeoutMillis.
 	TimeoutMillis int64    `json:"timeout_millis,omitempty"`

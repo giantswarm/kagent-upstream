@@ -28,8 +28,6 @@ harness.
 - [x] Shared local subagents
 - [x] Standalone skills and plugin-provided skills
 - [x] Streamable HTTP MCP servers with binding-level tool selection, and SSE servers with whole-server access
-- [x] RemoteMCPServer `tokenPassthrough` on streamable HTTP servers, through a
-  loopback forwarder that holds the caller's bearer token for one turn
 - [x] Human-in-the-loop MCP tool approval across DATA-only restart
 - [x] Native ask-user questions through durable deferred input
 
