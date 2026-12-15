@@ -9,20 +9,20 @@ commits:
 upstream:
   outcome: fork-only
   refs: []
-  exit: 'Retire with the conversion once every installation has crossed the required 1.x stop release.'
+  exit: 'Retire with the conversion once every installation runs the 2.x line.'
   class: 6
-  destination: 'the conversion''s stop-version check; giantswarm/agent-platform validateKagentLineCrossing'
+  destination: 'CheckLineRelease, the giantswarm source''s precheck: a line database short of core version 7 (every release from v1.23.0 holds it) is refused before any source writes; agent-platform''s kagent range keeps the fleet on 1.34 before 2.0; giantswarm/agent-platform validateKagentLineCrossing'
   first_step: 'The core precheck refuses the AgentInstance layout. The conversion has a separate release gate for Session databases.'
   source: 'giantswarm @ 44a6eda0c; PreCheck: new branch'
-  test: 'TestAgentInstanceBaseline and TestConvertLineDatabase on PostgreSQL'
-  recheck: 'At pre-release review and the seeded upgrade from the required 1.x stop release.'
+  test: 'TestAgentInstanceBaseline, TestConvertLineDatabase and TestLineReleaseCheck on PostgreSQL'
+  recheck: 'At pre-release review and the seeded upgrade from kagent 1.34.'
   owner: unassigned
   draft: ''
   decision: 'issuecomment-6301319662, amended issuecomment-6339634309'
   couplings: [compat-migrations]
   open_question: ''
 depends_on: []
-verified: 2026-12-11
+verified: 2026-12-15
 ---
 # fix(migrations): refuse to start on a 1.x database instead of migrating it
 

@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: fork-only
   refs: [giantswarm/substrate#182]
-  exit: an optional Suspend precondition upstream (agent-substrate, `expected_version` like `DeleteOptions.version`; to file), then kagent sends it instead of the FencingToken
+  exit: an optional Suspend precondition upstream (agent-substrate, `expected_version` like `DeleteOptions.version`; to file), then kagent sends it instead of the FencingToken; giantswarm/000004's sequence `quiescence_fencing_generation` leaves with it, dropped in a new giantswarm migration
 depends_on: []
-verified: 2026-12-08
+verified: 2026-12-15
 ---
 # fix(session): fence a frozen quiescence holder's late Pause or Suspend
 

@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: fork-only
   refs: [kagent-dev/kagent#3399]
-  exit: 'leaves with the 2.x line once every installation runs it: no database of the 1.x line is left to convert. The giantswarm track itself stays while the line carries schema of its own (app.Options.ExtraMigrations)'
+  exit: 'giantswarm/000001 and 000002 catch a 1.x database up to upstream''s core 000001, giantswarm/000003 converts it; the three leave with the 2.x line once every installation runs it, each kept as a no-op body under its version (the runner refuses a database version below the newest embedded one that has no file). The giantswarm track (app.Options.ExtraMigrations) ends with its last row: a row that leaves drops its schema in a new giantswarm migration, in the release before the re-pin that brings upstream''s version of it when the names collide (the core track runs first); once no row is left and every installation ran the drops, the next release removes the source behind a precheck like CheckLineRelease'
 depends_on: []
-verified: 2026-11-26
+verified: 2026-12-15
 ---
 # feat(migrations): convert a line 1.x database to the kagent v1.0.1 schema in the giantswarm track
 
