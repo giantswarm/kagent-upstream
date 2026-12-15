@@ -9,9 +9,9 @@ commits:
 upstream:
   outcome: to-file
   refs: [kagent-dev/kagent#3255]
-  exit: kagent upstream bounds crash recovery that restores the same snapshot twice (to file with the recovery-on-send follow-ups of kagent-dev/kagent#3399)
+  exit: kagent upstream bounds crash recovery that restores the same snapshot twice (to file with the recovery-on-send follow-ups of kagent-dev/kagent#3399); giantswarm/000006's `session.crash_recovery_snapshot_uri` leaves with it, dropped in a new giantswarm migration, in the release before the re-pin if upstream names its column the same
 depends_on: []
-verified: 2026-12-08
+verified: 2026-12-15
 ---
 # fix(session): revert a crashed Actor that holds a snapshot and resume it again
 

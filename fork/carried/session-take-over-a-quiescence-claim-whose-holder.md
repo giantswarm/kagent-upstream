@@ -7,11 +7,11 @@ status: carried
 commits:
   - 'fix(session): take over a quiescence claim whose holder stopped'
 upstream:
-  outcome: to-file
-  refs: [kagent-dev/kagent#3010]
-  exit: kagent upstream takes a lease on quiescence claims (issue "quiescence claims can wedge a session forever", `quiescence.go`, `runtime-and-lifecycle.md`; to file)
+  outcome: drops-at-repin
+  refs: [kagent-dev/kagent#3010, kagent-dev/kagent#3860]
+  exit: the re-pin onto kagent v1.1, where kagent-dev/kagent#3860 (merged, in v1.1.0-alpha1) keeps the quiescence claim on the session with an expiring executor lease (core `000005_session_quiescence_request.sql`); giantswarm/000005's `session_task_event.quiescence_expires_at` leaves in the same re-pin, dropped in a new giantswarm migration (upstream's columns are on `session`, no name collides)
 depends_on: []
-verified: 2026-12-08
+verified: 2026-12-15
 ---
 # fix(session): take over a quiescence claim whose holder stopped
 
