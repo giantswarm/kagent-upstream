@@ -28,3 +28,4 @@ The conversion is the line's giantswarm track, registered through upstream's `ap
 ## History
 
 2026-11-26: written for the re-pin onto kagent v1.0.1.
+- 2026-12-17: `000003` writes the new fork field numbers directly in Session and Checkpoint payloads and drops `Session.last_turn_time` and `Session.last_quiescence_failure`. Already-converted lab databases must be converted again from 1.x.
