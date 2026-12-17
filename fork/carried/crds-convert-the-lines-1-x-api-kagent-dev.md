@@ -27,3 +27,4 @@ kagent v1.0.1 keeps `api.kagent.dev/v1alpha3` and changes its shape: `Agent.spec
 
 2026-11-26: written for the re-pin onto kagent v1.0.1.
 2026-12-04: an interrupted multi-part backup is saved again, never taken as complete.
+2026-12-17: a generated Harness or EgressPolicy carries no copy of the Agent's Helm release annotations. Flux helm-controller takes ownership of an existing object on install and upgrade unless the HelmRelease disables it, which agent-manager never does; proven on the S7 lab, where the agent chart 4.0.0 (giantswarm/agent#162) upgrade adopted an unannotated converted EgressPolicy.

@@ -29,3 +29,4 @@ The conversion is the line's giantswarm track, registered through upstream's `ap
 
 2026-11-26: written for the re-pin onto kagent v1.0.1.
 - 2026-12-17: `000003` writes the new fork field numbers directly in Session and Checkpoint payloads and drops `Session.last_turn_time` and `Session.last_quiescence_failure`. Already-converted lab databases must be converted again from 1.x.
+- 2026-12-17: `000003` writes a session the line's 1.x controller suspended while idle as RUNTIME_STATE_READY. Upstream keeps an idle session READY while its Actor sleeps in Substrate and has no way back from SUSPENDED for a session, so a converted suspended session refused every message (S7 lab).
