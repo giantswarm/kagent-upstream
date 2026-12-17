@@ -5,7 +5,8 @@ name: Fork ledger
 # pull request and push verifies that the files name commits which sit on top
 # of the pin, each once, that FORK.md's Substrate pin rows name the pin, that the harness images' Claude
 # Code and Codex pins agree with the Go constants and carry the vendors' checksums, and the run's summary
-# shows the table in that order. The public-links job keeps the ledger free of
+# shows the table in that order, and that the kagent-extensions commit the
+# controller-extensions image builds is on a branch or tag of its repository. The public-links job keeps the ledger free of
 # citations of a private repository: this repository is public.
 on:
   push:
@@ -51,6 +52,10 @@ jobs:
         run: scripts/fork/ledger-check.sh pin
       - name: Check the harness CLI pins
         run: scripts/fork/harness-pins.sh check
+      - name: Check that the kagent-extensions pin is on a branch or tag
+        run: scripts/fork/extensions-pin-check.sh
+      - name: Test the kagent-extensions pin check
+        run: scripts/fork/extensions-pin-check_test.sh
       - name: Test the Releases table's writer and gate
         run: scripts/fork/releases-row_test.sh
       - name: Test that the published charts pull and build from gsoci alone
