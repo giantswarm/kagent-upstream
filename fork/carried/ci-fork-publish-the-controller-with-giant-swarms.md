@@ -26,3 +26,4 @@ the platform's controller is giantswarm/kagent-extensions: the kagent controller
 ## History
 
 fork-only, never upstream: it builds a Giant Swarm component. Its exit is the webhook proposal kagent-dev/kagent#3326 (filed 2026-10-22).
+- 2026-12-17: the build fetches the pinned kagent-extensions commit as a Go module (`go mod download`, GOPROXY and GOSUMDB) instead of a Git fetch, and `scripts/fork/extensions-pin-check.sh` (fork-ledger workflow, release gate) refuses a pin on no branch or tag, and for a stable release one that main and every tag lack. A commit no ref holds can be garbage-collected, and the image could then no longer be built from source.
