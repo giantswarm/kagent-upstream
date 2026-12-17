@@ -2,7 +2,9 @@
 # authorizer (giantswarm/kagent-extensions), built against this tree: the
 # image of release X.Y.Z embeds exactly the controller of release X.Y.Z, so it
 # runs under the kagent chart of the same release. kagent-extensions.commit
-# pins the extensions source.
+# pins the extensions source, fetched as a Go module through GOPROXY and
+# checked against GOSUMDB, so a build needs no Git and the bytes it compiles
+# are the ones the checksum database recorded for that commit.
 ARG BASE_IMAGE_REGISTRY=cgr.dev
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM $BASE_IMAGE_REGISTRY/chainguard/go:latest AS builder
@@ -22,10 +24,14 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw      \
     --mount=type=cache,target=/root/.cache/go-build,rw \
     set -eu; \
     commit=$(tr -d '[:space:]' < /workspace/kagent/kagent-extensions.commit); \
-    git init -q . && \
-    git fetch -q --depth 1 https://github.com/giantswarm/kagent-extensions "$commit" && \
-    git checkout -q FETCH_HEAD; \
-    test "$(git rev-parse HEAD)" = "$commit"; \
+    download=$(go mod download -json "github.com/giantswarm/kagent-extensions@$commit"); \
+    version=$(printf '%s\n' "$download" | sed -n 's/^[[:space:]]*"Version": "\(.*\)",$/\1/p'); \
+    dir=$(printf '%s\n' "$download" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p'); \
+    case "$version" in \
+        *-"$(printf '%.12s' "$commit")") ;; \
+        *) echo "ERROR: github.com/giantswarm/kagent-extensions@$commit resolved to ${version:-nothing}" >&2; exit 1 ;; \
+    esac; \
+    cp -R "$dir"/. . && chmod -R u+w .; \
     if grep -q '^replace (' /workspace/kagent/go.mod; then \
         echo "ERROR: go.mod has a replace block, which this build does not copy" >&2; exit 1; \
     fi; \

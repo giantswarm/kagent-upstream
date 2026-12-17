@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The line's stable gate (FORK.md, "Release scheme"): a stable release runs on a
-# stable Substrate and its predecessors have their rows in the Releases table.
+# stable Substrate, builds a kagent-extensions commit of main or a tag, and its
+# predecessors have their rows in the Releases table.
 #
 #   .github/release-gate.custom.sh <version>
 #
@@ -20,4 +21,5 @@ cd "$(git rev-parse --show-toplevel)"
 release=${1:-}
 
 make -s substrate-pin-check RELEASE_VERSION="$release"
+scripts/fork/extensions-pin-check.sh "$release"
 scripts/fork/ledger-check.sh releases "$release"
