@@ -127,20 +127,39 @@ func convertAgent(out Converted) (Converted, error) {
 }
 
 // The 1.x ModelConfig spec.apiKeyPassthrough is v1.0.1's tokenPassthrough.
+// chatGPTCodexBaseURL is the ChatGPT Codex backend a 1.x chatgptOAuth model
+// called. On v1 the person's login there is an EgressPolicy credentialProvider
+// on the baseUrl's origin, and the model carries no key.
+const chatGPTCodexBaseURL = "https://chatgpt.com/backend-api/codex"
+
 func convertModelConfig(out Converted) (Converted, error) {
 	spec, _, err := unstructured.NestedMap(out.Object.Object, "spec")
 	if err != nil || spec == nil {
 		return out, err
 	}
-	passthrough, ok := spec["apiKeyPassthrough"]
-	if !ok {
-		return out, nil
-	}
-	delete(spec, "apiKeyPassthrough")
-	if enabled, _ := passthrough.(bool); enabled {
-		if _, set := spec["tokenPassthrough"]; !set {
-			spec["tokenPassthrough"] = true
+	changed := false
+	if passthrough, ok := spec["apiKeyPassthrough"]; ok {
+		delete(spec, "apiKeyPassthrough")
+		if enabled, _ := passthrough.(bool); enabled {
+			if _, set := spec["tokenPassthrough"]; !set {
+				spec["tokenPassthrough"] = true
+			}
 		}
+		changed = true
+	}
+	if openAI, ok := spec["openAI"].(map[string]any); ok {
+		if credentialType, ok := openAI["credentialType"]; ok {
+			delete(openAI, "credentialType")
+			if credentialType == "chatgptOAuth" {
+				if baseURL, _ := openAI["baseUrl"].(string); baseURL == "" {
+					openAI["baseUrl"] = chatGPTCodexBaseURL
+				}
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return out, nil
 	}
 	out.Object.Object["spec"] = spec
 	out.Changed = true

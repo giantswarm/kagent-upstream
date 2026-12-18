@@ -113,6 +113,42 @@ func TestConvertModelConfig(t *testing.T) {
 	require.Equal(t, map[string]any{testModelField: "x"}, off.Object.Object[testSpecField])
 }
 
+func TestConvertModelConfigOpenAICredentialType(t *testing.T) {
+	responses := "responses"
+	for name, tc := range map[string]struct {
+		openAI  map[string]any
+		want    map[string]any
+		changed bool
+	}{
+		"a ChatGPT login calls the ChatGPT Codex backend without the field": {
+			openAI:  map[string]any{"apiFormat": responses, "credentialType": "chatgptOAuth"},
+			want:    map[string]any{"apiFormat": responses, "baseUrl": "https://chatgpt.com/backend-api/codex"},
+			changed: true,
+		},
+		"a ChatGPT login keeps its own baseUrl": {
+			openAI:  map[string]any{"apiFormat": responses, "credentialType": "chatgptOAuth", "baseUrl": "https://proxy.example.com/codex"},
+			want:    map[string]any{"apiFormat": responses, "baseUrl": "https://proxy.example.com/codex"},
+			changed: true,
+		},
+		"an API key drops the field": {
+			openAI:  map[string]any{"apiFormat": responses, "credentialType": "apiKey"},
+			want:    map[string]any{"apiFormat": responses},
+			changed: true,
+		},
+		"a model without the field is left alone": {
+			openAI: map[string]any{"apiFormat": responses},
+			want:   map[string]any{"apiFormat": responses},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			converted, err := Convert(object(testModelConfigKind, testNamespace, "m", map[string]any{testModelField: "x", "provider": "OpenAI", "openAI": tc.openAI}))
+			require.NoError(t, err)
+			require.Equal(t, tc.changed, converted.Changed)
+			require.Equal(t, map[string]any{testModelField: "x", "provider": "OpenAI", "openAI": tc.want}, converted.Object.Object[testSpecField])
+		})
+	}
+}
+
 func TestConvertPreservesGitSourceCredentials(t *testing.T) {
 	source := map[string]any{"git": map[string]any{
 		"url": "https://forge.example/skills", "commit": strings.Repeat("a", 40),
