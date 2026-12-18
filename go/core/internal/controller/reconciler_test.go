@@ -46,7 +46,7 @@ func TestReconcilerPersistsPairInOrder(t *testing.T) {
 		Agent:  template,
 		Target: &compiledTarget{Revision: *revision, RevisionID: revisionID, ActorTemplate: desiredActor},
 	}
-	reconciliations := krt.NewStaticCollection(nil, []AgentReconciliation{state}, opts.WithName("Reconciliations")...)
+	reconciliations := krt.NewMutableCollection(nil, []AgentReconciliation{state}, opts.WithName("Reconciliations")...)
 	status := kagentv1alpha3.AgentStatus{ObservedGeneration: 1, Conditions: []metav1.Condition{{Type: kagentv1alpha3.AgentConditionReady, Status: metav1.ConditionFalse}}}
 	mock := krttest.NewMock(t, []any{
 		template,
@@ -59,8 +59,8 @@ func TestReconcilerPersistsPairInOrder(t *testing.T) {
 	reconciler := &Reconciler{
 		collections: Collections{
 			Agents:                   krttest.GetMockCollection[*kagentv1alpha3.Agent](mock),
-			AgentRuntimeObservations: krt.NewStaticCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
-			Reconciliations:          reconciliations, AgentStatuses: statuses,
+			AgentRuntimeObservations: krt.NewMutableCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
+			Reconciliations:          reconciliations.AsCollection(), AgentStatuses: statuses,
 		},
 		templates: templates, store: store, status: statusClient,
 	}
@@ -156,12 +156,12 @@ func TestRuntimeRevisionGCCollectsRetiredRevisions(t *testing.T) {
 			t.Cleanup(pool.Close)
 			store := database.NewClient(pool, "public")
 			opts := krt.NewOptionsBuilder(ctx.Done(), "test", nil)
-			states := krt.NewStaticCollection[AgentReconciliation](nil, nil, opts.WithName("Reconciliations")...)
+			states := krt.NewMutableCollection[AgentReconciliation](nil, nil, opts.WithName("Reconciliations")...)
 			templates := &fakeActorTemplates{}
 			reconciler := &Reconciler{
 				collections: Collections{
-					AgentRuntimeObservations: krt.NewStaticCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
-					Reconciliations:          states,
+					AgentRuntimeObservations: krt.NewMutableCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
+					Reconciliations:          states.AsCollection(),
 				},
 				templates: templates, store: store,
 			}
@@ -380,13 +380,13 @@ func TestReconcilerUpdatesModelConfigStatusOnSecretHashChange(t *testing.T) {
 
 	mock := krttest.NewMock(t, []any{modelConfig})
 	modelConfigs := krttest.GetMockCollection[*kagentv1alpha3.ModelConfig](mock)
-	secrets := krt.NewStaticCollection(nil, []*corev1.Secret{secret}, opts.WithName("Secrets")...)
+	secrets := krt.NewMutableCollection(nil, []*corev1.Secret{secret}, opts.WithName("Secrets")...)
 	configMaps := krttest.GetMockCollection[*corev1.ConfigMap](mock)
-	modelConfigStatuses, resolvedModelConfigs := newModelConfigReconciliations(modelConfigs, configMaps, secrets, opts)
+	modelConfigStatuses, resolvedModelConfigs := newModelConfigReconciliations(modelConfigs, configMaps, secrets.AsCollection(), opts)
 
 	collections := Collections{
 		ModelConfigs:         modelConfigs,
-		Secrets:              secrets,
+		Secrets:              secrets.AsCollection(),
 		ConfigMaps:           configMaps,
 		ModelConfigStatuses:  modelConfigStatuses,
 		ResolvedModelConfigs: resolvedModelConfigs,

@@ -31,9 +31,9 @@ func TestAgentStatusObservesTheReconciledGeneration(t *testing.T) {
 			GoldenSnapshotStatus: &ateapipb.GoldenSnapshotStatus{GoldenTag: &ateapipb.ObjectRef{Atespace: "ate-golden", Name: "golden"}},
 		}},
 	}
-	agents := krt.NewStaticCollection(nil, []*kagentv1alpha3.Agent{updated}, opts.WithName("Agents")...)
-	reconciliations := krt.NewStaticCollection(nil, []AgentReconciliation{state}, opts.WithName("Reconciliations")...)
-	statuses := newAgentStatuses(agents, reconciliations, opts)
+	agents := krt.NewMutableCollection(nil, []*kagentv1alpha3.Agent{updated}, opts.WithName("Agents")...)
+	reconciliations := krt.NewMutableCollection(nil, []AgentReconciliation{state}, opts.WithName("Reconciliations")...)
+	statuses := newAgentStatuses(agents.AsCollection(), reconciliations.AsCollection(), opts)
 
 	waitFor(t, func() bool { return len(statuses.List()) == 1 })
 	status := statuses.List()[0].Status
