@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1"
+	"github.com/kagent-dev/kagent/go/core/internal/egress"
 	"github.com/kagent-dev/kagent/go/core/pkg/migrations"
 	"github.com/kagent-dev/kagent/go/core/pkg/postgres"
 )
@@ -138,7 +140,10 @@ func seed(t *testing.T, ctx context.Context, conn *pgxpool.Conn) ids {
 			egress_destinations, credentials)
 		VALUES ('rev1', 'agent', 'team-a', '{}', 'team-a', 'tmpl1', '{"hosts":["a"]}',
 			'{https://api.example.com,https://api.example.com:8443,https://other.example.com}',
-			'[{"hostname":"API.example.com","header":"Authorization"},{"hostname":"unlisted.example.com","header":"X-Key"},{"origin":"https://other.example.com","header":"X-Other"}]')`)
+			'[{"hostname":"API.example.com","header":"Authorization","uri":"ate-secret://k8s.io/default/team-a/api/token"},'
+			'{"hostname":"unlisted.example.com","header":"X-Key","uri":"ate-secret://k8s.io/default/team-a/key/value"},'
+			'{"origin":"https://other.example.com","header":"X-Other","uri":"ate-secret://k8s.io/default/team-a/other/value"},'
+			'{"hostname":"chatgpt.com","header":"Authorization","prefix":"Bearer ","pathPrefix":"/backend-api/codex/","fromSession":true}]')`)
 	exec(`INSERT INTO agent_revision (revision, agent_name, agent_uid, agent_card) VALUES ('rev1', 'my-agent', 'uid-1', '\x00')`)
 	exec(`INSERT INTO agent_definition (namespace, agent_name, agent_uid, desired_revision) VALUES ('team-a', 'my-agent', 'uid-1', 'rev1')`)
 	for _, s := range []struct {
@@ -361,11 +366,15 @@ func TestConvertLineDatabase(t *testing.T) {
 		var got string
 		require.NoError(t, conn.QueryRow(ctx, "SELECT credentials::text FROM runtime_revision WHERE revision = 'rev1'").Scan(&got))
 		require.JSONEq(t, `[
-			{"header":"Authorization","origin":"https://api.example.com"},
-			{"header":"Authorization","origin":"https://api.example.com:8443"},
-			{"header":"X-Key","origin":"https://unlisted.example.com"},
-			{"header":"X-Other","origin":"https://other.example.com"}
-		]`, got, "a hostname becomes each origin of the revision's destinations with that host, else https://<hostname>")
+			{"header":"Authorization","origin":"https://api.example.com","uri":"ate-secret://k8s.io/default/team-a/api/token"},
+			{"header":"Authorization","origin":"https://api.example.com:8443","uri":"ate-secret://k8s.io/default/team-a/api/token"},
+			{"header":"X-Key","origin":"https://unlisted.example.com","uri":"ate-secret://k8s.io/default/team-a/key/value"},
+			{"header":"X-Other","origin":"https://other.example.com","uri":"ate-secret://k8s.io/default/team-a/other/value"}
+		]`, got, "a hostname becomes each origin of the revision's destinations with that host, else https://<hostname>; the Session provider's binding is gone")
+	})
+
+	t.Run("the controller decodes the converted egress base", func(t *testing.T) {
+		requireDecodableCredentials(t, ctx, conn, "rev1")
 	})
 
 	t.Run("a second run changes nothing", func(t *testing.T) {
@@ -425,6 +434,101 @@ func catalog(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name string)
 	}
 	slices.Sort(all)
 	return all
+}
+
+// requireDecodableCredentials decodes a revision's credentials the way the
+// controller reads its egress base.
+func requireDecodableCredentials(t *testing.T, ctx context.Context, conn *pgxpool.Conn, revision string) {
+	t.Helper()
+	var credentials []egress.Credential
+	require.NoError(t, conn.QueryRow(ctx, "SELECT credentials FROM runtime_revision WHERE revision = $1", revision).Scan(&credentials))
+	_, err := egress.CanonicalCredentials(credentials)
+	require.NoError(t, err)
+}
+
+// lineSourcesBefore returns the line's track without its migrations from
+// version on: what an earlier 2.0 release ran.
+func lineSourcesBefore(t *testing.T, target string, version int64) []migrations.Source {
+	t.Helper()
+	sources := migrations.LineSources(target)
+	earlier := fstest.MapFS{}
+	for i := range sources {
+		entries, err := fs.ReadDir(sources[i].FS, sources[i].Dir)
+		require.NoError(t, err)
+		for _, entry := range entries {
+			number, err := strconv.ParseInt(strings.SplitN(entry.Name(), "_", 2)[0], 10, 64)
+			require.NoError(t, err)
+			if number >= version {
+				continue
+			}
+			body, err := fs.ReadFile(sources[i].FS, sources[i].Dir+"/"+entry.Name())
+			require.NoError(t, err)
+			earlier[sources[i].Dir+"/"+entry.Name()] = &fstest.MapFile{Data: body}
+		}
+		sources[i].FS = earlier
+	}
+	return sources
+}
+
+func TestRepairConvertedSessionProviderCredential(t *testing.T) {
+	t.Run("Given a database an earlier 2.0 release converted with the 1.x ChatGPT Session provider's binding, when the migrations run again, assert that the binding is gone and the Secret bindings stay", func(t *testing.T) {
+		ctx := t.Context()
+		config := startDB(t)
+		require.NoError(t, migrations.RunUp(ctx, config, lineOneSources()))
+		pool, err := pgxpool.NewWithConfig(ctx, config)
+		require.NoError(t, err)
+		defer pool.Close()
+		conn := acquire(t, ctx, pool, schema)
+		seed(t, ctx, conn)
+		conn.Release()
+
+		require.NoError(t, migrations.RunUp(ctx, config, lineSourcesAndCore(t, schema, 7)))
+		conn = acquire(t, ctx, pool, schema)
+		defer conn.Release()
+		var sessionBound bool
+		require.NoError(t, conn.QueryRow(ctx,
+			`SELECT credentials @> '[{"origin":"https://chatgpt.com","fromSession":true}]' FROM runtime_revision WHERE revision = 'rev1'`).Scan(&sessionBound))
+		require.True(t, sessionBound, "an earlier release carries the binding into the converted revision")
+
+		require.NoError(t, migrations.RunUp(ctx, config, v1Sources(schema)))
+		var got string
+		require.NoError(t, conn.QueryRow(ctx, "SELECT credentials::text FROM runtime_revision WHERE revision = 'rev1'").Scan(&got))
+		require.JSONEq(t, `[
+			{"header":"Authorization","origin":"https://api.example.com","uri":"ate-secret://k8s.io/default/team-a/api/token"},
+			{"header":"Authorization","origin":"https://api.example.com:8443","uri":"ate-secret://k8s.io/default/team-a/api/token"},
+			{"header":"X-Key","origin":"https://unlisted.example.com","uri":"ate-secret://k8s.io/default/team-a/key/value"},
+			{"header":"X-Other","origin":"https://other.example.com","uri":"ate-secret://k8s.io/default/team-a/other/value"}
+		]`, got)
+		requireDecodableCredentials(t, ctx, conn, "rev1")
+	})
+
+	t.Run("Given a revision whose credentials all carry a source, when the migrations run, assert that its credentials are unchanged", func(t *testing.T) {
+		ctx := t.Context()
+		config := startDB(t)
+		require.NoError(t, migrations.RunUp(ctx, config, lineSourcesAndCore(t, schema, 7)))
+		pool, err := pgxpool.NewWithConfig(ctx, config)
+		require.NoError(t, err)
+		defer pool.Close()
+		conn := acquire(t, ctx, pool, schema)
+		defer conn.Release()
+		const credentials = `[{"origin":"https://api.example.com","header":"authorization","prefix":"Bearer ","uri":"ate-secret://k8s.io/default/team-a/api/token"},` +
+			`{"origin":"https://muster.example.com","header":"authorization","prefix":"Bearer ","actorJwt":{"audiences":["muster"],"expirationSeconds":900}}]`
+		_, err = conn.Exec(ctx, `INSERT INTO runtime_revision (revision, kind, namespace, source_snapshot, actor_template_atespace, actor_template_name,
+				egress_destinations, credentials)
+			VALUES ('rev1', 'agent', 'team-a', '{}', 'team-a', 'tmpl1', '{https://api.example.com,https://muster.example.com}', $1)`, credentials)
+		require.NoError(t, err)
+
+		require.NoError(t, migrations.RunUp(ctx, config, v1Sources(schema)))
+		var got string
+		require.NoError(t, conn.QueryRow(ctx, "SELECT credentials::text FROM runtime_revision WHERE revision = 'rev1'").Scan(&got))
+		require.JSONEq(t, credentials, got)
+		requireDecodableCredentials(t, ctx, conn, "rev1")
+	})
+}
+
+func lineSourcesAndCore(t *testing.T, target string, version int64) []migrations.Source {
+	t.Helper()
+	return append(migrations.BuiltinSourcesInSchema(true, target, vectorSchema), lineSourcesBefore(t, target, version)...)
 }
 
 // A memory row naming an Agent without its namespace, when several namespaces
