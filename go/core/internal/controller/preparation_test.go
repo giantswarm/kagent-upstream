@@ -419,7 +419,7 @@ func (p *preparationTestBackend) RetireAgentIdentities(ctx context.Context, name
 
 func TestPreparationDesiredChangesBypassBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		collections, harnesses := newPreparationTestCollections(t, "microvm")
+		collections, harnesses, agents := newPreparationTestCollectionsWithAgents(t, "microvm")
 		initial := collections.Reconciliations.List()[0]
 		templates := &fakeActorTemplates{createErr: status.Error(codes.FailedPrecondition, "missing config")}
 		store := &fakeRuntimeRevisionStore{}
@@ -433,7 +433,6 @@ func TestPreparationDesiredChangesBypassBackoff(t *testing.T) {
 		require.Equal(t, 4, store.pairCalls)
 		published, err := r.status.Agents(initial.Agent.Namespace).Get(t.Context(), initial.Agent.Name, metav1.GetOptions{})
 		require.NoError(t, err)
-		agents := collections.Agents.(krt.StaticCollection[*kagentv1alpha3.Agent])
 		agents.UpdateObject(published)
 		synctest.Wait()
 		require.Equal(t, 4, store.pairCalls, "status feedback must not bypass backoff")
@@ -550,6 +549,14 @@ func TestInvalidActorTemplateHasNoCompiledTarget(t *testing.T) {
 
 func newPreparationTestCollections(t *testing.T, workerPool string) (Collections, krt.StaticCollection[*kagentv1alpha3.Harness]) {
 	t.Helper()
+	collections, harnesses, _ := newPreparationTestCollectionsWithAgents(t, workerPool)
+	return collections, harnesses
+}
+
+// newPreparationTestCollectionsWithAgents also returns the Agents collection
+// for a test that changes an Agent after the reconciler started.
+func newPreparationTestCollectionsWithAgents(t *testing.T, workerPool string) (Collections, krt.StaticCollection[*kagentv1alpha3.Harness], krt.StaticCollection[*kagentv1alpha3.Agent]) {
+	t.Helper()
 	opts := krt.NewOptionsBuilder(t.Context().Done(), "test-preparation", nil)
 	template := &kagentv1alpha3.AgentTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "assistant", UID: "template-uid"}}
 	runtimeHarness := harness("team-a", "byo", nil)
@@ -560,7 +567,7 @@ func newPreparationTestCollections(t *testing.T, workerPool string) (Collections
 	runtimeHarness.Spec.Substrate = kagentv1alpha3.RuntimeSubstratePolicy{
 		WorkerPoolRef: corev1.LocalObjectReference{Name: workerPool}, SnapshotPolicy: kagentv1alpha3.RuntimeSnapshotPolicy{Location: "snapshots"},
 	}
-	harnesses := krt.NewStaticCollection(nil, []*kagentv1alpha3.Harness{runtimeHarness}, opts.WithName("Harnesses")...)
+	harnesses := krt.NewMutableCollection(nil, []*kagentv1alpha3.Harness{runtimeHarness}, opts.WithName("Harnesses")...)
 	mock := krttest.NewMock(t, []any{
 		template,
 		&atev1alpha1.WorkerPool{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "gvisor"}, Spec: atev1alpha1.WorkerPoolSpec{SandboxClass: atev1alpha1.SandboxClassGvisor}},
@@ -568,26 +575,27 @@ func newPreparationTestCollections(t *testing.T, workerPool string) (Collections
 	})
 	collections := Collections{
 		AgentTemplates:           krttest.GetMockCollection[*kagentv1alpha3.AgentTemplate](mock),
-		Harnesses:                harnesses,
+		Harnesses:                harnesses.AsCollection(),
 		ResolvedModelConfigs:     krttest.GetMockCollection[translator.ResolvedModelConfig](mock),
 		RemoteMCPServers:         krttest.GetMockCollection[*kagentv1alpha3.RemoteMCPServer](mock),
 		ConfigMaps:               krttest.GetMockCollection[*corev1.ConfigMap](mock),
 		Secrets:                  krttest.GetMockCollection[*corev1.Secret](mock),
 		WorkerPools:              krttest.GetMockCollection[*atev1alpha1.WorkerPool](mock),
-		AgentRuntimeObservations: krt.NewStaticCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
+		AgentRuntimeObservations: krt.NewMutableCollection[AgentRuntimeObservation](nil, nil, opts.WithName("AgentRuntimeObservations")...),
 		ModelConfigStatuses:      krttest.GetMockCollection[krt.ObjectWithStatus[*kagentv1alpha3.ModelConfig, kagentv1alpha3.ModelConfigStatus]](mock),
 		HarnessStatuses:          krttest.GetMockCollection[krt.ObjectWithStatus[*kagentv1alpha3.Harness, kagentv1alpha3.HarnessStatus]](mock),
 	}
-	collections.Agents = krt.NewStaticCollection(nil, []*kagentv1alpha3.Agent{testAgent(template, runtimeHarness)}, opts.WithName("Agents")...)
+	agents := krt.NewMutableCollection(nil, []*kagentv1alpha3.Agent{testAgent(template, runtimeHarness)}, opts.WithName("Agents")...)
+	collections.Agents = agents.AsCollection()
 	collections.Reconciliations = newAgentReconciliations(collections.Agents, translator.Collections{
 		Harnesses: collections.Harnesses, AgentTemplates: collections.AgentTemplates, ResolvedModelConfigs: collections.ResolvedModelConfigs,
 		RemoteMCPServers: collections.RemoteMCPServers, ConfigMaps: collections.ConfigMaps,
 		Secrets: collections.Secrets, WorkerPools: collections.WorkerPools,
-	}, collections.AgentRuntimeObservations, opts)
+	}, collections.AgentRuntimeObservations.AsCollection(), opts)
 	collections.AgentStatuses = newAgentStatuses(collections.Agents, collections.Reconciliations, opts)
 	waitFor(t, func() bool {
 		states := collections.Reconciliations.List()
 		return len(states) == 1 && states[0].CompilationFailure == nil && states[0].Target != nil
 	})
-	return collections, harnesses
+	return collections, harnesses, agents
 }
