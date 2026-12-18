@@ -221,6 +221,9 @@ func renderConfig(cfg config.Config, codexHome string, disableRetries bool) ([]b
 		native.ModelProviders = map[string]nativeModelProvider{
 			"kagent-openai": provider,
 		}
+		if isChatGPTCodexBackend(cfg.Provider.BaseURL) {
+			native.ModelProviders[lineChatGPTProvider] = provider
+		}
 	} else if cfg.Provider.Name == "amazon-bedrock" && len(cfg.Provider.HTTPHeaders) != 0 {
 		native.ModelProviders = map[string]nativeModelProvider{"amazon-bedrock": {HTTPHeaders: cfg.Provider.HTTPHeaders}}
 	}
@@ -275,6 +278,20 @@ func nativeExporter(exporterConfig *config.OTLPExporter) *nativeOtelExporter {
 		exporter.OTLPHTTP = &nativeOTLPHTTP{Endpoint: exporterConfig.Endpoint, Protocol: "binary"}
 	}
 	return exporter
+}
+
+// lineChatGPTProvider is the provider name the line's 1.x codex harness gave a
+// person's ChatGPT login. Codex saves the provider name in every thread and
+// resolves a resumed thread's provider from the configuration only by that
+// name, so a Session converted from 1.x answers only while it is declared.
+const lineChatGPTProvider = "kagent-chatgpt"
+
+// chatGPTCodexBaseURL is the ChatGPT Codex backend a person's ChatGPT login
+// calls as a keyless OpenAI model.
+const chatGPTCodexBaseURL = "https://chatgpt.com/backend-api/codex"
+
+func isChatGPTCodexBackend(baseURL string) bool {
+	return strings.TrimSuffix(baseURL, "/") == chatGPTCodexBaseURL
 }
 
 func nativeProviderName(name string) string {

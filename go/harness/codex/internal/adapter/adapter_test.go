@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -431,5 +432,42 @@ func TestNativeEnvironmentDropsCompressionCodexCannotLoad(t *testing.T) {
 		return strings.HasPrefix(variable, "OTEL_RESOURCE_ATTRIBUTES=") && strings.Contains(variable, "gen_ai.main_agent.name=demo-codex")
 	}) {
 		t.Fatalf("environment = %v, want CODEX_HOME and the compiled identity", got)
+	}
+}
+
+func TestRenderConfigKeepsLineChatGPTProviderForCodexBackend(t *testing.T) {
+	tests := []struct {
+		name      string
+		baseURL   string
+		wantAlias bool
+	}{
+		{name: "Codex backend", baseURL: "https://chatgpt.com/backend-api/codex", wantAlias: true},
+		{name: "Codex backend with trailing slash", baseURL: "https://chatgpt.com/backend-api/codex/", wantAlias: true},
+		{name: "OpenAI gateway", baseURL: "https://gateway.example.com/v1"},
+		{name: "OpenAI default"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := config.Production("gpt-5.2-codex", "help")
+			cfg.Provider = config.Provider{Name: "openai", BaseURL: test.baseURL}
+			data, err := renderConfig(cfg, t.TempDir(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var native nativeConfig
+			if err := toml.Unmarshal(data, &native); err != nil {
+				t.Fatal(err)
+			}
+			if native.ModelProvider != "kagent-openai" {
+				t.Fatalf("model_provider = %q, want kagent-openai", native.ModelProvider)
+			}
+			alias, ok := native.ModelProviders[lineChatGPTProvider]
+			if ok != test.wantAlias {
+				t.Fatalf("model_providers[%q] present = %v, want %v:\n%s", lineChatGPTProvider, ok, test.wantAlias, data)
+			}
+			if ok && !reflect.DeepEqual(alias, native.ModelProviders["kagent-openai"]) {
+				t.Fatalf("model_providers[%q] = %#v, want the kagent-openai provider %#v", lineChatGPTProvider, alias, native.ModelProviders["kagent-openai"])
+			}
+		})
 	}
 }
