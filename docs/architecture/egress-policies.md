@@ -203,16 +203,20 @@ either failure fails the request at the gateway.
 See [credential injection](credential-injection.md#external-credential-providers)
 for the provider contract and how to register one.
 
-`authentication.pathPrefix` scopes any of these sources to requests whose path
-is under a literal prefix, for an account-wide credential that one API of the
-origin needs, such as `/backend-api/codex/` on `https://chatgpt.com`. It
-compiles to the Substrate rule's `path_header_replacements`: the longest
-matching prefix sets the header, a request outside every prefix gets the same
-header's credential without a prefix if one is granted and none otherwise, and
-matching is case-sensitive, ignores the query and stops at a segment boundary
-(`/api/` matches `/api/v4`, not `/api`). The prefix starts with `/` and holds URI
-unreserved characters and slashes, without dot or empty segments, at most 1024
-characters. Bindings of one origin and header with different prefixes do not
+A destination's `pathAuthentications` lists credentials for requests whose
+path is under a literal prefix, each with a `pathPrefix` and any of these
+sources: an account-wide credential that one API of the origin needs, such as
+`/backend-api/codex/` on `https://chatgpt.com`, or a host that takes one
+credential on one path and another elsewhere, such as a GitLab whose API sits
+under its git host (`authentication` with Basic for git, a `pathAuthentications`
+entry for `/api/` with Bearer). They compile to the Substrate rule's
+`path_header_replacements`: the longest matching prefix sets the header, a
+request outside every prefix gets the destination's `authentication` if it has
+one and nothing otherwise, and matching is case-sensitive, ignores the query and
+stops at a segment boundary (`/api/` matches `/api/v4`, not `/api`). A prefix
+starts with `/` and holds URI unreserved characters and slashes, without dot or
+empty segments, at most 1024 characters; a destination takes at most 16, each
+prefix once. Bindings of one origin and header with different prefixes do not
 conflict.
 
 Bindings use the complete origin and a case-insensitive header name. Different

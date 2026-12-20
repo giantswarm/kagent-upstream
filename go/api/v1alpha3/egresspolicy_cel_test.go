@@ -2,6 +2,7 @@ package v1alpha3
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,22 @@ import (
 func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace string) {
 	secret := corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "auth"}, Key: "token"}
 	bearer := &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), SecretKeyRef: &secret}
+	provider := func(path string) *EgressCredentialProvider {
+		return &EgressCredentialProvider{Name: "muster.example.com", Path: path}
+	}
+	// codex is a destination whose one credential covers the requests under prefix.
+	codex := func(prefix string, auth EgressAuthentication) EgressDestination {
+		return EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: []EgressPathAuthentication{{PathPrefix: prefix, EgressAuthentication: auth}}}
+	}
+	gitlab := EgressDestination{
+		Origin:              "https://gitlab.example.com",
+		Authentication:      &EgressAuthentication{Header: "Authorization", Prefix: new("Basic "), CredentialProvider: provider("gitlab/git")},
+		PathAuthentications: []EgressPathAuthentication{{PathPrefix: "/api/", EgressAuthentication: EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: provider("gitlab/api")}}},
+	}
+	seventeen := make([]EgressPathAuthentication, 17)
+	for i := range seventeen {
+		seventeen[i] = EgressPathAuthentication{PathPrefix: fmt.Sprintf("/p%d/", i), EgressAuthentication: EgressAuthentication{Header: "Authorization", SecretKeyRef: &secret}}
+	}
 	for i, tc := range []struct {
 		name        string
 		destination EgressDestination
@@ -43,18 +60,25 @@ func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace st
 		{"credential provider parent path", EgressDestination{Origin: "https://api.example.com", Authentication: &EgressAuthentication{Header: "Authorization", CredentialProvider: &EgressCredentialProvider{Name: "provider.example.com", Path: "../other/token"}}}, true},
 		{"credential provider absolute path", EgressDestination{Origin: "https://api.example.com", Authentication: &EgressAuthentication{Header: "Authorization", CredentialProvider: &EgressCredentialProvider{Name: "provider.example.com", Path: "/other/token"}}}, true},
 		{"wildcard credential provider", EgressDestination{Origin: "https://*.example.com", Authentication: &EgressAuthentication{Header: "Authorization", CredentialProvider: &EgressCredentialProvider{Name: "provider.example.com", Path: "token"}}}, true},
-		{"credential provider under a path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api/codex/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, false},
-		{"Secret under a path prefix without a trailing slash", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/api/v4"), SecretKeyRef: &secret}}, false},
-		{"Actor JWT under a path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/mcp"), ActorJWT: &ActorJWT{Audiences: []string{"service"}, ExpirationSeconds: new(int64(900))}}}, false},
-		{"root path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, false},
-		{"relative path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("backend-api/codex/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"empty path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new(""), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"path prefix with an empty segment", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api//codex/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"path prefix with a parent segment", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api/../admin/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"path prefix ending in a dot segment", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api/."), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"percent-encoded path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api%2Fcodex/"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"path prefix with a query", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/backend-api?x=1"), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
-		{"overlong path prefix", EgressDestination{Origin: "https://chatgpt.com", Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), PathPrefix: new("/" + strings.Repeat("a", 1024)), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}}, true},
+		{"credential provider under a path prefix", codex("/backend-api/codex/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), false},
+		{"Secret under a path prefix without a trailing slash", codex("/api/v4", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), SecretKeyRef: &secret}), false},
+		{"Actor JWT under a path prefix", codex("/mcp", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), ActorJWT: &ActorJWT{Audiences: []string{"service"}, ExpirationSeconds: new(int64(900))}}), false},
+		{"root path prefix", codex("/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), false},
+		{"relative path prefix", codex("backend-api/codex/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"empty path prefix", codex("", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"path prefix with an empty segment", codex("/backend-api//codex/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"path prefix with a parent segment", codex("/backend-api/../admin/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"path prefix ending in a dot segment", codex("/backend-api/.", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"percent-encoded path prefix", codex("/backend-api%2Fcodex/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"path prefix with a query", codex("/backend-api?x=1", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"overlong path prefix", codex("/"+strings.Repeat("a", 1024), EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
+		{"origin-wide and path credentials on one host", gitlab, false},
+		{"path credential on a wildcard origin", EgressDestination{Origin: "https://*.example.com", PathAuthentications: gitlab.PathAuthentications}, true},
+		{"path credential on a TLS passthrough", EgressDestination{Origin: "tls://db.example.com:5432", PathAuthentications: gitlab.PathAuthentications}, true},
+		{"path credential with two sources", codex("/api/", EgressAuthentication{Header: "Authorization", SecretKeyRef: &secret, CredentialProvider: provider("chatgpt")}), true},
+		{"path credential without a source", codex("/api/", EgressAuthentication{Header: "Authorization"}), true},
+		{"one path prefix twice", EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: append(slices.Clone(gitlab.PathAuthentications), gitlab.PathAuthentications...)}, true},
+		{"seventeen path credentials", EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: seventeen}, true},
 		{"path", EgressDestination{Origin: "https://api.example.com/v1"}, true},
 		{"userinfo", EgressDestination{Origin: "https://user@api.example.com"}, true},
 		{"query", EgressDestination{Origin: "https://api.example.com?"}, true},
@@ -82,6 +106,7 @@ func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace st
 				require.NoError(t, err)
 				require.NoError(t, cl.Get(t.Context(), ctrlclient.ObjectKeyFromObject(policy), policy))
 				require.Equal(t, tc.destination.Authentication, policy.Spec.Destinations[0].Authentication)
+				require.Equal(t, tc.destination.PathAuthentications, policy.Spec.Destinations[0].PathAuthentications)
 			}
 		})
 	}

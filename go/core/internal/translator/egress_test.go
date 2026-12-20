@@ -346,13 +346,41 @@ func TestEgressPolicyCredentialProvider(t *testing.T) {
 	})
 }
 
+// atPath moves the policy's origin-wide credential under prefix.
+func atPath(policy *v1alpha3.EgressPolicy, prefix string) *v1alpha3.EgressPolicy {
+	destination := &policy.Spec.Destinations[0]
+	destination.PathAuthentications = []v1alpha3.EgressPathAuthentication{{PathPrefix: prefix, EgressAuthentication: *destination.Authentication}}
+	destination.Authentication = nil
+	return policy
+}
+
 func TestEgressPolicyCredentialPathPrefix(t *testing.T) {
-	t.Run("Given a provider credential with a path prefix, when the policy compiles, assert that the credential is scoped to that prefix", func(t *testing.T) {
-		policy := providerEgressPolicy("team-a", "muster.example.com", "chatgpt")
-		policy.Spec.Destinations[0].Authentication.PathPrefix = new("/backend-api/codex/")
-		resolution := compileProviderPolicy(t, policy)
+	t.Run("Given a provider credential under a path prefix, when the policy compiles, assert that the credential is scoped to that prefix", func(t *testing.T) {
+		resolution := compileProviderPolicy(t, atPath(providerEgressPolicy("team-a", "muster.example.com", "chatgpt"), "/backend-api/codex/"))
 		require.Empty(t, resolution.Issues)
 		require.Equal(t, []egress.Credential{{Origin: "https://api.github.com:443", PathPrefix: "/backend-api/codex/", Header: "authorization", Prefix: "token ", URI: "ate-secret://muster.example.com/team-a/chatgpt"}}, resolution.Access.Credentials)
+	})
+
+	t.Run("Given an origin-wide credential and one under a path prefix on one host, when the policy compiles, assert that both are granted, the path one scoped", func(t *testing.T) {
+		policy := providerEgressPolicy("team-a", "muster.example.com", "gitlab/git")
+		policy.Spec.Destinations[0].PathAuthentications = []v1alpha3.EgressPathAuthentication{{PathPrefix: "/api/", EgressAuthentication: v1alpha3.EgressAuthentication{
+			Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &v1alpha3.EgressCredentialProvider{Name: "muster.example.com", Path: "gitlab/api"},
+		}}}
+		resolution := compileProviderPolicy(t, policy)
+		require.Empty(t, resolution.Issues)
+		require.Equal(t, []egress.Credential{
+			{Origin: "https://api.github.com:443", Header: "authorization", Prefix: "token ", URI: "ate-secret://muster.example.com/team-a/gitlab/git"},
+			{Origin: "https://api.github.com:443", PathPrefix: "/api/", Header: "authorization", Prefix: "Bearer ", URI: "ate-secret://muster.example.com/team-a/gitlab/api"},
+		}, resolution.Access.Credentials)
+	})
+
+	t.Run("Given a path credential with two sources, when the policy compiles, assert that the policy grants nothing", func(t *testing.T) {
+		policy := atPath(providerEgressPolicy("team-a", "muster.example.com", "chatgpt"), "/api/")
+		policy.Spec.Destinations[0].PathAuthentications[0].SecretKeyRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "auth"}, Key: "token"}
+		resolution := compileProviderPolicy(t, policy)
+		require.Empty(t, resolution.Access.Credentials)
+		require.Len(t, resolution.Issues, 1)
+		require.Contains(t, resolution.Issues[0].Message, "exactly one")
 	})
 
 	t.Run("Given a Secret credential without a path prefix, when the policy compiles, assert that the credential covers the whole origin", func(t *testing.T) {
@@ -365,9 +393,7 @@ func TestEgressPolicyCredentialPathPrefix(t *testing.T) {
 
 	for _, prefix := range []string{"backend-api/", "/backend-api/../admin/", "/backend-api//codex/", "/backend-api%2Fcodex/"} {
 		t.Run("Given a provider credential, when its path prefix is "+strings.ReplaceAll(prefix, "/", "|")+", assert that the policy grants nothing", func(t *testing.T) {
-			policy := providerEgressPolicy("team-a", "muster.example.com", "chatgpt")
-			policy.Spec.Destinations[0].Authentication.PathPrefix = new(prefix)
-			resolution := compileProviderPolicy(t, policy)
+			resolution := compileProviderPolicy(t, atPath(providerEgressPolicy("team-a", "muster.example.com", "chatgpt"), prefix))
 			require.Empty(t, resolution.Access.Credentials)
 			require.Len(t, resolution.Issues, 1)
 			require.Equal(t, v1alpha3.EgressPoliciesReasonInvalidEgressPolicy, resolution.Issues[0].Reason)
