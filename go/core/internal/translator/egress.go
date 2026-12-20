@@ -105,7 +105,7 @@ func compileEgressPolicy(namespace string, policy *v1alpha3.EgressPolicy, getSec
 			return egress.Access{}, err
 		}
 		destinations = append(destinations, origin.String())
-		if destination.Authentication == nil && len(destination.PathAuthentications) == 0 {
+		if destination.Authentication == nil && len(destination.Overrides) == 0 {
 			continue
 		}
 		if strings.Contains(origin.Host, "*") || origin.Scheme == egress.SchemeTLS {
@@ -118,9 +118,9 @@ func compileEgressPolicy(namespace string, policy *v1alpha3.EgressPolicy, getSec
 			}
 			credentials = append(credentials, binding)
 		}
-		for i := range destination.PathAuthentications {
-			path := &destination.PathAuthentications[i]
-			binding, err := compileEgressCredential(namespace, origin.String(), path.PathPrefix, &path.EgressAuthentication, getSecret)
+		for i := range destination.Overrides {
+			override := &destination.Overrides[i]
+			binding, err := compileEgressCredential(namespace, origin.String(), override.Match.Path.Prefix, &override.Authentication, getSecret)
 			if err != nil {
 				return egress.Access{}, err
 			}

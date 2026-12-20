@@ -25,7 +25,7 @@ type EgressPolicySpec struct {
 
 // EgressDestination grants access to one HTTP(S) origin, including all its
 // paths, or to one TLS passthrough destination.
-// +kubebuilder:validation:XValidation:rule="!(has(self.authentication) || has(self.pathAuthentications)) || !(self.origin.contains('*') || self.origin.startsWith('tls://'))",message="authentication requires an exact HTTP(S) origin"
+// +kubebuilder:validation:XValidation:rule="!(has(self.authentication) || has(self.overrides)) || !(self.origin.contains('*') || self.origin.startsWith('tls://'))",message="authentication requires an exact HTTP(S) origin"
 // +kubebuilder:validation:XValidation:rule="!self.origin.startsWith('tls://') || self.origin.matches(':[0-9]+$')",message="a tls:// origin requires a port"
 type EgressDestination struct {
 	// Origin is a scheme, DNS hostname, and port, optional for HTTP(S). A
@@ -39,27 +39,42 @@ type EgressDestination struct {
 	// +kubebuilder:validation:Pattern=`^(https?|tls)://(\*\.([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+|([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)*)[a-z]([-a-z0-9]{0,61}[a-z0-9])?(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$`
 	Origin string `json:"origin"`
 	// Authentication replaces a placeholder header at the gateway on every
-	// request to the origin that no path authentication covers. Requests must
+	// request to the origin that no override matches. Requests must
 	// send the header; its credential value is never supplied to the runtime.
 	// +optional
 	Authentication *EgressAuthentication `json:"authentication,omitempty"`
-	// PathAuthentications replace a placeholder header on the requests under
-	// a path prefix, the longest matching prefix first, before Authentication.
-	// A host that takes one credential on one path and another elsewhere, a
-	// GitLab whose API sits under the git host for example, lists the API's
-	// prefix here.
+	// Overrides replace Authentication on the requests an override matches:
+	// for each header the most specific match wins, otherwise Authentication
+	// applies. A host that takes one credential on one path and another
+	// elsewhere, a GitLab whose API sits under the git host for example, lists
+	// the API's path here.
 	// +optional
 	// +kubebuilder:validation:MaxItems=16
-	// +listType=map
-	// +listMapKey=pathPrefix
-	PathAuthentications []EgressPathAuthentication `json:"pathAuthentications,omitempty"`
+	// +kubebuilder:validation:XValidation:rule="self.all(o, self.exists_one(p, p.match.path.prefix == o.match.path.prefix))",message="overrides cannot match the same path prefix twice"
+	Overrides []EgressOverride `json:"overrides,omitempty"`
 }
 
-// EgressPathAuthentication replaces a request header with a prefix and
-// credential on the requests under one path prefix. The embedded
-// EgressAuthentication brings its credential source rule.
-type EgressPathAuthentication struct {
-	// PathPrefix is a literal prefix of the request path. Matching is
+// EgressOverride replaces a destination's authentication on the requests that
+// match.
+type EgressOverride struct {
+	// Match selects the requests this override applies to.
+	// +required
+	Match EgressRequestMatch `json:"match"`
+	// Authentication replaces a placeholder header on the matching requests.
+	// +required
+	Authentication EgressAuthentication `json:"authentication"`
+}
+
+// EgressRequestMatch selects requests to a destination.
+type EgressRequestMatch struct {
+	// Path matches the request path.
+	// +required
+	Path EgressPathMatch `json:"path"`
+}
+
+// EgressPathMatch matches a request path.
+type EgressPathMatch struct {
+	// Prefix is a literal prefix of the request path. Matching is
 	// case-sensitive, ignores the query and stops at a segment boundary, and a
 	// trailing slash is significant: "/api/" matches "/api/v4" but not "/api".
 	// The prefix uses URI unreserved characters and slashes, without dot or
@@ -67,9 +82,8 @@ type EgressPathAuthentication struct {
 	// +required
 	// +kubebuilder:validation:MaxLength=1024
 	// +kubebuilder:validation:Pattern=`^/([A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]*$`
-	// +kubebuilder:validation:XValidation:rule="!self.matches('(^|/)[.][.]?(/|$)')",message="pathPrefix cannot contain . or .. segments"
-	PathPrefix           string `json:"pathPrefix"`
-	EgressAuthentication `json:",inline"`
+	// +kubebuilder:validation:XValidation:rule="!self.matches('(^|/)[.][.]?(/|$)')",message="prefix cannot contain . or .. segments"
+	Prefix string `json:"prefix"`
 }
 
 // EgressAuthentication replaces a request header with a prefix and credential.

@@ -20,18 +20,21 @@ func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace st
 	provider := func(path string) *EgressCredentialProvider {
 		return &EgressCredentialProvider{Name: "muster.example.com", Path: path}
 	}
+	at := func(prefix string, auth EgressAuthentication) EgressOverride {
+		return EgressOverride{Match: EgressRequestMatch{Path: EgressPathMatch{Prefix: prefix}}, Authentication: auth}
+	}
 	// codex is a destination whose one credential covers the requests under prefix.
 	codex := func(prefix string, auth EgressAuthentication) EgressDestination {
-		return EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: []EgressPathAuthentication{{PathPrefix: prefix, EgressAuthentication: auth}}}
+		return EgressDestination{Origin: "https://chatgpt.com", Overrides: []EgressOverride{at(prefix, auth)}}
 	}
 	gitlab := EgressDestination{
-		Origin:              "https://gitlab.example.com",
-		Authentication:      &EgressAuthentication{Header: "Authorization", Prefix: new("Basic "), CredentialProvider: provider("gitlab/git")},
-		PathAuthentications: []EgressPathAuthentication{{PathPrefix: "/api/", EgressAuthentication: EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: provider("gitlab/api")}}},
+		Origin:         "https://gitlab.example.com",
+		Authentication: &EgressAuthentication{Header: "Authorization", Prefix: new("Basic "), CredentialProvider: provider("gitlab/git")},
+		Overrides:      []EgressOverride{at("/api/", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: provider("gitlab/api")})},
 	}
-	seventeen := make([]EgressPathAuthentication, 17)
+	seventeen := make([]EgressOverride, 17)
 	for i := range seventeen {
-		seventeen[i] = EgressPathAuthentication{PathPrefix: fmt.Sprintf("/p%d/", i), EgressAuthentication: EgressAuthentication{Header: "Authorization", SecretKeyRef: &secret}}
+		seventeen[i] = at(fmt.Sprintf("/p%d/", i), EgressAuthentication{Header: "Authorization", SecretKeyRef: &secret})
 	}
 	for i, tc := range []struct {
 		name        string
@@ -73,12 +76,12 @@ func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace st
 		{"path prefix with a query", codex("/backend-api?x=1", EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
 		{"overlong path prefix", codex("/"+strings.Repeat("a", 1024), EgressAuthentication{Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &EgressCredentialProvider{Name: "muster.example.com", Path: "chatgpt"}}), true},
 		{"origin-wide and path credentials on one host", gitlab, false},
-		{"path credential on a wildcard origin", EgressDestination{Origin: "https://*.example.com", PathAuthentications: gitlab.PathAuthentications}, true},
-		{"path credential on a TLS passthrough", EgressDestination{Origin: "tls://db.example.com:5432", PathAuthentications: gitlab.PathAuthentications}, true},
+		{"path credential on a wildcard origin", EgressDestination{Origin: "https://*.example.com", Overrides: gitlab.Overrides}, true},
+		{"path credential on a TLS passthrough", EgressDestination{Origin: "tls://db.example.com:5432", Overrides: gitlab.Overrides}, true},
 		{"path credential with two sources", codex("/api/", EgressAuthentication{Header: "Authorization", SecretKeyRef: &secret, CredentialProvider: provider("chatgpt")}), true},
 		{"path credential without a source", codex("/api/", EgressAuthentication{Header: "Authorization"}), true},
-		{"one path prefix twice", EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: append(slices.Clone(gitlab.PathAuthentications), gitlab.PathAuthentications...)}, true},
-		{"seventeen path credentials", EgressDestination{Origin: "https://chatgpt.com", PathAuthentications: seventeen}, true},
+		{"one path prefix twice", EgressDestination{Origin: "https://chatgpt.com", Overrides: append(slices.Clone(gitlab.Overrides), gitlab.Overrides...)}, true},
+		{"seventeen path credentials", EgressDestination{Origin: "https://chatgpt.com", Overrides: seventeen}, true},
 		{"path", EgressDestination{Origin: "https://api.example.com/v1"}, true},
 		{"userinfo", EgressDestination{Origin: "https://user@api.example.com"}, true},
 		{"query", EgressDestination{Origin: "https://api.example.com?"}, true},
@@ -106,7 +109,7 @@ func testEgressPolicyValidation(t *testing.T, cl ctrlclient.Client, namespace st
 				require.NoError(t, err)
 				require.NoError(t, cl.Get(t.Context(), ctrlclient.ObjectKeyFromObject(policy), policy))
 				require.Equal(t, tc.destination.Authentication, policy.Spec.Destinations[0].Authentication)
-				require.Equal(t, tc.destination.PathAuthentications, policy.Spec.Destinations[0].PathAuthentications)
+				require.Equal(t, tc.destination.Overrides, policy.Spec.Destinations[0].Overrides)
 			}
 		})
 	}
