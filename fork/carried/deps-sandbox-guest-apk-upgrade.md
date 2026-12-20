@@ -35,3 +35,5 @@ build time takes the fixed releases, as `go/Dockerfile` and the harness images o
 conflict with `fix(build): retry the Alpine package step on a transient mirror error` is resolved by putting the
 upgrade inside the retry loop, so the pick does not drop by patch id; the base image stays `alpine:3.22` (upstream
 `main` uses 3.24 through `ALPINE_VERSION`).
+
+2026-12-20: the base image moves to `alpine:3.24` with row `build-share-one-alpine-version-across-the`.
