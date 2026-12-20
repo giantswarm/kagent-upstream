@@ -18,7 +18,7 @@ verified: 2026-12-14
 
 ## Change
 
-`feat(egress): compile path-scoped credential replacements`: `egress.Credential` carries a path prefix, and the actor egress policy puts a scoped credential in the Substrate rule's `path_header_replacements` (field 10001 on the Giant Swarm Substrate line, wire format of agent-substrate/substrate#4493), separate from the rule-wide `replace_headers`. `feat(api): scope an EgressPolicy credential to a request path prefix`: `EgressAuthentication.pathPrefix`, next to the credential source (`secretKeyRef`, `actorJwt` or `credentialProvider`), compiles into that path prefix. Admission holds the Substrate line's `path_prefix` rules: a leading `/`, URI unreserved characters and slashes, no dot or empty segments, at most 1024 characters. Documented in `docs/architecture/egress-policies.md`.
+`feat(egress): compile path-scoped credential replacements`: `egress.Credential` carries a path prefix, and the actor egress policy puts a scoped credential in the Substrate rule's `path_header_replacements` (field 10001 on the Giant Swarm Substrate line, wire format of agent-substrate/substrate#4493), separate from the rule-wide `replace_headers`. `feat(api): scope an EgressPolicy credential to a request path prefix`: `EgressDestination.pathAuthentications`, at most 16 entries keyed by `pathPrefix`, each an `EgressAuthentication` (header, prefix and one of `secretKeyRef`, `actorJwt` or `credentialProvider`) for the requests under its prefix; `authentication`, upstream's field unchanged, stays the origin-wide credential. One entry compiles into one `path_header_replacements` group, the shape of agent-substrate/substrate#4493, so one host can take Basic for git and Bearer under `/api/` (GitLab with its API under the git host) in one policy. Admission holds the Substrate line's `path_prefix` rules: a leading `/`, URI unreserved characters and slashes, no dot or empty segments, at most 1024 characters. Documented in `docs/architecture/egress-policies.md`.
 
 ## Reason
 
@@ -28,3 +28,4 @@ A person's ChatGPT token is account-wide; the Codex backend needs it only under 
 
 2026-12-11: `feat(egress): compile path-scoped credential replacements` added under `codex-a-persons-chatgpt-login-as` for the re-pin onto kagent v1.0.1.
 2026-12-14: the compile commit moves here with the API field that feeds it; the ChatGPT login row now consumes it through an EgressPolicy.
+2026-12-20: the API field moves from `EgressAuthentication.pathPrefix` (one path per destination) to `EgressDestination.pathAuthentications` (a list, Substrate's `path_header_replacements` one to one), so a GitLab or GitHub Enterprise host's git and API credentials fit one policy; upstream's `authentication` is unchanged again.
