@@ -349,7 +349,7 @@ func TestEgressPolicyCredentialProvider(t *testing.T) {
 // atPath moves the policy's origin-wide credential under prefix.
 func atPath(policy *v1alpha3.EgressPolicy, prefix string) *v1alpha3.EgressPolicy {
 	destination := &policy.Spec.Destinations[0]
-	destination.PathAuthentications = []v1alpha3.EgressPathAuthentication{{PathPrefix: prefix, EgressAuthentication: *destination.Authentication}}
+	destination.Overrides = []v1alpha3.EgressOverride{{Match: v1alpha3.EgressRequestMatch{Path: v1alpha3.EgressPathMatch{Prefix: prefix}}, Authentication: *destination.Authentication}}
 	destination.Authentication = nil
 	return policy
 }
@@ -363,7 +363,7 @@ func TestEgressPolicyCredentialPathPrefix(t *testing.T) {
 
 	t.Run("Given an origin-wide credential and one under a path prefix on one host, when the policy compiles, assert that both are granted, the path one scoped", func(t *testing.T) {
 		policy := providerEgressPolicy("team-a", "muster.example.com", "gitlab/git")
-		policy.Spec.Destinations[0].PathAuthentications = []v1alpha3.EgressPathAuthentication{{PathPrefix: "/api/", EgressAuthentication: v1alpha3.EgressAuthentication{
+		policy.Spec.Destinations[0].Overrides = []v1alpha3.EgressOverride{{Match: v1alpha3.EgressRequestMatch{Path: v1alpha3.EgressPathMatch{Prefix: "/api/"}}, Authentication: v1alpha3.EgressAuthentication{
 			Header: "Authorization", Prefix: new("Bearer "), CredentialProvider: &v1alpha3.EgressCredentialProvider{Name: "muster.example.com", Path: "gitlab/api"},
 		}}}
 		resolution := compileProviderPolicy(t, policy)
@@ -376,7 +376,7 @@ func TestEgressPolicyCredentialPathPrefix(t *testing.T) {
 
 	t.Run("Given a path credential with two sources, when the policy compiles, assert that the policy grants nothing", func(t *testing.T) {
 		policy := atPath(providerEgressPolicy("team-a", "muster.example.com", "chatgpt"), "/api/")
-		policy.Spec.Destinations[0].PathAuthentications[0].SecretKeyRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "auth"}, Key: "token"}
+		policy.Spec.Destinations[0].Overrides[0].Authentication.SecretKeyRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "auth"}, Key: "token"}
 		resolution := compileProviderPolicy(t, policy)
 		require.Empty(t, resolution.Access.Credentials)
 		require.Len(t, resolution.Issues, 1)

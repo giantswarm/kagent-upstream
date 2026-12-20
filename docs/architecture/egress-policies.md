@@ -203,21 +203,38 @@ either failure fails the request at the gateway.
 See [credential injection](credential-injection.md#external-credential-providers)
 for the provider contract and how to register one.
 
-A destination's `pathAuthentications` lists credentials for requests whose
-path is under a literal prefix, each with a `pathPrefix` and any of these
-sources: an account-wide credential that one API of the origin needs, such as
-`/backend-api/codex/` on `https://chatgpt.com`, or a host that takes one
-credential on one path and another elsewhere, such as a GitLab whose API sits
-under its git host (`authentication` with Basic for git, a `pathAuthentications`
-entry for `/api/` with Bearer). They compile to the Substrate rule's
-`path_header_replacements`: the longest matching prefix sets the header, a
-request outside every prefix gets the destination's `authentication` if it has
-one and nothing otherwise, and matching is case-sensitive, ignores the query and
-stops at a segment boundary (`/api/` matches `/api/v4`, not `/api`). A prefix
-starts with `/` and holds URI unreserved characters and slashes, without dot or
-empty segments, at most 1024 characters; a destination takes at most 16, each
-prefix once. Bindings of one origin and header with different prefixes do not
-conflict.
+A destination's `overrides` replace its `authentication` on the requests they
+match. Each override has a `match` and an `authentication` with any of the
+sources above; today a match selects a literal path prefix,
+`match.path.prefix`. Use one for an account-wide credential that one API of
+the origin needs, such as `/backend-api/codex/` on `https://chatgpt.com`, or
+for a host that takes one credential on one path and another elsewhere, such
+as a GitLab whose API sits under its git host (`authentication` with Basic for
+git, an override matching `/api/` with Bearer):
+
+```yaml
+destinations:
+  - origin: https://gitlab.example.com
+    authentication:
+      header: Authorization
+      prefix: "Basic "
+      credentialProvider: {name: muster.example.com, path: gitlab/git}
+    overrides:
+      - match: {path: {prefix: /api/}}
+        authentication:
+          header: Authorization
+          prefix: "Bearer "
+          credentialProvider: {name: muster.example.com, path: gitlab/api}
+```
+
+Overrides compile to the Substrate rule's `path_header_replacements`: the
+longest matching prefix sets the header, a request no override matches gets
+the destination's `authentication` if it has one and nothing otherwise, and
+matching is case-sensitive, ignores the query and stops at a segment boundary
+(`/api/` matches `/api/v4`, not `/api`). A prefix starts with `/` and holds URI
+unreserved characters and slashes, without dot or empty segments, at most 1024
+characters; a destination takes at most 16 overrides, each prefix once.
+Bindings of one origin and header with different prefixes do not conflict.
 
 Bindings use the complete origin and a case-insensitive header name. Different
 ports can use different credentials. Identical bindings merge; conflicting
