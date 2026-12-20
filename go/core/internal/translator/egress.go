@@ -105,59 +105,73 @@ func compileEgressPolicy(namespace string, policy *v1alpha3.EgressPolicy, getSec
 			return egress.Access{}, err
 		}
 		destinations = append(destinations, origin.String())
-		auth := destination.Authentication
-		if auth == nil {
+		if destination.Authentication == nil && len(destination.PathAuthentications) == 0 {
 			continue
 		}
 		if strings.Contains(origin.Host, "*") || origin.Scheme == egress.SchemeTLS {
 			return egress.Access{}, NewValidationError("authentication requires an exact HTTP(S) origin")
 		}
-		sources := 0
-		for _, set := range []bool{auth.SecretKeyRef != nil, auth.ActorJWT != nil, auth.CredentialProvider != nil} {
-			if set {
-				sources++
-			}
-		}
-		if sources != 1 {
-			return egress.Access{}, NewValidationError("authentication requires exactly one secretKeyRef, actorJwt or credentialProvider")
-		}
-		binding := egress.Credential{Origin: origin.String(), Header: auth.Header}
-		if auth.Prefix != nil {
-			binding.Prefix = *auth.Prefix
-		}
-		if auth.PathPrefix != nil {
-			binding.PathPrefix = *auth.PathPrefix
-		}
-		if auth.ActorJWT != nil {
-			binding.ActorJWT = actorJWTSource(auth.ActorJWT)
-			credentials = append(credentials, binding)
-			continue
-		}
-		if provider := auth.CredentialProvider; provider != nil {
-			uri, err := egress.ProviderCredentialURI(provider.Name, namespace, provider.Path)
+		if auth := destination.Authentication; auth != nil {
+			binding, err := compileEgressCredential(namespace, origin.String(), "", auth, getSecret)
 			if err != nil {
-				return egress.Access{}, NewValidationError("%s", err.Error())
+				return egress.Access{}, err
 			}
-			binding.URI = uri
 			credentials = append(credentials, binding)
-			continue
 		}
-		secret := auth.SecretKeyRef
-		if secret.Name == "" || secret.Key == "" || (secret.Optional != nil && *secret.Optional) {
-			return egress.Access{}, NewValidationError("requires a non-optional Secret name and key")
+		for i := range destination.PathAuthentications {
+			path := &destination.PathAuthentications[i]
+			binding, err := compileEgressCredential(namespace, origin.String(), path.PathPrefix, &path.EgressAuthentication, getSecret)
+			if err != nil {
+				return egress.Access{}, err
+			}
+			credentials = append(credentials, binding)
 		}
-		binding.URI = "ate-secret://k8s.io/default/" + namespace + "/" + secret.Name + "/" + secret.Key
-		if _, err := egress.CanonicalCredentials([]egress.Credential{binding}); err != nil {
-			return egress.Access{}, err
-		}
-		found, err := getSecret(secret.Name)
-		if err != nil {
-			return egress.Access{}, fmt.Errorf("resolve Secret %q: %w", secret.Name, err)
-		}
-		if _, ok := found.Data[secret.Key]; !ok {
-			return egress.Access{}, NewValidationError("Secret %q is missing key %q", secret.Name, secret.Key)
-		}
-		credentials = append(credentials, binding)
 	}
 	return egress.CanonicalAccess(destinations, credentials, nil)
+}
+
+// compileEgressCredential resolves one authentication of a destination: the
+// origin-wide one with an empty pathPrefix, or a path authentication's.
+func compileEgressCredential(namespace, origin, pathPrefix string, auth *v1alpha3.EgressAuthentication, getSecret func(string) (*corev1.Secret, error)) (egress.Credential, error) {
+	sources := 0
+	for _, set := range []bool{auth.SecretKeyRef != nil, auth.ActorJWT != nil, auth.CredentialProvider != nil} {
+		if set {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return egress.Credential{}, NewValidationError("authentication requires exactly one secretKeyRef, actorJwt or credentialProvider")
+	}
+	binding := egress.Credential{Origin: origin, Header: auth.Header, PathPrefix: pathPrefix}
+	if auth.Prefix != nil {
+		binding.Prefix = *auth.Prefix
+	}
+	if auth.ActorJWT != nil {
+		binding.ActorJWT = actorJWTSource(auth.ActorJWT)
+		return binding, nil
+	}
+	if provider := auth.CredentialProvider; provider != nil {
+		uri, err := egress.ProviderCredentialURI(provider.Name, namespace, provider.Path)
+		if err != nil {
+			return egress.Credential{}, NewValidationError("%s", err.Error())
+		}
+		binding.URI = uri
+		return binding, nil
+	}
+	secret := auth.SecretKeyRef
+	if secret.Name == "" || secret.Key == "" || (secret.Optional != nil && *secret.Optional) {
+		return egress.Credential{}, NewValidationError("requires a non-optional Secret name and key")
+	}
+	binding.URI = "ate-secret://k8s.io/default/" + namespace + "/" + secret.Name + "/" + secret.Key
+	if _, err := egress.CanonicalCredentials([]egress.Credential{binding}); err != nil {
+		return egress.Credential{}, err
+	}
+	found, err := getSecret(secret.Name)
+	if err != nil {
+		return egress.Credential{}, fmt.Errorf("resolve Secret %q: %w", secret.Name, err)
+	}
+	if _, ok := found.Data[secret.Key]; !ok {
+		return egress.Credential{}, NewValidationError("Secret %q is missing key %q", secret.Name, secret.Key)
+	}
+	return binding, nil
 }
