@@ -25,8 +25,8 @@ from `alpine:3.22` to 3.24; `go/Dockerfile` was already on 3.24.
 
 Alpine 3.22 ships git 2.49, Alpine 3.24 git 2.54. Git 2.54 runs hooks defined in git configuration
 (`hook.<name>.event` and `hook.<name>.command`), which the platform sets on every Harness through `GIT_CONFIG_*` to
-record the agent and the Session in the commits a Session makes (giantswarm/giantswarm#39421). Git 2.49 ignores those
-keys without an error, so the Claude and Codex Sessions would record nothing.
+add an `Agent-Session` trailer naming the Session to every commit a Session makes. Git 2.49 ignores those keys without
+an error, so the Claude and Codex Sessions would record nothing.
 
 ## History
 
