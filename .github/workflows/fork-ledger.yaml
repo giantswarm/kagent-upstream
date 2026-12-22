@@ -56,6 +56,12 @@ jobs:
         run: scripts/fork/extensions-pin-check.sh
       - name: Test the kagent-extensions pin check
         run: scripts/fork/extensions-pin-check_test.sh
+      - name: Test the Substrate pin check
+        run: scripts/fork/substrate-pin-check_test.sh
+      - name: Run the stable release gate as a dev build
+        # The gate's own scripts and make targets run on every pull request, so
+        # a broken gate fails here and not on the tag that publishes.
+        run: .github/release-gate.custom.sh
       - name: Test the Releases table's writer and gate
         run: scripts/fork/releases-row_test.sh
       - name: Test that the published charts pull and build from gsoci alone
