@@ -17,7 +17,7 @@ verified: 2026-12-15
 
 ## Change
 
-`fix(session): revert a crashed Actor that holds a snapshot and resume it again`, `fix(session): revert a crashed Actor right after the turn its crash ended`, `test(session): the remaining session workflow fakes answer RevertCrashed`
+`fix(session): revert a crashed Actor that holds a snapshot and resume it again`
 
 ## Reason
 
@@ -32,3 +32,4 @@ to file with the lost-runtime family: upstream has no `RuntimeLost` or `AwaitRun
 dropped at the re-pin onto kagent v1.0.1 (`release/v1.0.x@558e3d7`), upstream provides it: partial: kagent-dev/kagent#3395 RevertSession + RUNTIME_OPERATION_REVERT (core 000003) in target; automatic on send = kagent-dev/kagent#3399 not in target. The next landed re-pin removes this file
 - 2026-12-08: back to carried at the re-pin onto `release/v1.0.x@ef9b671e` (the re-pin's row review), partial: as the resume row (kagent-dev/kagent#3395, kagent-dev/kagent#3399); the re-crash bound remains; to re-seat on v1.0.1
 - 2026-12-08: re-seated on kagent-dev/kagent#3399's recovery (picked; agent-platform sets `config.sessions.automaticRecovery: true`) as the re-crash bound alone: admission records the snapshot it reverts to (`session.crash_recovery_snapshot_uri`, the line's migration `giantswarm/000006`), and a recovery that would revert to the same snapshot again records the session lost. `fix(session): revert a crashed Actor right after the turn its crash ended` and `test(session): the remaining session workflow fakes answer RevertCrashed` leave: kagent-dev/kagent#3399 runs Revert once for a send refused for an open turn
+- 2026-12-22: the Change names the carried commit alone; `fix(session): revert a crashed Actor right after the turn its crash ended` left with `session-end-a-turn-whose-runtime-is-lost` (dropped, following upstream), and the RevertCrashed fakes went at the re-pin.
