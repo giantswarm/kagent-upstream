@@ -136,8 +136,9 @@ func deleteWorkspaceSession(t *testing.T, session *interactionFixture) {
 	require.NoError(t, deleteIdleSession(ctx, session.sessions, session.sessionID))
 }
 
-// Ten Sessions on one workspace volume each start in their own empty directory
-// at /workspace with the mirrors read-only at /mirrors, write only their own
+// Ten Sessions on one workspace volume each start in their own directory at
+// /workspace, holding only what the directory setup wrote (a clone of every
+// mirror, its notes and its state), with the mirrors read-only at /mirrors, write only their own
 // directory, and fail to write the mirrors; deleting them leaves their
 // directories and the volume to the volume's owner, told by an Event each.
 func TestSessionWorkspaceDirectory(t *testing.T) {
@@ -148,6 +149,11 @@ func TestSessionWorkspaceDirectory(t *testing.T) {
 	agent := newWorkspaceAgent(t)
 
 	const sessionsOnOneVolume = 10
+	// What the directory setup leaves in a Session's directory before its
+	// first command, sorted bytewise: the setup's state, its notes and the
+	// clones of the e2e/alpha and e2e/beta mirrors.
+	const setUpEntries = ".kagent,AGENTS.md,e2e"
+	const setUpEntriesWithOwn = ".kagent,AGENTS.md,OWN,e2e"
 	ids := make([]string, sessionsOnOneVolume)
 	t.Run("sessions", func(t *testing.T) {
 		for i := range ids {
@@ -157,7 +163,7 @@ func TestSessionWorkspaceDirectory(t *testing.T) {
 				_, _, task := session.send(t, "Probe the workspace.")
 				agent.requireReply(t, session, task, "WORKSPACE_PROBED")
 				results := agent.toolResults(t, session.sessionID)
-				for _, want := range []string{"entries=0", "mirrors=present", "mirrors=read-only", "own=written"} {
+				for _, want := range []string{"entries=" + setUpEntries, "mirrors=present", "mirrors=read-only", "own=written"} {
 					require.Contains(t, results, want, "session %s", session.sessionID)
 				}
 				ids[i] = session.sessionID
@@ -173,7 +179,7 @@ func TestSessionWorkspaceDirectory(t *testing.T) {
 	script := `set -eu
 test "$(ls /volume/sessions | wc -l | tr -d ' ')" = ` + fmt.Sprint(sessionsOnOneVolume) + `
 for id in ` + strings.Join(ids, " ") + `; do
-  test "$(ls -A "/volume/sessions/$id")" = OWN
+  test "$(ls -A "/volume/sessions/$id" | LC_ALL=C sort | paste -sd, -)" = ` + setUpEntriesWithOwn + `
 done
 test ! -e /volume/mirrors/written
 ` + workspaceMirrorHeadsScript("/volume/mirrors")
