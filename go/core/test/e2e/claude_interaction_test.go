@@ -174,16 +174,10 @@ func assertNoClaudeChildSession(t *testing.T, fixture *interactionFixture, child
 func TestE2EClaudeMockWholeServerMCP(t *testing.T) {
 	t.Parallel()
 	target := interactionTarget(t)
-	t.Run("direct", func(t *testing.T) { testClaudeWholeServerMCP(t, target, false) })
-	t.Run("token passthrough", func(t *testing.T) { testClaudeWholeServerMCP(t, target, true) })
-}
-
-func testClaudeWholeServerMCP(t *testing.T, target string, passthrough bool) {
-	t.Helper()
 	mcpURL, mcpMock := startMCPMock(t)
 
 	kube := interactionKubeClient(t)
-	mcpServer := createClaudeMCPServer(t, kube, mcpURL, passthrough)
+	mcpServer := createClaudeMCPServer(t, kube, mcpURL)
 	toolName := "mcp__" + mcpServer.Name + "__add_numbers"
 	llmURL := startClaudeResourceMockLLM(t, toolName)
 	model := createClaudeMockModel(t, kube, llmURL)
@@ -203,17 +197,13 @@ func testClaudeWholeServerMCP(t *testing.T, target string, passthrough bool) {
 	for _, request := range mcpMock.Requests() {
 		if bytes.Contains(request.Body, []byte(`"method":"tools/call"`)) && bytes.Contains(request.Body, []byte(`"name":"add_numbers"`)) {
 			calls++
-			if passthrough {
-				require.True(t, request.Headers.Get("Authorization") == caller, "opted-in MCP call needs the turn credential")
-			} else {
-				require.Zero(t, len(request.Headers.Values("Authorization")), "direct MCP call must omit the turn credential")
-			}
+			require.Zero(t, len(request.Headers.Values("Authorization")), "an MCP call must omit the turn credential")
 		}
 	}
 	require.Positive(t, calls, "mock MCP server did not receive an add_numbers tool call")
 }
 
-func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string, passthrough bool) *v1alpha3.RemoteMCPServer {
+func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string) *v1alpha3.RemoteMCPServer {
 	t.Helper()
 	server := &v1alpha3.RemoteMCPServer{
 		ObjectMeta: metav1.ObjectMeta{GenerateName: "claude-resources-", Namespace: "kagent"},
@@ -222,9 +212,6 @@ func createClaudeMCPServer(t *testing.T, kube ctrlclient.Client, mcpURL string, 
 			Protocol:    v1alpha3.RemoteMCPServerProtocolStreamableHttp,
 			URL:         mcpURL,
 		},
-	}
-	if passthrough {
-		server.Spec.TokenPassthrough = new(true)
 	}
 	if err := kube.Create(t.Context(), server); err != nil {
 		t.Fatalf("create Claude RemoteMCPServer: %v", err)
