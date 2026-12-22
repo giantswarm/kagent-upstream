@@ -240,6 +240,9 @@ init-git-hooks:  ## Use the tracked version of Git hooks from this repo
 # together at a re-pin. Upstream: SUBSTRATE_VERSION from the go.mod replace
 # target, SUBSTRATE_REPO oci://ghcr.io/kagent-dev/substrate/helm.
 SUBSTRATE_REPO ?= oci://gsoci.azurecr.io/giantswarm/substrate/helm # Override for local dev when consuming a locally-published chart, e.g. oci://localhost:5001/kagent-dev/substrate/helm
+# The git repository holding the same release as a v$(SUBSTRATE_VERSION) tag:
+# scripts/kind/setup-microvm.sh runs that release's micro-VM installer.
+SUBSTRATE_GIT ?= https://github.com/giantswarm/substrate.git
 SUBSTRATE_PODCERT_REPO ?= $(SUBSTRATE_REPO)
 SUBSTRATE_PODCERT_VERSION ?= $(SUBSTRATE_VERSION)
 SUBSTRATE_MODULE_VERSION ?= $(shell $(AWK) '/^replace go\.ate\.dev\/substrate / { print $$NF }' go/go.mod)
@@ -249,6 +252,7 @@ substrate-pin: ## Print the Substrate pin as KEY=VALUE lines (ci.yaml reads them
 	@echo SUBSTRATE_VERSION=$(strip $(SUBSTRATE_VERSION))
 	@echo SUBSTRATE_REPO=$(strip $(SUBSTRATE_REPO))
 	@echo SUBSTRATE_MODULE_VERSION=$(strip $(SUBSTRATE_MODULE_VERSION))
+	@echo SUBSTRATE_GIT=$(strip $(SUBSTRATE_GIT))
 
 HELM_ACTION=upgrade --install
 

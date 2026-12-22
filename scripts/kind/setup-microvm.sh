@@ -13,7 +13,7 @@ asset_cache="$(git rev-parse --show-toplevel)/.cache/substrate/microvm-assets"
 substrate_dir=$(mktemp -d "${TMPDIR:-/var/tmp}/kagent-substrate.XXXXXX")
 trap 'rm -rf "$substrate_dir"' EXIT
 git clone --depth 1 --branch "v${SUBSTRATE_VERSION}" --single-branch \
-  https://github.com/kagent-dev/substrate.git "$substrate_dir"
+  "${SUBSTRATE_GIT:-https://github.com/kagent-dev/substrate.git}" "$substrate_dir"
 # Retain the installer's outputs across temporary source checkouts. ate-setup
 # owns the asset layout and verifies its cached versions and checksums.
 mkdir -p "$asset_cache"
