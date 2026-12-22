@@ -508,4 +508,4 @@ tool (
 	sigs.k8s.io/controller-tools/cmd/controller-gen
 )
 
-replace go.ate.dev/substrate => github.com/giantswarm/substrate v0.0.0-20261222113154-3a674b9799a7
+replace go.ate.dev/substrate => github.com/giantswarm/substrate v0.0.0-20261222202127-26f4c2e1f144

@@ -388,8 +388,8 @@ github.com/gabriel-vasile/mimetype v1.4.16/go.mod h1:3oFFwxX8kTklZwzIl2aQEDZT0lK
 github.com/ghodss/yaml v1.0.0/go.mod h1:4dBDuWmgqj2HViK6kFavaiC9ZROes6MMH2rRYeMEF04=
 github.com/ghostiam/protogetter v0.3.21 h1:EeWTGvL/Eyosp653hiWb6Byx4b69iJC4/E+za7vQHoI=
 github.com/ghostiam/protogetter v0.3.21/go.mod h1:iAKSpyoHwYzay+OpjoWgwzRtPFthEfuUvmlomTThck0=
-github.com/giantswarm/substrate v0.0.0-20261222113154-3a674b9799a7 h1:tdshOXSMdEpKxSjly+6I2DsIgzmSrp6GC7KOPH3mgzo=
-github.com/giantswarm/substrate v0.0.0-20261222113154-3a674b9799a7/go.mod h1:57FKROxCMA0fvJOCOd7besMEH2LqU7ps5yXNE8Fzz2U=
+github.com/giantswarm/substrate v0.0.0-20261222202127-26f4c2e1f144 h1:XPxGcjmSZx+2SAL19cVEeIOmu7rKlLXfH1IxPhnRVJQ=
+github.com/giantswarm/substrate v0.0.0-20261222202127-26f4c2e1f144/go.mod h1:57FKROxCMA0fvJOCOd7besMEH2LqU7ps5yXNE8Fzz2U=
 github.com/gin-contrib/sse v0.1.0/go.mod h1:RHrZQHXnP2xjPF+u1gW/2HnVO7nvIa9PG3Gm+fLHvGI=
 github.com/gin-contrib/sse v1.1.2 h1:MU2fgl1RrdYTMcgJLtz2kJF+vPg3xrqaaKfUUU18tCo=
 github.com/gin-contrib/sse v1.1.2/go.mod h1:QXzuVkA0YO7o/gun03UI1Q+FTI8ZV/n5t03kIQAI89s=
