@@ -254,6 +254,14 @@ substrate-pin: ## Print the Substrate pin as KEY=VALUE lines (ci.yaml reads them
 	@echo SUBSTRATE_MODULE_VERSION=$(strip $(SUBSTRATE_MODULE_VERSION))
 	@echo SUBSTRATE_GIT=$(strip $(SUBSTRATE_GIT))
 
+# A stable release runs on a stable Substrate: the publish pipeline's first
+# job and the stable gate (.github/release-gate.custom.sh) refuse a stable
+# RELEASE_VERSION whose chart or module pin is a prerelease, before an image is
+# built. A candidate (vX.Y.Z-rc.N) or a dev build (empty) passes.
+.PHONY: substrate-pin-check
+substrate-pin-check: ## Refuse a stable RELEASE_VERSION built on a Substrate prerelease pin
+	@scripts/fork/substrate-pin-check.sh "$(strip $(SUBSTRATE_VERSION))" "$(strip $(SUBSTRATE_MODULE_VERSION))" "$(strip $(RELEASE_VERSION))"
+
 HELM_ACTION=upgrade --install
 
 # Helm chart variables
