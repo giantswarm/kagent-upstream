@@ -137,6 +137,7 @@ type nativeGranularApprovalPolicy struct {
 type nativeFeatures struct {
 	DefaultModeRequestUserInput bool `toml:"default_mode_request_user_input"`
 	UnboundedConnectionRetries  bool `toml:"unbounded_connection_retries"`
+	OmitSkillDescriptions       bool `toml:"omit_skill_descriptions"`
 }
 
 type nativeAnalytics struct {
@@ -205,7 +206,7 @@ func renderConfig(cfg config.Config, codexHome string, disableRetries bool) ([]b
 		SandboxMode:    "danger-full-access", WebSearch: "cached",
 		// DNS denials look like connection failures. Keep retries bounded even
 		// after the temporary zero provider retry budgets are removed.
-		Features:   nativeFeatures{DefaultModeRequestUserInput: true, UnboundedConnectionRetries: false},
+		Features:   nativeFeatures{DefaultModeRequestUserInput: true, UnboundedConnectionRetries: false, OmitSkillDescriptions: false},
 		Analytics:  nativeAnalytics{Enabled: false},
 		Agents:     make(map[string]nativeAgent, len(cfg.Agents)),
 		MCPServers: make(map[string]nativeMCPServer, len(cfg.MCPServers)),
