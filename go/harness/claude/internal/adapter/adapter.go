@@ -86,6 +86,7 @@ func New(ctx context.Context, input Input) (*driver.ProcessDriver, error) {
 	// The image and compiler pin an exact Claude version. Prevent both automatic
 	// and manual update paths from changing that runtime after validation.
 	environment = setEnvironment(environment, config.DisableUpdatesEnvName, "1")
+	environment = defaultToolSearch(environment)
 	// TODO: REMOVE this test-only override and its reserved environment name once upstream
 	// denial handling permits bounded native retries: https://github.com/agent-substrate/substrate/issues/2663
 	// Alpha3 fixes musl DNS search fallback, but denied requests still retry for minutes.
@@ -281,6 +282,18 @@ func nativeTelemetryEnvironment(environment []string, telemetry tracing.RuntimeT
 // binaries follow the image PATH, so the pinned claude binary always wins.
 func childEnvironment(environment []string, claudeDir string) []string {
 	return setEnvironment(toolpath.Extend(environment), config.ClaudeConfigDirEnvName, claudeDir)
+}
+
+// defaultToolSearch turns Claude Code's tool search off behind a custom
+// Anthropic base URL. Tool search leaves the MCP tools out of the first request
+// and depends on the endpoint supporting tool references, which an
+// Anthropic-compatible gateway or model server may not. A Harness can set the
+// variable to turn it on.
+func defaultToolSearch(environment []string) []string {
+	if environmentValue(environment, config.AnthropicBaseURLEnvName) == "" {
+		return environment
+	}
+	return defaultEnvironment(environment, config.ToolSearchEnvName, "false")
 }
 
 func setEnvironment(environment []string, name, value string) []string {
