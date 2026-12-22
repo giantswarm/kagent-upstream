@@ -66,6 +66,12 @@ zero retry budgets through an internal test switch while upstream denial
 handling still triggers long backoffs. The built-in Bedrock provider rejects
 retry-budget overrides and retains its bounded native retries.
 
+The adapter disables Codex's default `omit_skill_descriptions` feature, so the
+skill catalog the model sees carries each skill's description: an Agent's
+skills are chosen by the model from that catalog without the person naming
+them, and a catalog of names and paths alone leaves relevant skills unread
+(openai/codex#67374).
+
 ## Human-in-the-loop flow
 
 An MCP binding with `requireApproval: true` is emitted with Codex's default

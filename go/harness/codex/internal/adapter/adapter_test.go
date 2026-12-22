@@ -63,7 +63,7 @@ func TestNewMaterializesCompilerOwnedConfiguration(t *testing.T) {
 		t.Fatalf("generated OTEL configuration overrides Codex's environment default:\n%s", configContents)
 	}
 	// Seed the upstream default so an omitted false value fails this check.
-	native := nativeConfig{Features: nativeFeatures{UnboundedConnectionRetries: true}}
+	native := nativeConfig{Features: nativeFeatures{UnboundedConnectionRetries: true, OmitSkillDescriptions: true}}
 	if err := toml.Unmarshal(configContents, &native); err != nil {
 		t.Fatalf("decode generated Codex configuration: %v", err)
 	}
@@ -84,6 +84,9 @@ func TestNewMaterializesCompilerOwnedConfiguration(t *testing.T) {
 	}
 	if native.Features.UnboundedConnectionRetries {
 		t.Fatal("generated Codex configuration does not disable unbounded connection retries")
+	}
+	if native.Features.OmitSkillDescriptions {
+		t.Fatal("generated Codex configuration does not keep skill descriptions in the model's catalog")
 	}
 	if native.Otel == nil || !native.Otel.LogUserPrompt ||
 		native.Otel.TraceExporter == nil || native.Otel.TraceExporter.OTLPHTTP == nil ||
@@ -357,6 +360,9 @@ func assertPinnedCodexAcceptsConfig(t *testing.T, executable string, provider co
 	}
 	if featureEnabled(featuresOutput, "unbounded_connection_retries") {
 		t.Fatalf("unbounded connection retries remain enabled:\n%s", featuresOutput)
+	}
+	if featureEnabled(featuresOutput, "omit_skill_descriptions") {
+		t.Fatalf("skill descriptions remain omitted from the model's catalog:\n%s", featuresOutput)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
