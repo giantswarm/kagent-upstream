@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw \
     go build -trimpath -o /kagent-codex ./harness/codex/cmd
 
 FROM alpine:${ALPINE_VERSION}
-ARG CODEX_CLI_VERSION=0.179.0
+ARG CODEX_CLI_VERSION=0.180.0
 ARG CODEX_CLI_AMD64_SHA256=415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf
 ARG CODEX_CLI_ARM64_SHA256=2e03124a73bd05e332fca1d82beccdcdc05890ec3629fba919aa4044bec7d179
 ARG TARGETARCH
