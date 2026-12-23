@@ -99,7 +99,7 @@ AWK ?= $(shell command -v gawk || command -v awk)
 TOOLS_GO_VERSION ?= $(shell $(AWK) '/^go / { print $$2 }' go/go.mod)
 export GOTOOLCHAIN=go$(TOOLS_GO_VERSION)
 # Fork: the Giant Swarm line's chart version ("# Substrate" below), set before LDFLAGS reads it.
-SUBSTRATE_VERSION ?= 2.0.0-rc.1
+SUBSTRATE_VERSION ?= 2.0.0-rc.3
 
 # Version information for the build
 LDFLAGS := -X github.com/kagent-dev/kagent/go/core/internal/version.Version=$(VERSION) \
