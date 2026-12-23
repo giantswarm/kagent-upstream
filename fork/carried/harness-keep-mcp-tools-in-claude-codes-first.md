@@ -5,7 +5,7 @@ theme: harness-variety
 category: bugfix
 status: carried
 commits:
-  - "fix(harness): keep MCP tools in Claude Code's first request behind a custom base URL"
+  - 'chore(deps): update dependency claude-code to v2.1.311'
 upstream:
   outcome: to-file
   refs: []
