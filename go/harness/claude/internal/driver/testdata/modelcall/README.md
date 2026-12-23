@@ -1,18 +1,20 @@
 # Claude Code model-call captures
 
-These are captured with Claude Code `config.PinnedClaudeVersion` (2.1.285). `TestCapturesUseThePinnedClaudeVersion` fails when the pin moves, so recapture on every pin bump.
+These are captured with Claude Code `config.PinnedClaudeVersion` (2.1.311). `TestCapturesUseThePinnedClaudeVersion` fails when the pin moves, so recapture on every pin bump.
 
 ## Setup
 
 Each scenario runs in a new empty directory `sandbox/` that holds only `notes.txt` with the text `hello\n`. Set `HOME` and `CLAUDE_CONFIG_DIR` to empty temporary directories, so that no user skills, plugins or settings are loaded. Authenticate with `ANTHROPIC_API_KEY`.
 
 ```sh
-npm install --prefix /tmp/claude-pin @anthropic-ai/claude-code@2.1.285
+npm install --prefix /tmp/claude-pin @anthropic-ai/claude-code@2.1.311
 printf '%s\n' "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":$PROMPT_JSON}}" |
   /tmp/claude-pin/node_modules/.bin/claude -p --input-format stream-json --output-format stream-json \
     --verbose --include-partial-messages --strict-mcp-config --dangerously-skip-permissions \
     --model "$MODEL" > "claude-$SCENARIO.jsonl"
 ```
+
+The model responses in the 2.1.311 captures are replayed, not new: Claude Code 2.1.311 ran each scenario against a local server set as `ANTHROPIC_BASE_URL`, with `ENABLE_TOOL_SEARCH=false`. The server returned the API responses recorded with 2.1.285, in order. Token counts and message text therefore match the 2.1.285 captures, and everything Claude Code writes around them comes from 2.1.311. The `claude-retry-*` captures use the same server with responses that fail on the first request: a 529 status, an error event, a dropped connection, and a connection dropped after a whole `tool_use` block.
 
 ## Scenarios
 

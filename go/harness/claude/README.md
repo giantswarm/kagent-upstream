@@ -37,6 +37,11 @@ service-account key stays with the gateway, which sets an access token minted
 from it; Claude Code runs with `CLAUDE_CODE_SKIP_VERTEX_AUTH` and sends the
 placeholder bearer the gateway replaces. Harness environment entries accept only literal values.
 
+Behind a custom Anthropic `baseUrl` the adapter sets `ENABLE_TOOL_SEARCH=false`,
+so every MCP tool is in the first model request. Claude Code's tool search
+defers them and needs an endpoint that supports tool references. A Harness
+environment entry `ENABLE_TOOL_SEARCH=true` turns it on.
+
 Production runs retain Claude's native retry defaults. E2E fixtures opt into
 zero retries through an internal test switch while upstream denial handling
 still causes minutes of waiting.
@@ -52,7 +57,7 @@ metrics, and ignores `TRACEPARENT`. The driver therefore adds a loopback
 Prometheus metrics reader and sends the prompt once `claude_code.session.count`
 appears there, which Claude Code increments only after its providers are
 registered. That ordering is a Claude Code implementation detail, verified on
-2.1.260, 2.1.282 and 2.1.285.
+2.1.260, 2.1.282, 2.1.285 and 2.1.311.
 
 The wait is bounded at 10 seconds, so a stalled settings fetch delays a turn by
 at most that much. The driver then sends the prompt and records a
