@@ -90,6 +90,37 @@ func TestNativeProcessRetriesAreOptIn(t *testing.T) {
 	}
 }
 
+func TestToolSearchIsOffBehindACustomBaseURL(t *testing.T) {
+	baseURL := config.AnthropicBaseURLEnvName + "=https://gateway.example.com"
+	for _, test := range []struct {
+		name        string
+		environment []string
+		want        string
+	}{
+		{name: "provider endpoint", want: "unset"},
+		{name: "custom base URL", environment: []string{baseURL}, want: "false"},
+		{name: "Harness turns it on", environment: []string{baseURL, config.ToolSearchEnvName + "=true"}, want: "true"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			executable := filepath.Join(dir, "claude")
+			script := fmt.Sprintf("#!/bin/sh\n[ \"${%s-unset}\" = %s ] || exit 42\necho %s\n", config.ToolSearchEnvName, test.want, config.PinnedClaudeVersion)
+			require.NoError(t, os.WriteFile(executable, []byte(script), 0o700))
+			cfg := config.Production("claude-test", "help")
+			cfg.ClaudeExecutable = executable
+			raw, err := json.Marshal(cfg)
+			require.NoError(t, err)
+			runner, err := New(t.Context(), Input{
+				ConfigJSON: raw, Workspace: filepath.Join(dir, "workspace"),
+				DurableDir: filepath.Join(dir, "data"), EphemeralDir: filepath.Join(dir, "ephemeral"), Environment: test.environment,
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = runner.Close() })
+			require.NoError(t, runner.Validate(t.Context()), "Claude Code did not receive the expected tool search setting")
+		})
+	}
+}
+
 func TestNewMaterializesSkillsAndMCPConfig(t *testing.T) {
 	durableDir := filepath.Join(t.TempDir(), "data")
 	skillRoot := filepath.Join(durableDir, "generated", "claude")

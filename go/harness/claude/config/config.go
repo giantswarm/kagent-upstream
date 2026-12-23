@@ -22,10 +22,11 @@ const (
 	Version = 7
 	// PinnedClaudeVersion is the Claude Code release the image installs. A bump
 	// must recheck the telemetry gate in the driver.
-	PinnedClaudeVersion                 = "2.1.285"
+	PinnedClaudeVersion                 = "2.1.311"
 	ClaudeConfigDirEnvName              = "CLAUDE_CONFIG_DIR"
 	DisableUpdatesEnvName               = "DISABLE_UPDATES"
 	MaxRetriesEnvName                   = "CLAUDE_CODE_MAX_RETRIES"
+	ToolSearchEnvName                   = "ENABLE_TOOL_SEARCH"
 	MaxOutputTokensEnvName              = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 	GoogleApplicationCredentialsEnvName = "GOOGLE_APPLICATION_CREDENTIALS"
 	GoogleCredentialsJSONEnvName        = "KAGENT_CLAUDE_GOOGLE_CREDENTIALS_JSON"
