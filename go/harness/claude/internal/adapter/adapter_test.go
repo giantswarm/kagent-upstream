@@ -90,7 +90,7 @@ func TestNativeProcessRetriesAreOptIn(t *testing.T) {
 	}
 }
 
-func TestToolSearchIsOffBehindACustomBaseURL(t *testing.T) {
+func TestToolSearchHasAThresholdBehindACustomBaseURL(t *testing.T) {
 	baseURL := config.AnthropicBaseURLEnvName + "=https://gateway.example.com"
 	for _, test := range []struct {
 		name        string
@@ -98,8 +98,8 @@ func TestToolSearchIsOffBehindACustomBaseURL(t *testing.T) {
 		want        string
 	}{
 		{name: "provider endpoint", want: "unset"},
-		{name: "custom base URL", environment: []string{baseURL}, want: "false"},
-		{name: "Harness turns it on", environment: []string{baseURL, config.ToolSearchEnvName + "=true"}, want: "true"},
+		{name: "custom base URL", environment: []string{baseURL}, want: "auto"},
+		{name: "Harness sets it", environment: []string{baseURL, config.ToolSearchEnvName + "=true"}, want: "true"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()

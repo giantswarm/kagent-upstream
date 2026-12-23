@@ -284,16 +284,18 @@ func childEnvironment(environment []string, claudeDir string) []string {
 	return setEnvironment(toolpath.Extend(environment), config.ClaudeConfigDirEnvName, claudeDir)
 }
 
-// defaultToolSearch turns Claude Code's tool search off behind a custom
-// Anthropic base URL. Tool search leaves the MCP tools out of the first request
-// and depends on the endpoint supporting tool references, which an
-// Anthropic-compatible gateway or model server may not. A Harness can set the
-// variable to turn it on.
+// defaultToolSearch makes Claude Code load the MCP tools upfront behind a custom
+// Anthropic base URL while the deferrable tools stay under 10% of the context
+// window, and defer them behind tool search above that. Claude Code's own
+// deferrable tools count too and take about 5% of a 200k window. Tool search
+// depends on the endpoint supporting tool references, which an
+// Anthropic-compatible gateway or model server may drop without an error. A
+// Harness can set the variable to choose another mode.
 func defaultToolSearch(environment []string) []string {
 	if environmentValue(environment, config.AnthropicBaseURLEnvName) == "" {
 		return environment
 	}
-	return defaultEnvironment(environment, config.ToolSearchEnvName, "false")
+	return defaultEnvironment(environment, config.ToolSearchEnvName, "auto")
 }
 
 func setEnvironment(environment []string, name, value string) []string {

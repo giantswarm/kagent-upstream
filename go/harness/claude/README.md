@@ -37,10 +37,14 @@ service-account key stays with the gateway, which sets an access token minted
 from it; Claude Code runs with `CLAUDE_CODE_SKIP_VERTEX_AUTH` and sends the
 placeholder bearer the gateway replaces. Harness environment entries accept only literal values.
 
-Behind a custom Anthropic `baseUrl` the adapter sets `ENABLE_TOOL_SEARCH=false`,
-so every MCP tool is in the first model request. Claude Code's tool search
-defers them and needs an endpoint that supports tool references. A Harness
-environment entry `ENABLE_TOOL_SEARCH=true` turns it on.
+Behind a custom Anthropic `baseUrl` the adapter sets `ENABLE_TOOL_SEARCH=auto`:
+the MCP tools are in the first model request while the deferrable tools stay
+under 10% of the context window, and Claude Code's tool search defers them above
+that. Claude Code's own deferrable tools count too and take about 5% of a 200k
+window, so a lower threshold such as `auto:5` defers almost every MCP tool.
+Tool search needs an endpoint that supports tool references or rejects them with
+a 400 or 422. A Harness environment entry `ENABLE_TOOL_SEARCH` overrides this:
+`true` always defers the tools, `false` never does.
 
 Production runs retain Claude's native retry defaults. E2E fixtures opt into
 zero retries through an internal test switch while upstream denial handling
