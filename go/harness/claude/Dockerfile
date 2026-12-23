@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw \
     go build -trimpath -o /kagent-claude ./harness/claude/cmd
 
 FROM alpine:${ALPINE_VERSION}
-ARG CLAUDE_CODE_VERSION=2.1.311
+ARG CLAUDE_CODE_VERSION=2.1.357
 ARG CLAUDE_CODE_AMD64_SHA256=cd40dd327145ee47aa0deacd571801c1d782388f709d71242eee6b91de8ed11f
 ARG CLAUDE_CODE_ARM64_SHA256=172150e3f9ea07e8e2e2e29862d7d9a25f5c234d8e909e4063df237665bf09b9
 ARG TARGETARCH
