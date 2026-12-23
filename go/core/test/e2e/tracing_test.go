@@ -505,8 +505,14 @@ func TestE2ECompletedChatFlushesTraces(t *testing.T) {
 				t.Errorf("resource service.version = %q, want the short revision id", version)
 			}
 			// The mock answers in one model call, so the runtime writes exactly one chat span
-			// under the invocation, with the mock's token counts.
-			chats := receiver.selectSpans(traceID, "", "", "", map[string]string{tracing.AttributeOperationName: conv.GenAIOperationNameChat})
+			// under the invocation, with the mock's token counts. Claude Code marks its own
+			// request span as chat too; the reference collector removes that operation.
+			var chats []capturedSpan
+			for _, captured := range receiver.selectSpans(traceID, "", "", "", map[string]string{tracing.AttributeOperationName: conv.GenAIOperationNameChat}) {
+				if stringAttribute(captured.resource.GetAttributes(), tracing.AttributeGenAIProducer) != conv.KagentGenaiProducerRuntime {
+					chats = append(chats, captured)
+				}
+			}
 			if len(chats) != 1 {
 				t.Fatalf("chat spans = %d, want exactly one before suspension: %s", len(chats), receiver.diagnostic(traceID))
 			}
