@@ -17,7 +17,7 @@ verified: 2026-12-18
 
 ## Change
 
-`fix(codex): resume a converted 1.x ChatGPT thread under its saved provider`: when the OpenAI provider's `baseUrl` is the ChatGPT Codex backend (`https://chatgpt.com/backend-api/codex`), the codex adapter also declares the provider `kagent-chatgpt` in `model_providers`, with the same settings as `kagent-openai`. `model_provider` stays `kagent-openai`, so a thread started on 2.x is saved under upstream's name.
+`fix(codex): resume a converted 1.x ChatGPT thread under its saved provider`: when the OpenAI provider's `baseUrl` is the ChatGPT Codex backend (`https://chatgpt.com/backend-api/codex`), the codex adapter also declares the provider `kagent-chatgpt` in `model_providers`, with the same settings as `kagent-openai`. `model_provider` stays `kagent-openai`, so a thread started on 2.x is saved under upstream's name. `thread/resume` names no provider: Codex then resumes a thread under the one it saved, and refuses any other.
 
 ## Reason
 
@@ -43,3 +43,4 @@ An empty result on every installation removes this row.
 ## History
 
 - 2026-12-18: found by the 1.x to 2.x upgrade rerun in agentlab: a 1.x ChatGPT Session kept across the upgrade failed `codex thread/resume` with `This chat uses model provider “kagent-chatgpt”, which is no longer configured`.
+- 2026-12-24: the declaration alone was not enough: `thread/resume` still sent `modelProvider: kagent-openai`, and Codex 0.180 refuses a provider other than the saved one, so every turn of a converted ChatGPT Session failed. The resume no longer sends the field. Kept at the re-pin onto kagent 1.1.1, which still sends it.
