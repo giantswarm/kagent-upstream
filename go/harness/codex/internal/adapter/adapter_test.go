@@ -85,6 +85,9 @@ func TestNewMaterializesCompilerOwnedConfiguration(t *testing.T) {
 	if native.Features.UnboundedConnectionRetries {
 		t.Fatal("generated Codex configuration does not disable unbounded connection retries")
 	}
+	if !native.Features.MCP20260728 {
+		t.Fatal("generated Codex configuration does not enable MCP 2026-07-28, the revision Codex relays URL elicitations on")
+	}
 	if native.Features.OmitSkillDescriptions {
 		t.Fatal("generated Codex configuration does not keep skill descriptions in the model's catalog")
 	}
@@ -360,6 +363,9 @@ func assertPinnedCodexAcceptsConfig(t *testing.T, executable string, provider co
 	}
 	if featureEnabled(featuresOutput, "unbounded_connection_retries") {
 		t.Fatalf("unbounded connection retries remain enabled:\n%s", featuresOutput)
+	}
+	if !featureEnabled(featuresOutput, "mcp_2026_07_28") {
+		t.Fatalf("MCP 2026-07-28 is not enabled:\n%s", featuresOutput)
 	}
 	if featureEnabled(featuresOutput, "omit_skill_descriptions") {
 		t.Fatalf("skill descriptions remain omitted from the model's catalog:\n%s", featuresOutput)
