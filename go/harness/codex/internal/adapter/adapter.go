@@ -138,6 +138,11 @@ type nativeFeatures struct {
 	DefaultModeRequestUserInput bool `toml:"default_mode_request_user_input"`
 	UnboundedConnectionRetries  bool `toml:"unbounded_connection_retries"`
 	OmitSkillDescriptions       bool `toml:"omit_skill_descriptions"`
+	// MCP20260728 lets Codex speak MCP 2026-07-28 to a server that offers it.
+	// Codex relays an MCP server's URL elicitation, such as a sign-in link,
+	// only on that revision: on earlier ones it fails the call that answers
+	// with -32042.
+	MCP20260728 bool `toml:"mcp_2026_07_28"`
 }
 
 type nativeAnalytics struct {
@@ -206,7 +211,7 @@ func renderConfig(cfg config.Config, codexHome string, disableRetries bool) ([]b
 		SandboxMode:    "danger-full-access", WebSearch: "cached",
 		// DNS denials look like connection failures. Keep retries bounded even
 		// after the temporary zero provider retry budgets are removed.
-		Features:   nativeFeatures{DefaultModeRequestUserInput: true, UnboundedConnectionRetries: false, OmitSkillDescriptions: false},
+		Features:   nativeFeatures{DefaultModeRequestUserInput: true, UnboundedConnectionRetries: false, OmitSkillDescriptions: false, MCP20260728: true},
 		Analytics:  nativeAnalytics{Enabled: false},
 		Agents:     make(map[string]nativeAgent, len(cfg.Agents)),
 		MCPServers: make(map[string]nativeMCPServer, len(cfg.MCPServers)),
