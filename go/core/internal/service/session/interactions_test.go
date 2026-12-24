@@ -287,6 +287,46 @@ func TestInteractionsRequireAgentForUnfilteredTaskList(t *testing.T) {
 	}
 }
 
+func TestSharedTurnRequiresTheSendersAgentGrant(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		taskID a2atype.TaskID
+		denied bool
+	}{
+		{name: "a turn of a person who may get the Agent"},
+		{name: "a turn of a person who may not", denied: true},
+		{name: "a reply of a person who may not", taskID: "task", denied: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			id := uuid.NewString()
+			agent := types.NamespacedName{Namespace: "team-a", Name: "assistant"}
+			stored := &apiv1.Session{Id: id, ContextId: id, Creator: "alice", State: apiv1.RuntimeState_RUNTIME_STATE_READY,
+				Operation: apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE,
+				Agent:     &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: agent.Namespace, Name: agent.Name}}}
+			tasks := &interactionTestStore{task: &a2atype.Task{ID: "task", ContextID: id, Status: a2atype.TaskStatus{State: a2atype.TaskStateInputRequired}}}
+			policy := &recordingAuthorizer{deniedTypes: map[string]bool{"Agent": test.denied}}
+			service := NewInteractionService(tasks, nil, NewService(&serviceTestStore{getResult: stored}, policy, nil), false, false)
+			ctx := auth.ShareContextTo(serviceTestContext("visitor"), &auth.ShareContext{SessionID: id, UserID: "alice", Writable: true})
+			message := a2atype.NewMessage(a2atype.MessageRoleUser, a2atype.NewTextPart("next"))
+			message.ContextID, message.TaskID = id, test.taskID
+
+			prepared, err := service.PrepareSend(ctx, agent, &a2atype.SendMessageRequest{Message: message})
+
+			require.Equal(t, auth.Resource{Type: "Agent", Namespace: agent.Namespace, Name: agent.Name}, policy.resource)
+			require.Equal(t, auth.VerbGet, policy.verb)
+			require.Equal(t, "visitor", policy.principal.ID)
+			if test.denied {
+				require.ErrorIs(t, err, a2atype.ErrUnauthorized)
+				require.Nil(t, prepared)
+				require.Empty(t, tasks.reservedIDs)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, prepared)
+		})
+	}
+}
+
 func TestExistingConversationDoesNotRequireCurrentAgentGrant(t *testing.T) {
 	for _, denySession := range []bool{false, true} {
 		t.Run(fmt.Sprintf("session-denied=%v", denySession), func(t *testing.T) {
