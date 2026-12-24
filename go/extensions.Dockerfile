@@ -5,6 +5,8 @@
 # pins the extensions source, fetched as a Go module through GOPROXY and
 # checked against GOSUMDB, so a build needs no Git and the bytes it compiles
 # are the ones the checksum database recorded for that commit.
+# A tagged commit resolves to its tag, so the check reads the module's origin
+# hash there and the pseudo-version's suffix otherwise.
 ARG BASE_IMAGE_REGISTRY=cgr.dev
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM $BASE_IMAGE_REGISTRY/chainguard/go:latest AS builder
@@ -27,8 +29,8 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw      \
     download=$(go mod download -json "github.com/giantswarm/kagent-extensions@$commit"); \
     version=$(printf '%s\n' "$download" | sed -n 's/^[[:space:]]*"Version": "\(.*\)",$/\1/p'); \
     dir=$(printf '%s\n' "$download" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p'); \
-    case "$version" in \
-        *-"$(printf '%.12s' "$commit")") ;; \
+    case "$version $(printf '%s\n' "$download" | sed -n 's/^[[:space:]]*"Hash": "\([0-9a-f]*\)",\{0,1\}$/\1/p')" in \
+        *-"$(printf '%.12s' "$commit") "* | *" $commit") ;; \
         *) echo "ERROR: github.com/giantswarm/kagent-extensions@$commit resolved to ${version:-nothing}" >&2; exit 1 ;; \
     esac; \
     cp -R "$dir"/. . && chmod -R u+w .; \
