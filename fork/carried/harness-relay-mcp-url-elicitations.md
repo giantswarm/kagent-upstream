@@ -6,6 +6,7 @@ category: feature
 status: carried
 commits:
   - 'feat(harness): park an MCP URL elicitation as auth-required'
+  - 'fix(codex): turn on MCP 2026-07-28, which relays sign-in links'
 upstream:
   outcome: open
   refs: [kagent-dev/kagent#3499, kagent-dev/kagent#3501, kagent-dev/kagent#3886, kagent-dev/kagent#3500, kagent-dev/kagent#3884, giantswarm/kagent-upstream#973]
@@ -48,3 +49,5 @@ The fork-only pieces beyond kagent-dev/kagent#3500 (still open) are `URLElicitat
 2026-12-14, re-seated for the re-pin onto kagent v1.0.1: kagent-dev/kagent#3500 merged (`214d34da8`) and #3884 (`e06480c3b`) publishes a single URL elicitation pause as `auth-required` with a2a-go `51ce24fba`, which ends the execution when `Execute` returns; both are picked in `harness-relay-mcp-url-elicitations-to-the-person`. The line's 1.x commits are replaced by the heads of the open pull requests. Two later parts of kagent-dev/kagent#3501 are not carried: `7c8e3daa1` (`fix(a2a): classify URL elicitations as required input`) moves every emitter back to `input-required`, against the `auth-required` that upstream merged in #3884; and `09803f0db` with its follow-ups `6008cb418`, `ddade995a` and `21f68b76e` replace the Elicitation hook and the App Server callback with a harness-owned MCP client that runs every root MCP call (Claude Code 2.1.341 `tool.run` mods, Codex `turn/start.toolOutput`, go-sdk v1.9.1), which conflicts with the line's MCP forwarder, Claude Code pin and Codex approval modes.
 
 2026-12-22: the `KAGENT_CLAUDE_BINARY` and `KAGENT_CODEX_BINARY` integration tests named above were not carried at the 2026-12-08 re-pin; the drivers' unit tests (`go/harness/claude/internal/driver`, `go/harness/codex`) cover the relay, so a Claude Code or Codex pin bump is no longer run against the real binaries in CI.
+
+2026-12-24: the Codex adapter's `mcp_2026_07_28` feature is back. Codex relays an MCP server's URL elicitation only on MCP 2026-07-28 and fails a call answered with `-32042`; the re-pin onto v1.0.1 had left the feature out, so a Codex agent showed an error in place of the sign-in link. kagent-dev/kagent#3501 and kagent 1.1.1 do not set it either.
