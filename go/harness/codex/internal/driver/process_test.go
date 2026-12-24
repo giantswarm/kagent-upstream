@@ -91,6 +91,14 @@ sleep 5
 	if !bytes.Contains(requests, []byte(`"method":"thread/resume"`)) || !bytes.Contains(requests, []byte(`"threadId":"01900000-0000-7000-8000-000000000001"`)) {
 		t.Fatalf("resume did not select the exact native thread:\n%s", requests)
 	}
+	for line := range strings.Lines(string(requests)) {
+		switch {
+		case strings.Contains(line, `"method":"thread/start"`):
+			require.Contains(t, line, `"modelProvider":"kagent-openai"`)
+		case strings.Contains(line, `"method":"thread/resume"`):
+			require.NotContains(t, line, `"modelProvider"`, "Codex refuses a provider other than the one the thread saved")
+		}
+	}
 }
 
 // Codex works in the directory each turn's dispatch names, its configured

@@ -183,8 +183,9 @@ func (d *ProcessDriver) run(ctx context.Context, turn runtime.Turn, tool *toolCo
 			return runtime.Outcome{}, err
 		}
 	} else {
+		// Codex resumes a thread under the provider it saved and refuses any other.
 		result, err := client.call(ctx, 2, "thread/resume", map[string]any{
-			"threadId": threadID, "cwd": directory, "model": d.config.Model, "modelProvider": d.config.Provider,
+			"threadId": threadID, "cwd": directory, "model": d.config.Model,
 			"approvalPolicy": mcpOnlyApprovalPolicy(), "sandbox": "danger-full-access", "developerInstructions": d.config.DeveloperInstruction,
 		}, nil)
 		if err != nil {
