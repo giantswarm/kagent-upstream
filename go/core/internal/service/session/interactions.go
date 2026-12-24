@@ -543,6 +543,9 @@ func (s *InteractionService) resolveSend(ctx context.Context, agent types.Namesp
 	switch {
 	case req.Message.TaskID != "" || req.Message.ContextID != "":
 		session, err = s.messageSession(ctx, agent, req.Message)
+		if err == nil {
+			err = s.authorizeSharedTurn(ctx, agent)
+		}
 	default:
 		if err = checkReservedMessageID(ctx, req.Message); err != nil {
 			return nil, err
@@ -577,6 +580,19 @@ func (s *InteractionService) resolveSend(ctx context.Context, agent types.Namesp
 		return nil, a2atype.NewError(a2atype.ErrUnsupportedOperation, "Session cannot accept work during a lifecycle operation")
 	}
 	return session, nil
+}
+
+// authorizeSharedTurn admits a turn sent through a share: a share gives access
+// to the conversation, not to the Agent, so its sender has to be allowed to get
+// the Agent themselves.
+func (s *InteractionService) authorizeSharedTurn(ctx context.Context, agent types.NamespacedName) error {
+	if _, shared := auth.ShareContextFrom(ctx); !shared {
+		return nil
+	}
+	if _, err := s.sessions.authorizeResource(ctx, auth.VerbGet, auth.Resource{Type: "Agent", Namespace: agent.Namespace, Name: agent.Name}); err != nil {
+		return interactionError(ctx, err)
+	}
+	return nil
 }
 
 func interactionStoreError(ctx context.Context, err error) error {
