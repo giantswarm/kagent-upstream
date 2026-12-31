@@ -32,9 +32,11 @@ ARG CODEX_CLI_ARM64_SHA256=bb96fb69894e0047233cb116a231cb14048c48245dd3a78cc4133
 ARG TARGETARCH
 ARG VERSION
 
+# BusyBox's lsof ignores its options and lists every process, so
+# `kill $(lsof -t -i:PORT)` in a turn would stop the adapter too.
 # apk retries a transient mirror error; a missing package still fails on the third attempt.
 RUN for attempt in 1 2 3; do \
-        apk upgrade --no-cache && apk add --no-cache bash ca-certificates git libgcc libstdc++ && break; \
+        apk upgrade --no-cache && apk add --no-cache bash ca-certificates git libgcc libstdc++ lsof && break; \
         status=$?; [ "$attempt" -lt 3 ] || exit "$status"; \
         echo "apk failed (attempt $attempt of 3), retrying in 5s" >&2; sleep 5; \
     done \
