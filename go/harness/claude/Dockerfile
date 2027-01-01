@@ -33,9 +33,11 @@ ARG TARGETARCH
 ARG VERSION
 
 ENV USE_BUILTIN_RIPGREP=0
+# BusyBox's lsof ignores its options and lists every process, so
+# `kill $(lsof -t -i:PORT)` in a turn would stop the adapter too.
 # apk retries a transient mirror error; a missing package still fails on the third attempt.
 RUN for attempt in 1 2 3; do \
-        apk upgrade --no-cache && apk add --no-cache bash ca-certificates git libgcc libstdc++ ripgrep && break; \
+        apk upgrade --no-cache && apk add --no-cache bash ca-certificates git libgcc libstdc++ lsof ripgrep && break; \
         status=$?; [ "$attempt" -lt 3 ] || exit "$status"; \
         echo "apk failed (attempt $attempt of 3), retrying in 5s" >&2; sleep 5; \
     done \

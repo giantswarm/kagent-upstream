@@ -42,10 +42,12 @@ ARG TARGETPLATFORM
 # The runtime user gets a passwd entry and a home it owns: commands an agent
 # runs (git config --global, CLIs that keep a config under $HOME/.config)
 # write there.
+# BusyBox's lsof ignores its options and lists every process, so an agent's
+# `kill $(lsof -t -i:PORT)` would stop the runtime too.
 # apk retries a transient mirror error; a missing package still fails on the third attempt.
 RUN for attempt in 1 2 3; do \
         apk upgrade --no-cache && \
-        apk add --no-cache bash ca-certificates git && break; \
+        apk add --no-cache bash ca-certificates git lsof && break; \
         status=$?; [ "$attempt" -lt 3 ] || exit "$status"; \
         echo "apk failed (attempt $attempt of 3), retrying in 5s" >&2; sleep 5; \
     done && \
