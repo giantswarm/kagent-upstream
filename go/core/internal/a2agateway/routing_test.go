@@ -99,7 +99,7 @@ func TestGatewayTaskRoutingAndAgentIsolation(t *testing.T) {
 		{"different Agent", "team-a/other", "", a2a.ErrUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := &gatewayTestStore{session: gatewayTestSession()}
+			store := &gatewayTestStore{session: gatewayTestSession(), task: &a2a.Task{ID: "task", ContextID: gatewayTestID, Status: a2a.TaskStatus{State: a2a.TaskStateInputRequired}}}
 			runtime := &gatewayTestRuntime{}
 			gateway := newTestGateway(store, &gatewayTestAuthorizer{}, &gatewayTestDialer{client: gatewayTestClient(t, runtime)}, "")
 			req := gatewayTestRequest()

@@ -691,7 +691,8 @@ func TestRuntimeAgentCardAfterBinaryRoundTrip(t *testing.T) {
 
 func TestGatewayContextMatchesSessionAndTask(t *testing.T) {
 	session := gatewayTestSession()
-	store := &gatewayTestStore{session: session, tasks: []*a2atype.Task{{ID: "task", ContextID: session.Id}}}
+	task := &a2atype.Task{ID: "task", ContextID: session.Id, Status: a2atype.TaskStatus{State: a2atype.TaskStateInputRequired}}
+	store := &gatewayTestStore{session: session, task: task, tasks: []*a2atype.Task{task}}
 	runtime := &gatewayTestRuntime{}
 	gateway := newTestGateway(store, &gatewayTestAuthorizer{}, &gatewayTestDialer{client: gatewayTestClient(t, runtime)}, "")
 	for _, contextID := range []string{"", session.Id} {

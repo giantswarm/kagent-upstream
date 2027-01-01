@@ -109,6 +109,44 @@ func TestPrepareSendReservesTaskOpeningMessages(t *testing.T) {
 	}
 }
 
+func TestPrepareSendRefusesAFinishedTask(t *testing.T) {
+	for _, test := range []struct {
+		state   a2atype.TaskState
+		refused bool
+	}{
+		{state: a2atype.TaskStateCompleted, refused: true},
+		{state: a2atype.TaskStateFailed, refused: true},
+		{state: a2atype.TaskStateCanceled, refused: true},
+		{state: a2atype.TaskStateRejected, refused: true},
+		{state: a2atype.TaskStateInputRequired},
+		{state: a2atype.TaskStateAuthRequired},
+	} {
+		t.Run(string(test.state), func(t *testing.T) {
+			id := uuid.NewString()
+			agent := types.NamespacedName{Namespace: "team-a", Name: "assistant"}
+			stored := &apiv1.Session{Id: id, ContextId: id, State: apiv1.RuntimeState_RUNTIME_STATE_READY,
+				Operation: apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE,
+				Agent:     &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: agent.Namespace, Name: agent.Name}}}
+			tasks := &interactionTestStore{task: &a2atype.Task{ID: "task", ContextID: id, Status: a2atype.TaskStatus{State: test.state}}}
+			service := NewInteractionService(tasks, nil, NewService(&serviceTestStore{getResult: stored}, serviceTestAuthorizer{}, nil), false, false)
+			message := a2atype.NewMessage(a2atype.MessageRoleUser, a2atype.NewTextPart("more"))
+			message.TaskID = "task"
+
+			prepared, err := service.PrepareSend(serviceTestContext("alice"), agent, &a2atype.SendMessageRequest{Message: message})
+
+			if test.refused {
+				require.ErrorIs(t, err, a2atype.ErrUnsupportedOperation)
+				require.Nil(t, prepared)
+				require.Empty(t, tasks.reservedIDs, "a refused message reserved a dispatch")
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, prepared)
+			require.Len(t, tasks.reservedIDs, 1)
+		})
+	}
+}
+
 func (s *interactionTestStore) SessionForTask(context.Context, string) (string, error) {
 	s.taskLookups++
 	return s.task.ContextID, nil
