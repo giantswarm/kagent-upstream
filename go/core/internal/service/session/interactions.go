@@ -162,6 +162,9 @@ func (s *InteractionService) PrepareSend(ctx context.Context, agent types.Namesp
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseFinishedTask(ctx, session.Id, req.Message.TaskID); err != nil {
+		return nil, err
+	}
 	if pushConfig != nil {
 		if pushConfig.ID == "" {
 			pushConfig.ID = uuid.NewSHA1(uuid.NameSpaceURL, []byte("a2a/push/"+session.Id+"/"+req.Message.ID)).String()
@@ -229,6 +232,24 @@ func (s *InteractionService) PrepareSend(ctx context.Context, agent types.Namesp
 	}
 	apia2a.SetTimelinePosition(req.Message, time.Now().UTC())
 	return &PreparedSend{Session: session, DispatchID: id}, nil
+}
+
+// refuseFinishedTask answers a message to a finished task as the runtime would.
+// Only a saved turn suspends the Actor, and a refused message saves none, so an
+// Actor woken for one would keep its worker.
+func (s *InteractionService) refuseFinishedTask(ctx context.Context, sessionID string, taskID a2atype.TaskID) error {
+	if taskID == "" {
+		return nil
+	}
+	noHistory := 0
+	task, err := s.store.GetSessionTask(ctx, sessionID, string(taskID), &noHistory)
+	if err != nil {
+		return interactionStoreError(ctx, err)
+	}
+	if task.Status.State.Terminal() {
+		return a2atype.NewError(a2atype.ErrUnsupportedOperation, fmt.Sprintf("task is finished (%s); send the message without a task ID to continue the conversation", task.Status.State))
+	}
+	return nil
 }
 
 // PrepareCancelTask authorizes cancellation and returns the actor target and
