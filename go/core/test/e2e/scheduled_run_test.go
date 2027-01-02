@@ -250,7 +250,8 @@ func (f *scheduledFixture) waitExecution(t *testing.T, id string, want apiv1.Sch
 			return false, err
 		}
 		execution = result.GetExecution()
-		if execution.GetState() == want {
+		// A dispatched execution is RUNNING before the runtime assigns its task ID.
+		if execution.GetState() == want && (execution.GetTaskId() != "" || execution.GetCompletedAt() != nil) {
 			return true, nil
 		}
 		if execution.GetCompletedAt() != nil {
